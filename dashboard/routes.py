@@ -11,7 +11,7 @@ from flask import Blueprint, abort, current_app, redirect, render_template, requ
 
 from . import (choices, columns as column_data, demo, guilds, overview as overview_data, portflow_link, projects, reset,
                requests_to_review, semesters as semester_data, staff, student_edit, student_intake, summary, timeline)
-from . import ai_routes, db, evidence, evidence_files, feedback, hide_names, paths
+from . import ai_routes, db, evidence, evidence_files, feedback, hide_names, markdown_text, paths
 from . import evaluation_panel as evaluation_panel_data
 from . import evaluation_page as evaluation_page_data
 from .db import get_db
@@ -77,6 +77,12 @@ def initials_filter(name: str | None) -> str:
 @bp.app_template_filter("text_on")
 def text_on_filter(background: str | None) -> str:
     return guilds.text_color(background or "")
+
+
+@bp.app_template_filter("markdown")
+def markdown_filter(text: str | None):
+    """Spec 043: the AI's Markdown as safe HTML; a single newline stays a line break."""
+    return markdown_text.to_html(text, line_breaks=True, heading="h4")
 
 
 @bp.app_template_filter("nl_date")

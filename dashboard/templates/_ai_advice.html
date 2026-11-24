@@ -80,9 +80,9 @@
       <h3><span class="skill-code">{{ s.code }}</span> {{ s.name }}
         {% if s.own %}<span class="ai-advice-own" title="Jouw oordeel">jij: niveau {{ s.own.level }}</span>{% endif %}
         <span class="ai-advice-level{% if not s.own %} is-alone{% endif %}" title="Voorgesteld niveau (AI)">advies: niveau {{ s.level }}</span></h3>
-      <p>{{ s.reasoning }}</p>
-      {% if s.difference %}<p class="ai-advice-difference"><strong>Vergeleken met jouw oordeel:</strong> {{ s.difference }}</p>{% endif %}
-      {% if s.missing %}<p class="ai-advice-missing"><strong>Nog te laten zien:</strong> {{ s.missing }}</p>{% endif %}
+      <div class="ai-md">{{ s.reasoning|markdown }}</div>{# spec 043 #}
+      {% if s.difference %}<div class="ai-advice-difference ai-md ai-md-labelled"><strong>Vergeleken met jouw oordeel:</strong> {{ s.difference|markdown }}</div>{% endif %}
+      {% if s.missing %}<div class="ai-advice-missing ai-md ai-md-labelled"><strong>Nog te laten zien:</strong> {{ s.missing|markdown }}</div>{% endif %}
     </article>
     {% endfor %}
   </div>
@@ -91,11 +91,11 @@
   <div class="ai-chat">
     <h3>Vragen over dit advies</h3>
     {% for turn in advice.conversation %}
-    <div class="ai-chat-question"><p class="feedback-meta"><strong>Jij</strong> · {{ turn.date }}</p><p class="feedback-text">{{ turn.question }}</p></div>
-    <div class="ai-chat-answer"><p class="feedback-meta"><strong>{{ advice.service_label }}</strong>{% if turn.duration %} · in {{ turn.duration }}{% endif %}</p><p class="feedback-text">{{ turn.answer }}</p></div>
+    <div class="ai-chat-question"><p class="feedback-meta"><strong>Jij</strong> · {{ turn.date }}</p><div class="feedback-text ai-md">{{ turn.question|markdown }}</div></div>
+    <div class="ai-chat-answer"><p class="feedback-meta"><strong>{{ advice.service_label }}</strong>{% if turn.duration %} · in {{ turn.duration }}{% endif %}</p><div class="feedback-text ai-md">{{ turn.answer|markdown }}</div></div>
     {% endfor %}
     {% if busy and job.kind == "question" %}
-    <div class="ai-chat-question"><p class="feedback-meta"><strong>Jij</strong></p><p class="feedback-text">{{ job.question }}</p></div>
+    <div class="ai-chat-question"><p class="feedback-meta"><strong>Jij</strong></p><div class="feedback-text ai-md">{{ job.question|markdown }}</div></div>
     <div class="ai-advice-busy">
       <span class="ai-spinner" aria-hidden="true"></span>
       <span class="muted">{{ job.step }}</span>

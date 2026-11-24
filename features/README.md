@@ -110,6 +110,8 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 040 | [AI-advies bij een evaluatie](040-ai-advies-niveau/spec.md) | `in bouw` |
 | 041 | [Verversen haalt alleen de studenten van het scherm op](041-verversen-contextueel/spec.md) | `in bouw` (gebouwd; nog door de gebruiker te bekijken) |
 | 042 | [Sneller verversen (caching)](042-sneller-verversen/spec.md) | `in bouw` |
+| 043 | [Opmaak in het AI-advies tonen](043-ai-opmaak/spec.md) | `klaar` (nog niet in de browser bekeken met een echt advies) |
+| 044 | [Vergelijkbare eerdere evaluaties (embeddings)](044-vergelijkbare-evaluaties/spec.md) | `uitgewerkt` |
 
 ## Kandidaten
 

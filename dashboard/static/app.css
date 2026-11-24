@@ -1208,6 +1208,20 @@ a.evidence-dot:hover { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25); }
 .ai-judgment-skill textarea { width: 100%; font: inherit; font-size: 14px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-small); resize: vertical; }
 .ai-advice-difference { font-size: 14px; }
 
+/* Spec 043: Markdown in the AI advice and answers (markdown_text.py) */
+.ai-md { margin: 0 0 6px; font-size: 14px; white-space: normal; }
+.ai-md p, .ai-md ul, .ai-md ol, .ai-md pre { margin: 0 0 6px; font-size: 14px; }
+.ai-md ul, .ai-md ol { padding-left: 22px; }
+.ai-md li { margin: 2px 0; }
+.ai-md h4 { margin: 10px 0 4px; font-size: 14px; font-weight: 600; }
+.ai-md > :first-child { margin-top: 0; }
+.ai-md > :last-child { margin-bottom: 0; }
+.ai-md hr { margin: 10px 0; border: 0; border-top: 1px solid var(--border); }
+.ai-md code { padding: 0 4px; border-radius: 4px; background: var(--page); font-size: 13px; }
+.ai-md pre { padding: 8px 10px; border-radius: var(--radius-small); background: var(--page); white-space: pre-wrap; }
+.ai-md pre code { padding: 0; background: none; }
+.ai-md-labelled > strong + p { display: inline; }   /* the label and the first paragraph on one line */
+
 /* Spec 040, F28: tested models in Instellingen */
 .ai-models { width: 100%; border-collapse: collapse; margin: 0 0 12px; font-size: 14px; }
 .ai-models th, .ai-models td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
