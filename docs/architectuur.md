@@ -100,6 +100,7 @@ De uitgewerkte eisen en de toestanden van de verbinding staan in [spec 003](../f
 
 | Doel | Endpoint | Toelichting |
 |---|---|---|
+| Token controleren | `GET /capabilities` | Bij het inloggen en bij een geplakt token: `200` = geldig. Niet `/dashboard`: dat geeft zonder `section_id` een `422`, ook bij een geldig token |
 | Studenten kiezen en koppelen | `GET /shares/shared-with-me` | Portfolio's die met de gebruiker gedeeld zijn; alleen `inviter.current_role == "student"`. Effectief 20 per pagina |
 | Eigen naam | `GET /portfolios/{eigen_portfolio_id}` | `user.name` |
 | Vaardigheden van een student | `GET /portfolios/{portfolio_id}/goals` | Doelen; de tien vaardigheden herkennen op naam (zie hieronder) |

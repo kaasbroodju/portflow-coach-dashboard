@@ -1,7 +1,7 @@
 # 003 – Portflow verbinden
 
 **Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
-**Laatst bijgewerkt:** 2026-11-09
+**Laatst bijgewerkt:** 2026-11-30
 
 ## Doel
 
@@ -27,7 +27,7 @@ Inspiratie: de console-app ([`docs/portflow-console-app.py`](../../docs/portflow
 
 ### Verbinden
 
-- [x] **F1 – Verbinden met Portflow.** Een knop **"Verbinden met Portflow"** (in het verbindingspaneel en in Instellingen) opent een Chrome-venster op de Portflow-tool in Canvas. De gebruiker logt zo nodig in. Zodra een token is opgevangen en gecontroleerd (`GET /dashboard` geeft 200), sluit het venster vanzelf en is de app verbonden.
+- [x] **F1 – Verbinden met Portflow.** Een knop **"Verbinden met Portflow"** (in het verbindingspaneel en in Instellingen) opent een Chrome-venster op de Portflow-tool in Canvas. De gebruiker logt zo nodig in. Zodra een token is opgevangen en gecontroleerd (`GET /capabilities` geeft 200), sluit het venster vanzelf en is de app verbonden.
   - *Acceptatie:* bij een geldige HU-login in het profiel opent het venster, sluit het binnen enkele seconden en toont de bovenbalk "Verbonden".
 - [x] **F2 – Eigen portfolio en naam.** Tijdens het verbinden leest de app het eigen portfolio-id uit de Portflow-pagina en haalt de naam op met `GET /portfolios/{id}`. De naam vervangt "Gebruiker" in de zijbalk (met initialen) en komt in de lijst met coaches en gildemeesters ([gegevensmodel.md](../../docs/gegevensmodel.md#gebruiker)).
   - *Acceptatie:* na het verbinden staat onderin de zijbalk de Portflow-naam van de gebruiker.
@@ -35,7 +35,7 @@ Inspiratie: de console-app ([`docs/portflow-console-app.py`](../../docs/portflow
   - *Acceptatie:* tijdens het inloggen laden andere pagina's gewoon; een tweede klik op Verbinden start geen tweede venster.
 - [x] **F4 – Afbreken en time-out.** Sluit de gebruiker het venster, of is er na 5 minuten geen token, dan stopt de poging. De app meldt dat ontwikkelingsgericht ("Inloggen is niet afgerond. Probeer het opnieuw.") en keert terug naar de vorige toestand.
   - *Acceptatie:* venster dichtklikken → melding en status "Niet verbonden" (of de vorige status).
-- [x] **F5 – Token plakken (reserve).** In het paneel staat onder "Lukt het niet?" de mogelijkheid om een token te plakken. Bij plakken controleert de app de vorm (JWT), de vervaltijd en de toegang (`GET /dashboard`). Is het eigen portfolio-id onbekend, dan vraagt de app erom, met uitleg waar je het vindt (in de URL van je eigen portfolio), en controleert het (`access_type == "owner"`).
+- [x] **F5 – Token plakken (reserve).** In het paneel staat onder "Lukt het niet?" de mogelijkheid om een token te plakken. Bij plakken controleert de app de vorm (JWT), de vervaltijd en de toegang (`GET /capabilities`). Is het eigen portfolio-id onbekend, dan vraagt de app erom, met uitleg waar je het vindt (in de URL van je eigen portfolio), en controleert het (`access_type == "owner"`).
   - *Acceptatie:* een verlopen of ongeldig token wordt geweigerd met een begrijpelijke uitleg; een geldig token geeft "Verbonden".
 
 ### Verbonden blijven
@@ -122,7 +122,7 @@ Schets van het paneel (bij "Verbonden"):
 
 ## Data
 
-- **Bron:** Portflow via de browsersessie; API: `GET /dashboard` (controle), `GET /portfolios/{eigen id}` (naam). Zie [architectuur.md](../../docs/architectuur.md#portflow-api).
+- **Bron:** Portflow via de browsersessie; API: `GET /capabilities` (controle), `GET /portfolios/{eigen id}` (naam). Zie [architectuur.md](../../docs/architectuur.md#portflow-api).
 - **Bewaren:**
   - **Token** in de database (tabel `settings`, sleutel `portflow_token`); het databasebestand krijgt de rechten `600`. Reservekopieën bevatten geen token. *(Gewijzigd 2026-11-11; eerder in `.env`.)*
   - **Eigen portfolio-id, naam, vervaltijd en "laatst ververst"** in de database (geen geheimen).
@@ -152,3 +152,4 @@ Schets van het paneel (bij "Verbonden"):
 - 2026-11-09 – gebouwd. Echt getest met Portflow: inloggen via het Chrome-venster, naam en portfolio-id ophalen, live bijwerken van de status, herstart met een geldig token zonder venster. Onzichtbaar verversen bleek te blijven hangen op de accountkeuze van SURFconext; met de gebruiker besloten dat zichtbaar verversen de standaard wordt (F7, F8, F9 aangepast). Herhaalpogingen openen geen venster meer. 46 tests slagen.
 - Niet echt getest: het verversen een uur voor het verlopen (alleen met nep-tijd in tests), een `401` tijdens gebruik, en F17 (vergrendeld browserprofiel; de melding is gebouwd maar niet getest). Status klaar, met F17 open.
 - 2026-11-11 – op verzoek van de gebruiker staat het token nu in de database in plaats van in `.env` (F11, Data). Een bestaand token is eenmalig overgezet; `.env` is verwijderd
+- 2026-11-30 – de tokencontrole (F1, F5) gebruikt `GET /capabilities` in plaats van `GET /dashboard`: zonder `section_id` gaf `/dashboard` een `422`, waardoor een geldig token werd afgekeurd en het inloggen bleef wachten tot de time-out. Bijdrage van Asjer van Asten (PR #6). Gecontroleerd: een ongeldig token geeft `401`; een geldig token nog niet zelf getest.

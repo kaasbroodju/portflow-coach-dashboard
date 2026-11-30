@@ -50,7 +50,9 @@ te starten en het token te onderscheppen:
    die eindigen op `portflow.io`, `hu.nl` of `drieam.app`, en pakt de eerste geldige
    `Bearer`-token uit de `authorization`-header.
 5. De token wordt gevalideerd door 'm te gebruiken in een live call naar
-   `GET /api/v1/dashboard`; status `200` = geldig.
+   `GET /api/v1/capabilities`; status `200` = geldig, `401` = ongeldig (zie [§4.12](#412-get-capabilities--tokencontrole-gevonden-2026-11-27)).
+   De console-app gebruikt hiervoor `GET /api/v1/dashboard`, maar dat endpoint heeft een
+   `section_id` nodig en geeft zonder die parameter `422`, ook bij een geldig token.
 6. De token (een JWT) wordt in de console-app opgeslagen in `.env` als `PORTFLOW_BEARER_TOKEN` (het dashboard bewaart hem in de database) en bij elk
    volgend scriptgebruik lokaal gevalideerd (zie hieronder) — pas als hij verlopen is,
    wordt opnieuw een browservenster geopend.
@@ -161,6 +163,9 @@ teruggeeft op basis van alleen het token. In plaats daarvan:
 
 Haalt de studenten op die horen bij een Canvas-`section_id` (zoals gezien vanuit het
 docenten-/coachaccount waarmee je bent ingelogd).
+
+Zonder `section_id` geeft dit endpoint `422`, ook bij een geldig token; het is dus niet
+geschikt om een token te controleren (gebruik daarvoor [§4.12](#412-get-capabilities--tokencontrole-gevonden-2026-11-27)).
 
 **Query parameters**
 
@@ -640,6 +645,21 @@ curl -s "https://portfolio.drieam.app/api/v1/portfolios/20456/evidence/704899" \
 **Statuscodes:** `>= 400` → bewijsstuk niet beschikbaar/geen toegang; scripts schrijven
 dan een `.txt`-bestand met metadata in plaats van het bestand zelf, in plaats van hard
 te falen.
+
+---
+
+### 4.12 `GET /capabilities` — tokencontrole (gevonden 2026-11-27)
+
+Werkt zonder parameters en geeft `200` bij een geldig token en `401` bij een ongeldig
+token (dat laatste gecontroleerd op 2026-11-30). Het dashboard gebruikt alleen de
+statuscode, om een opgevangen of geplakt token te controleren. De inhoud van de respons
+(vermoedelijk wat het account mag) is niet uitgezocht.
+
+```bash
+curl -s -o /dev/null -w "%{http_code}" "https://portfolio.drieam.app/api/v1/capabilities" \
+  -H "Authorization: Bearer <token>" \
+  -H "Accept: */*"
+```
 
 ---
 
