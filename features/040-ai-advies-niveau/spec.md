@@ -1,7 +1,7 @@
 # 040 – AI-advies bij een evaluatie
 
-**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
-**Laatst bijgewerkt:** 2026-11-24
+**Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
+**Laatst bijgewerkt:** 2026-11-30
 
 ## Doel
 
@@ -202,27 +202,6 @@ Gevolg: `gemma4:e4b` is het lichtere alternatief (minder rekenwerk per woord, we
 
 Gevolg: de Ministral-modellen komen niet in de lijst met geteste modellen (F28); `gemma4:12b-it-qat` blijft het voorstel.
 
-## Onderzoek: Microsoft 365 Copilot (2026-11-22)
-
-Uit de documentatie van Microsoft (Microsoft 365 Copilot Chat API, Microsoft Learn):
-
-- **Status:** preview, onder `https://graph.microsoft.com/beta`. Volgens Microsoft wordt gebruik in productie-apps niet ondersteund. Er is geen datum bekend waarop de API algemeen beschikbaar wordt.
-- **Aanroepen:** eerst een gesprek aanmaken (`POST /beta/copilot/conversations`), dan een bericht sturen (`POST …/{id}/chat`, of `…/chatOverStream` om het antwoord in stukken te ontvangen). In het bericht gaan de tekst, een tijdzone en eventueel extra tekst als context (`additionalContext`) mee.
-- **Inloggen:** alleen namens een ingelogde gebruiker met een HU-account (gedelegeerd); een app kan het niet op eigen titel. Er zijn zeven rechten tegelijk nodig: Sites.Read.All, Mail.Read, People.Read.All, OnlineMeetingTranscript.Read.All, Chat.Read, ChannelMessage.Read.All, ExternalItem.Read.All. Daarvoor is een app-registratie in Entra ID door HU-ICT nodig. Voor een aantal van die rechten moet een beheerder ook toestemming geven.
-- **Licentie:** elke gebruiker heeft een **Microsoft 365 Copilot-licentie** nodig (de add-on). Zonder die licentie werkt de API niet.
-- **Beperkingen:**
-  - het antwoord is alleen tekst, zonder vast JSON-formaat, dus het dashboard moet de tekst controleren;
-  - afbeeldingen en bestanden meesturen kan niet; bestanden alleen als link naar OneDrive of SharePoint;
-  - zoeken op internet staat standaard aan en moet per bericht uit;
-  - lange taken lopen vaak vast op een time-out;
-  - een maximale lengte van een bericht staat niet in de documentatie.
-- **Gegevens:** volgens Microsoft blijft alles binnen de vertrouwensgrens van Microsoft 365 van de HU. Copilot ziet alleen wat de gebruiker zelf mag zien.
-
-Gevolg: bouwen kan pas als de vragen hierboven over licentie, app-registratie en preview zijn beantwoord. Voor het dashboard betekent het verder:
-- een inlogvenster voor het HU-account (OAuth met PKCE, net als Portflow via de browser);
-- geen afbeeldingen meesturen;
-- het antwoord als tekst laten teruggeven en het daarna controleren.
-
 ## Schermen
 
 Geen eigen ontwerp: een kaart onderaan de evaluatiepagina, in de stijl van het dashboard. Volgorde: kop "Advies (AI)" met model en datum → wat er meegaat (F2) → knop of voortgang → per vaardigheid het advies (F5).
@@ -253,11 +232,6 @@ Geen eigen ontwerp: een kaart onderaan de evaluatiepagina, in de stijl van het d
 - [x] Bewaren: het laatste advies per verzoek, lokaal.
 - [x] Welke vaardigheden: alle gevraagde.
 - [x] Student informeren: de afweging van de gebruiker; niets in het dashboard.
-- [x] Welke AI van Microsoft: **Microsoft 365 Copilot** (gekozen door de gebruiker, 2026-11-22). Zie *Onderzoek: Microsoft 365 Copilot*.
-- [ ] Heeft de gebruiker (en hebben collega's) een **Microsoft 365 Copilot-licentie** (de betaalde add-on)? De gratis Copilot Chat in Edge en Teams is niet genoeg.
-- [ ] Wil HU-ICT een **app-registratie in Entra ID** maken voor het dashboard, met de zeven gedelegeerde rechten hieronder en toestemming van een beheerder?
-- [ ] Mag een functie op een **preview-API** draaien, waarvan Microsoft zegt dat die niet bedoeld is voor gebruik in productie?
-- [ ] Krijgt Microsoft ook een waarschuwing met vinkje bij het instellen, zoals Claude?
 - [x] F30: welke keuze is de standaard? *Gekozen 2026-11-24: **Veel**, zoals nu, zodat het advies niet verandert; wie geheugen tekortkomt, kiest zelf Normaal of Weinig.*
 - [x] `gemma4:e4b` liep met veel materiaal vast (zie logboek 2026-11-24). Een grens aan de lengte van het antwoord toevoegen? *Nee, gekozen door de gebruiker 2026-11-24.*
 - [x] F24: moet de beoordelaar een oordeel geven over **alle** gevraagde vaardigheden, of alleen over de vaardigheden die hij zelf beoordeelt (een coach de sociale en persoonsvormende, een gildemeester de productvaardigheden)? *Gekozen 2026-11-24: alle gevraagde, omdat het advies ook over alle gaat.*
@@ -290,3 +264,4 @@ Geen eigen ontwerp: een kaart onderaan de evaluatiepagina, in de stijl van het d
 - 2026-11-25 – sneller starten: het pakket van Anthropic wordt pas geladen als Claude echt gebruikt wordt (`claude_ai._sdk`). Bij de release van 0.15.0 bleek dat de eerste start na een verse installatie ongeveer 15 s duurde (Python bereidde dat grote pakket voor), langer dan de 8 s die de proefinstallatie wachtte; nu 2 s. De proefinstallatie in `release.yml` wacht nu tot 60 s en toont bij een fout het logboek van de app
 - 2026-11-25 – na [issue #3](https://github.com/petersnoek-hu/portflow-coach-dashboard/issues/3) (Ollama: vraag groter dan de ruimte van "Normaal"): F36–F39 toegevoegd op verzoek van de gebruiker. Onderzocht: afbeeldingen en het vaste deel vallen buiten de grens van F8; gemeten tokens per tekst en per afbeelding (zie de toelichting bij F36). Nog te bevestigen met het logboek van de gebruiker die het meldde (aantal afbeeldingen en tekens)
 - 2026-11-25 – F36–F39 gebouwd: het materiaal is opgedeeld in een vast deel, inkortbare onderdelen (eerdere beoordelingen en feedback, elk met een korte vorm zonder tekst) en de inhoud van bewijsstukken; `ai_advice.prompt` meet met `max_tokens` (de ruimte van F30) in tokens en kort in de afgesproken volgorde in; een afbeelding die niet meegaat, krijgt in de tekst "niet meegestuurd, te weinig ruimte". Bij "exceeds the available context size" één nieuwe poging met de ruimte × beschikbaar/gevraagd × 0,9 (`too_large`), daarna de melding van F38 (`too_large_message`); voor Claude een eigen melding bij "prompt is too long". Het overzicht zegt hoeveel afbeeldingen en teksten zijn weggelaten. Nagekeken met `gemma4:12b-it-qat` en echte verzoeken: de schatting lag steeds iets boven wat Ollama telde (bijvoorbeeld 5.455 geschat, 5.324 echt bij Weinig) en Ollama accepteerde elke vraag; met afbeeldingen alleen in tests, met de gemeten tokens per afbeelding. Tests in `tests/test_ai_advice.py` (TestFitsTheModel, TestRetryWithLess)
+- 2026-11-30 – Microsoft 365 Copilot uit de spec gehaald op verzoek van de gebruiker (onderzoek en open vragen over licentie, app-registratie en preview-API vervallen); er was nog niets van gebouwd. Status klaar. Claude is nog niet met de echte API nagekeken

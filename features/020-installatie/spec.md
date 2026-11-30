@@ -1,7 +1,7 @@
 # 020 – Installatie, releases en bijwerken
 
-**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
-**Laatst bijgewerkt:** 2026-11-23
+**Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
+**Laatst bijgewerkt:** 2026-11-30
 
 ## Doel
 
@@ -101,7 +101,7 @@ Gevonden bij de installatie van v0.9.0 op een Mac met een ontwikkelomgeving (zie
 - [x] **I11 – Alleen een geïnstalleerd dashboard stoppen.** Het script stopt een draaiend dashboard alleen als dat uit de installatiemap komt. Een dashboard uit een git-checkout (ontwikkelversie) blijft draaien; het script meldt dan dat de poort bezet is en dat het geïnstalleerde dashboard pas start nadat de andere versie is gestopt. Het script herkent het geïnstalleerde dashboard aan zijn proces (het pad `<root>/app/app.py`), zodat ook een dashboard van versie 0.9.0 wordt herkend; `/versie` meldt daarnaast `installed`.
   - *Acceptatie:* met de ontwikkelversie op poort 5050 draait het script zonder die te stoppen.
 - [x] **I12 – Eigen poort voor de ontwikkelversie.** De preview in Claude Code (`.claude/launch.json`) gebruikt poort **5051**, zodat de ontwikkelversie en een geïnstalleerd dashboard (5050) naast elkaar kunnen draaien.
-- [ ] **I13 – Inloggen bij de eerste start.** Uitzoeken waarom het inloggen bij de eerste echte installatie na 5 minuten afliep (komt het door de melding van *Appbeheer*, of was het venster niet gezien?), en de oorzaak oplossen of in de melding uitleggen. *Open vraag; eerst onderzoeken.* *Ook op de HU-laptop (2026-11-19) lukte verbinden pas bij de tweede poging; wat er bij de eerste misging, weet de gebruiker niet meer. Geen melding van Appbeheer op Windows, dus die verklaring geldt daar niet.*
+- [x] **I13 – Inloggen bij de eerste start.** Uitzoeken waarom het inloggen bij de eerste echte installatie na 5 minuten afliep (komt het door de melding van *Appbeheer*, of was het venster niet gezien?), en de oorzaak oplossen of in de melding uitleggen. *Open vraag; eerst onderzoeken.* *Ook op de HU-laptop (2026-11-19) lukte verbinden pas bij de tweede poging; wat er bij de eerste misging, weet de gebruiker niet meer. Geen melding van Appbeheer op Windows, dus die verklaring geldt daar niet.* *Opgelost (2026-11-30): de tokencontrole gebruikte `GET /dashboard`, dat zonder `section_id` een `422` gaf, waardoor een geldig token werd afgekeurd en het inloggen bleef wachten tot de time-out. Nu `GET /capabilities` (PR #6, zie spec 003).*
 
 ### Bijwerken
 
@@ -239,3 +239,4 @@ Geen eigen ontwerp. De updatebalk lijkt op de demobanner ([design-system.md](../
 - 2026-11-23 – fout in `remove_launchers` (macOS) hersteld, gevonden toen de snelkoppeling van de gebruiker in `/Applications` verdween. De functie verwijderde bij het opnieuw aanmaken van de snelkoppeling altijd zowel `/Applications/…app` als `~/Applications/…app`, ook bij een test-/beta-installatie die met `PORTFLOW_APPLICATIONS` naar een andere map wijst; zo'n testrun wiste dus de echte snelkoppeling. Nu haalt een omgezette (test)installatie alleen die ene weg; een gewone installatie ruimt beide standaardlocaties nog op (I9). Windows heeft deze fout niet (het overschrijft de snelkoppelingen in het echte Startmenu en op het bureaublad, zonder omleiding). Regressietest in `tests/test_install.py`. De snelkoppeling van de gebruiker met de hand teruggezet; de fix werkt pas mee vanaf de volgende release
 - 2026-11-30 – U8 toegevoegd en gebouwd na de melding van een collega: na het bijwerken van 0.14 naar 0.16 gaf de browser "127.0.0.1 refused to connect". Tussen die versies is aan het bijwerken niets veranderd en de databasemigratie werkt, maar `update_swap.py` startte de nieuwe versie zonder te controleren of die ook antwoordt; stopte die meteen, dan bleef er geen dashboard draaien. Nu wacht het hulpscript tot 2 minuten op `/versie` en zet het anders de oude versie terug (`app-mislukt`, pakketten terug, laatste regels van `dashboard.log` in `bijwerken.log`). Tests in `tests/test_install.py`. Werkt pas bij updates vanaf de eerstvolgende release, omdat het hulpscript uit de geïnstalleerde versie komt. Nog niet geprobeerd op een echte installatie of op Windows
 - 2026-11-30 – spec 045: I2.1 controleert op Chrome, Edge of Firefox in plaats van alleen Chrome; bij een eerste installatie twee vragen over de browsers (`browserkeuze.json`); het opruimen van vergrendelingen en het stoppen van processen geldt voor alle inlogbrowsers
+- 2026-11-30 – I13 opgelost met PR #6 (tokencontrole via `GET /capabilities`); bevestigd door de gebruiker. Status klaar. Nog niet geprobeerd: een echte beta-installatie (B1–B8) en U8 op een echte installatie en op Windows

@@ -1,7 +1,7 @@
 # 041 – Verversen haalt alleen de studenten van het scherm op
 
-**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
-**Laatst bijgewerkt:** 2026-11-23
+**Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
+**Laatst bijgewerkt:** 2026-11-30
 
 ## Doel
 
@@ -102,3 +102,4 @@ Geen nieuwe schermen; alleen de knop Verversen in de bovenbalk ([design-system.m
 - 2026-11-23 – F8 gewijzigd op verzoek van de gebruiker: de knop toont na afloop weer alleen "Bijgewerkt om 15:22", zonder het aantal studenten
 - 2026-11-25 – op verzoek van de gebruiker uitgebreid na een fout in Te beoordelen: studenten met een nieuw verzoek aan jou worden in elke ronde ook opgehaald (F9), en bij een verzoek zonder vaardigheden staat waarom (F10). Onderzocht met de geïnstalleerde app: bij één verzoek was de student niet opnieuw opgehaald; bij drie verzoeken gaf Portflow in geen enkel doel een zelfevaluatie met dat verzoeknummer (de doelen zelf gaven gewoon antwoord)
 - 2026-11-25 – gebouwd: F9 en F10. `requests_to_review.students_behind` (studenten met een openstaand verzoek aan de gebruiker dat nieuwer is dan hun `fetched_at`) en `no_skills_reason`; de ophaalronde haalt nu eerst de verzoeken op en zet die studenten achteraan in de ronde (ook verborgen studenten). Te beoordelen en de evaluatiepagina tonen "nog niet opgehaald" of "geen zelfevaluatie" met uitleg bij aanwijzen. Tests in `tests/test_to_review.py`; in de ontwikkelversie bekeken: de drie verzoeken zonder zelfevaluatie tonen "geen zelfevaluatie". F9 is alleen met tests nagekeken, niet met een echte ronde
+- 2026-11-30 – door de gebruiker bekeken: werkt. Status klaar

@@ -87,7 +87,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 017 | [Student handmatig toevoegen](017-student-handmatig-toevoegen/spec.md) | `klaar` |
 | 018 | [Beroepsrol als onderdeel van het gilde](018-beroepsrol-in-gilde/spec.md) | `klaar` |
 | 019 | [Eenvoudige start: alle gedeelde studenten](019-eenvoudige-start/spec.md) | `klaar` (eerste ronde alleen met nep-Portflow getest; één keuze ter controle) |
-| 020 | [Installatie, releases en bijwerken](020-installatie/spec.md) | `in bouw` (getest op een HU-laptop; I13, inloggen bij de eerste start, staat nog open; B1–B8, beta-versie installeren met reservekopie, zijn gebouwd; een echte beta-installatie en Windows zijn nog niet geprobeerd; U8, controleren of de nieuwe versie start, is gebouwd) |
+| 020 | [Installatie, releases en bijwerken](020-installatie/spec.md) | `klaar` (I13 opgelost met PR #6; een echte beta-installatie en U8 op een echte installatie en Windows nog niet geprobeerd) |
 | 021 | [Mezelf als coach of gildemeester instellen](021-mezelf-toewijzen/spec.md) | `klaar` |
 | 022 | [Studentenlijst: inline wijzigen en naar beheer](022-studentenlijst-inline/spec.md) | `klaar` |
 | 023 | [Filters onthouden](023-filters-onthouden/spec.md) | `klaar` |
@@ -107,8 +107,8 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 037 | [Evaluaties lezen in een zijpaneel](037-evaluaties-lezen/spec.md) | `klaar` |
 | 038 | [Bestanden bekijken](038-bestanden-bekijken/spec.md) | `klaar` |
 | 039 | [Evaluatie voorbereiden](039-evaluatie-voorbereiden/spec.md) | `klaar` |
-| 040 | [AI-advies bij een evaluatie](040-ai-advies-niveau/spec.md) | `in bouw` |
-| 041 | [Verversen haalt alleen de studenten van het scherm op](041-verversen-contextueel/spec.md) | `in bouw` (gebouwd; nog door de gebruiker te bekijken) |
+| 040 | [AI-advies bij een evaluatie](040-ai-advies-niveau/spec.md) | `klaar` (Microsoft 365 Copilot vervallen; Claude niet met de echte API nagekeken) |
+| 041 | [Verversen haalt alleen de studenten van het scherm op](041-verversen-contextueel/spec.md) | `klaar` |
 | 042 | [Logboek van het AI-advies](042-ai-logboek/spec.md) | `klaar` |
 | 043 | [Opmerkingen bij bewijsstukken](043-opmerkingen-bewijsstukken/spec.md) | `klaar` |
 | 044 | [Kleurschema van de niveaulabels](044-kleurschema-niveaulabels/spec.md) | `klaar` |
