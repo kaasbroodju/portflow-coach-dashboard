@@ -11,13 +11,16 @@ import subprocess
 import sys
 import time
 import tempfile
+import threading
 import tomllib
 import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
 
-from dashboard import create_app, db, paths, update_swap, updates
+from werkzeug.serving import make_server
+
+from dashboard import create_app, db, paths, update_routes, update_swap, updates
 from dashboard.version import VERSION
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -354,13 +357,19 @@ class TestSwap(TempCase):   # U3, second half
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def run_main(self, **patches):
+    def run_main(self, starts=True, **patches):
         started = []
+
+        def start(python, root, port):
+            started.append((root / "app" / "app.py").read_text())   # which version was started
+            return mock.Mock(pid=4321, poll=mock.Mock(return_value=None if starts else 1))
+
         args = ["--root", str(self.root), "--uv", "uv", "--python", "python", "--attempt", "a1",
                 "--version", "9.9.9", "--port", "5097"]
         with mock.patch.object(update_swap, "wait_until_stopped"), \
              mock.patch.object(update_swap, "stop_installation_processes"), \
-             mock.patch.object(update_swap, "start_dashboard", side_effect=lambda *a: started.append(a)):
+             mock.patch.object(update_swap, "dashboard_answers", return_value=starts), \
+             mock.patch.object(update_swap, "start_dashboard", side_effect=start):
             with mock.patch.multiple(update_swap, **patches) if patches else mock.patch.object(update_swap, "TRIES", 10):
                 update_swap.main(args)
         result = json.loads((self.root / "data" / "bijwerken" / "resultaat.json").read_text())
@@ -427,6 +436,54 @@ class TestSwap(TempCase):   # U3, second half
         self.assertEqual((self.root / "app" / "app.py").read_text(), "oud")   # put back
         self.assertEqual(len(started), 1)
         self.assertIn("RuntimeError: onverwacht", (self.root / "data" / "bijwerken" / "bijwerken.log").read_text())
+
+    def test_new_version_that_does_not_start_brings_old_back(self):   # U8
+        (self.root / "data" / "dashboard.log").write_text("Traceback ...\nImportError: kapot\n")
+        sync = mock.Mock(return_value=True)
+        result, started = self.run_main(starts=False, sync_packages=sync)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["message"], update_swap.NOT_STARTED)
+        self.assertEqual(started, ["nieuw", "oud"])   # first the new version, then the old one again
+        self.assertEqual((self.root / "app" / "app.py").read_text(), "oud")
+        self.assertEqual((self.root / "app-mislukt" / "app.py").read_text(), "nieuw")
+        self.assertEqual(sync.call_count, 2)   # the packages of the old version are back
+        log = (self.root / "data" / "bijwerken" / "bijwerken.log").read_text()
+        self.assertIn("exitcode 1", log)
+        self.assertIn("ImportError: kapot", log)
+
+    def test_new_version_that_starts_is_not_started_twice(self):   # U8
+        result, started = self.run_main(sync_packages=mock.Mock(return_value=True))
+        self.assertTrue(result["ok"])
+        self.assertEqual(started, ["nieuw"])
+        self.assertFalse((self.root / "app-mislukt").exists())
+
+    def test_wait_until_running(self):   # U8
+        alive, stopped = mock.Mock(poll=mock.Mock(return_value=None)), mock.Mock(poll=mock.Mock(return_value=3))
+        with mock.patch.object(update_swap, "dashboard_answers", side_effect=[False, False, True]), \
+             mock.patch.object(update_swap.time, "sleep"):
+            self.assertTrue(update_swap.wait_until_running(alive, 5097, seconds=60))
+        with mock.patch.object(update_swap, "dashboard_answers", return_value=False):
+            self.assertFalse(update_swap.wait_until_running(stopped, 5097, seconds=60))
+            self.assertFalse(update_swap.wait_until_running(alive, 5097, seconds=0))
+        log = (self.root / "data" / "bijwerken" / "bijwerken.log").read_text()
+        self.assertIn("exitcode 3", log)
+        self.assertIn("nog niet", log)
+
+    def test_dashboard_answers_only_for_the_dashboard(self):   # U8
+        self.assertEqual(update_swap.APP_ID, update_routes.APP_ID)
+        app = create_app(str(self.dir / "db.sqlite3"))
+        server = make_server("127.0.0.1", 0, app)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        self.assertTrue(update_swap.dashboard_answers(server.server_port))
+        server.shutdown()
+        server.server_close()
+        self.assertFalse(update_swap.dashboard_answers(server.server_port))
+
+    def test_stop_process_of_a_real_child(self):   # U8
+        process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        update_swap.stop_process(process)
+        self.assertIsNotNone(process.poll())
 
     def test_installation_processes_skip_this_one_and_its_parent(self):
         output = f"{os.getpid()} python update_swap.py\n{os.getppid()} pythonw.exe\n4242 chrome --user-data-dir=x\n"
