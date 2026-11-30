@@ -2,7 +2,7 @@
 folder, after the app has unpacked the new version in <root>/app-nieuw; then the app stops.
 
 1. Wait until the dashboard has stopped (its port is free), and stop every other process of the
-   installation (Playwright, and the Chrome the dashboard started for logging in): Windows cannot
+   installation (Playwright, and the login browser the dashboard started, spec 045): Windows cannot
    rename a folder that a running program uses.
 2. <root>/app becomes <root>/app-oud, <root>/app-nieuw becomes <root>/app (with a few tries).
 3. uv brings the packages in <root>/venv up to date with the new uv.lock.

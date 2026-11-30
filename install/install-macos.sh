@@ -101,8 +101,8 @@ stop_running() {
     else
         check "geïnstalleerd dashboard draait" "nee"
     fi
-    # Ook Playwright en de Chrome die het dashboard voor het inloggen startte (met het profiel uit
-    # de installatie); je eigen Chrome hoort er niet bij.
+    # Ook Playwright en de inlogbrowser (Chrome, Edge of Firefox) die het dashboard startte, met een
+    # profiel uit de installatie (spec 045, F14); je eigen browsers horen er niet bij.
     if pgrep -f "$ROOT/" > /dev/null 2>&1; then
         check "andere processen van de installatie" "$(pgrep -fl "$ROOT/" | cut -c1-120 | tr '\n' ';')"
         run pkill -f "$ROOT/" || true
@@ -165,16 +165,22 @@ fi
 
 say "Portflow coach dashboard installeren"
 
-# I2.1 – Chrome ---------------------------------------------------------------------------
-step "Google Chrome controleren"
-CHROME=""
-for candidate in "/Applications/Google Chrome.app" "$HOME/Applications/Google Chrome.app"; do
-    if [ -d "$candidate" ]; then CHROME="$candidate"; fi
+# I2.1 – browsers (spec 045, F13) -----------------------------------------------------------
+# have_app "Firefox.app": 0 als het programma in /Applications of ~/Applications staat.
+have_app() { [ -d "/Applications/$1" ] || [ -d "$HOME/Applications/$1" ]; }
+step "Browsers controleren"
+LOGIN_IDS=""; LOGIN_NAMES=""
+for pair in "chrome:Google Chrome:Chrome" "edge:Microsoft Edge:Edge" "firefox:Firefox:Firefox"; do
+    id="${pair%%:*}"; rest="${pair#*:}"; app="${rest%%:*}"; name="${rest#*:}"
+    if have_app "$app.app"; then LOGIN_IDS="$LOGIN_IDS $id"; LOGIN_NAMES="$LOGIN_NAMES|$name"; fi
+    check "$name" "$(have_app "$app.app" && echo gevonden || echo 'niet gevonden')"
 done
-check "Google Chrome" "${CHROME:-niet gevonden}"
-if [ -z "$CHROME" ]; then
-    fail "Google Chrome is niet gevonden. Het dashboard gebruikt Chrome om in te loggen bij Portflow.
-  Installeer Chrome via https://www.google.com/chrome/ en voer deze regel daarna opnieuw uit."
+if [ -z "$LOGIN_IDS" ]; then
+    fail "Het dashboard heeft Chrome, Edge of Firefox nodig om in te loggen bij Portflow.
+  Installeer er een en voer deze regel daarna opnieuw uit:
+    Chrome:  https://www.google.com/chrome/
+    Edge:    https://www.microsoft.com/edge
+    Firefox: https://www.mozilla.org/firefox/"
 fi
 
 # U7 – resten van eerdere, mislukte pogingen opruimen; een vastgelopen update herstellen.
@@ -262,9 +268,69 @@ else
             mkdir -p "$ROOT/data"
         fi
         run cp -R "$SOURCE/." "$ROOT/data/" || fail "Je gegevens konden niet worden gekopieerd."
-        run rm -f "$ROOT/data/browser-profile/SingletonLock" "$ROOT/data/browser-profile/SingletonSocket" "$ROOT/data/browser-profile/SingletonCookie"
+        for profile in browser-profile browser-profile-edge; do
+            run rm -f "$ROOT/data/$profile/SingletonLock" "$ROOT/data/$profile/SingletonSocket" "$ROOT/data/$profile/SingletonCookie"
+        done
         say "  Gegevens overgenomen uit $SOURCE."
     fi
+fi
+
+# Spec 045, F3, F4 – één keer kiezen welke browsers het dashboard gebruikt ----------------------
+# Alleen als er nog geen keuze in de database staat; daarna kan het alleen in Instellingen › Browsers.
+choices_saved() {
+    [ -f "$ROOT/data/dashboard.sqlite3" ] || return 1
+    count="$(sqlite3 "$ROOT/data/dashboard.sqlite3" \
+        "SELECT COUNT(*) FROM settings WHERE key IN ('login_browser', 'dashboard_browser')" 2> /dev/null || echo 0)"
+    [ "${count:-0}" -gt 0 ]
+}
+# choose "vraag" "Enter-tekst" "keuze1|keuze2|…": zet CHOSEN op het nummer (0 = Enter of geen terminal).
+choose() {
+    CHOSEN=0
+    if [ -t 1 ] && [ -r /dev/tty ]; then
+        while :; do
+            printf '\n%s\n' "$1" > /dev/tty
+            i=0
+            printf '%s\n' "$3" | tr '|' '\n' | while IFS= read -r option; do
+                i=$((i + 1)); printf '  %s) %s\n' "$i" "$option" > /dev/tty
+            done
+            total="$(printf '%s\n' "$3" | tr '|' '\n' | wc -l | tr -d ' ')"
+            printf 'Kies 1-%s (Enter = %s): ' "$total" "$2" > /dev/tty
+            read -r answer < /dev/tty || answer=""
+            case "$answer" in
+                "") CHOSEN=0; break ;;
+                *[!0-9]*) ;;
+                *) if [ "$answer" -ge 1 ] && [ "$answer" -le "$total" ]; then CHOSEN="$answer"; break; fi ;;
+            esac
+            printf 'Kies een nummer van 1 tot %s, of druk op Enter.\n' "$total" > /dev/tty
+        done
+    fi
+    log "VRAAG: $1 ANTWOORD: $(if [ "$CHOSEN" = 0 ]; then echo "Enter ($2)"; else echo "$CHOSEN"; fi)"
+}
+if choices_saved; then
+    check "browserkeuze" "staat al in de database; niets gevraagd"
+else
+    step "Browsers kiezen"
+    say "  Je kunt dit later wijzigen in Instellingen › Browsers."
+    set -- $LOGIN_IDS
+    LOGIN=auto
+    if [ $# -gt 1 ]; then
+        FIRST="${LOGIN_NAMES#|}"; FIRST="${FIRST%%|*}"
+        choose "Met welke browser wil je inloggen bij Portflow?" "automatisch, nu $FIRST" "${LOGIN_NAMES#|}"
+        if [ "$CHOSEN" != 0 ]; then eval "LOGIN=\${$CHOSEN}"; fi
+    fi
+    DASH_IDS="os-default same-as-login"; DASH_NAMES="Standaardbrowser van je Mac|Zelfde als de inlogbrowser"
+    for pair in "safari:Safari:Safari" "chrome:Google Chrome:Chrome" "edge:Microsoft Edge:Edge" "firefox:Firefox:Firefox"; do
+        id="${pair%%:*}"; rest="${pair#*:}"; app="${rest%%:*}"; name="${rest#*:}"
+        if have_app "$app.app" || { [ "$id" = safari ] && [ -d "/System/Applications/Safari.app" ]; }; then
+            DASH_IDS="$DASH_IDS $id"; DASH_NAMES="$DASH_NAMES|$name"
+        fi
+    done
+    choose "In welke browser wil je het dashboard openen?" "standaardbrowser" "$DASH_NAMES"
+    set -- $DASH_IDS
+    DASHBOARD=os-default
+    if [ "$CHOSEN" != 0 ]; then eval "DASHBOARD=\${$CHOSEN}"; fi
+    printf '{"login_browser": "%s", "dashboard_browser": "%s"}\n' "$LOGIN" "$DASHBOARD" > "$ROOT/data/browserkeuze.json"
+    check "browserkeuze" "inloggen: $LOGIN, dashboard: $DASHBOARD"
 fi
 
 # Nieuwe code op zijn plek; de vorige versie blijft als app-oud staan.

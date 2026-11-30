@@ -18,7 +18,7 @@ Inspiratie: de console-app ([`docs/portflow-console-app.py`](../../docs/portflow
 ## Hoe het werkt (achtergrond)
 
 - Portflow heeft **geen login- of refresh-endpoint**. Een token ontstaat als de Portflow-tool in Canvas geladen wordt; dan doet Portflow verzoeken met `Authorization: Bearer <token>`.
-- De app opent daarom een eigen **Chrome-venster** (via Playwright, met een **blijvend browserprofiel**), laat de gebruiker zo nodig inloggen via HU-SSO en **vangt het token op**. Omdat het profiel bewaard blijft, is de HU-login bij een volgende keer vaak nog geldig. Inloggen gaat dan zonder dat de gebruiker iets hoeft te doen.
+- De app opent daarom een eigen **browservenster** (Chrome of Edge via Playwright, Firefox via WebDriver BiDi; welke browser staat in [spec 045](../045-browserkeuze/spec.md), met een **blijvend browserprofiel**), laat de gebruiker zo nodig inloggen via HU-SSO en **vangt het token op**. Omdat het profiel bewaard blijft, is de HU-login bij een volgende keer vaak nog geldig. Inloggen gaat dan zonder dat de gebruiker iets hoeft te doen.
 - Het token is een JWT dat **8 uur** geldig is (gemeten op 2026-11-09: `exp − iat` = 8 uur). Het bevat geen naam; de naam komt uit `GET /portfolios/{eigen portfolio-id}`.
 - **Verversen** = hetzelfde opvangen met hetzelfde profiel.
 - **Bevinding 2026-11-09:** onzichtbaar (headless) verversen blijft hangen op de SURFconext-pagina "Selecteer een account om in te loggen bij Canvas". De Canvas-sessie is een sessiecookie die verdwijnt als het venster sluit, dus SURFconext vraagt elke keer opnieuw om een accountkeuze (een klik). Daarom is **zichtbaar verversen de standaard**. Onzichtbaar verversen blijft als instelling bestaan, voor het geval dit later verandert.
@@ -63,7 +63,7 @@ Inspiratie: de console-app ([`docs/portflow-console-app.py`](../../docs/portflow
   | Toestand | Stip | Tekst | Subtekst |
   |---|---|---|---|
   | Niet verbonden | grijs | Niet verbonden | — |
-  | Inloggen | blauw, pulserend | Inloggen… | Log in in het Chrome-venster |
+  | Inloggen | blauw, pulserend | Inloggen… | Log in in het Chrome-venster (de naam van de inlogbrowser, [spec 045](../045-browserkeuze/spec.md)) |
   | Verbonden | groen | Verbonden | tot 16:59 |
   | Verversen | groen, pulserend | Verversen… | — |
   | Opnieuw inloggen nodig | oranje | Opnieuw inloggen nodig | verloopt om 16:59 |
@@ -153,3 +153,4 @@ Schets van het paneel (bij "Verbonden"):
 - Niet echt getest: het verversen een uur voor het verlopen (alleen met nep-tijd in tests), een `401` tijdens gebruik, en F17 (vergrendeld browserprofiel; de melding is gebouwd maar niet getest). Status klaar, met F17 open.
 - 2026-11-11 – op verzoek van de gebruiker staat het token nu in de database in plaats van in `.env` (F11, Data). Een bestaand token is eenmalig overgezet; `.env` is verwijderd
 - 2026-11-30 – de tokencontrole (F1, F5) gebruikt `GET /capabilities` in plaats van `GET /dashboard`: zonder `section_id` gaf `/dashboard` een `422`, waardoor een geldig token werd afgekeurd en het inloggen bleef wachten tot de time-out. Bijdrage van Asjer van Asten (PR #6). Gecontroleerd: een ongeldig token geeft `401`; een geldig token nog niet zelf getest.
+- 2026-11-30 – spec 045: "Chrome" in deze spec is voortaan de gekozen inlogbrowser (Chrome, Edge of Firefox), met een eigen profiel per browser; de teksten noemen die browser

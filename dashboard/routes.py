@@ -11,7 +11,7 @@ from flask import Blueprint, abort, current_app, redirect, render_template, requ
 
 from . import (choices, columns as column_data, demo, guilds, overview as overview_data, portflow_link, projects, reset,
                requests_to_review, semesters as semester_data, staff, student_edit, student_intake, summary, timeline)
-from . import ai_routes, db, evidence, evidence_files, feedback, hide_names, paths
+from . import ai_routes, browsers, db, evidence, evidence_files, feedback, hide_names, paths
 from . import evaluation_panel as evaluation_panel_data
 from . import evaluation_page as evaluation_page_data
 from .db import get_db
@@ -104,6 +104,7 @@ def shell_context():
         "app_version": VERSION,                                              # spec 020, R1
         "beta": current_app.extensions["updater"].beta(),                    # spec 020, B7
         "hide_names": hide_names.is_on(),                                    # spec 033
+        "browser_missing": browsers.dashboard_choice(current_app.config["DATABASE"]).missing,   # spec 045, F10
     }
 
 
@@ -732,12 +733,63 @@ def data_paths() -> dict:
     log = database.parent / "dashboard.log"
     return {
         "database": str(database),
-        "profile": str(database.parent / "browser-profile"),
+        "profiles": browser_profiles(database.parent),                       # spec 045, F12
         "backups": str(database.parent / reset.BACKUP_DIR),
         "log": str(log) if log.exists() else None,
         "source": paths.SOURCES.get(current_app.config.get("DATA_SOURCE"), current_app.config.get("DATA_SOURCE")),
         "file_manager": "Verkenner" if os.name == "nt" else "Finder",
     }
+
+
+def browser_profiles(folder: Path) -> list[tuple[str, str]]:
+    """Spec 045, F12: (browser, path) of every login profile that exists."""
+    connection = current_app.extensions["portflow"]
+    found = []
+    for browser in browsers.LOGIN_ORDER:
+        profile = folder / connection.profile_for(browser).name
+        if profile.exists():
+            found.append((browsers.NAMES[browser], str(profile)))
+    return found
+
+
+def browser_settings() -> dict:
+    """Spec 045, F11: the two lists of Instellingen › Browsers, with the browsers found now."""
+    database = current_app.config["DATABASE"]
+    login, dashboard = browsers.login_setting(database), browsers.dashboard_setting(database)
+    installed_login = current_app.extensions["portflow"].login_browsers()
+    auto = browsers.resolve_login(browsers.AUTO, installed_login).browser
+    login_options = [(browsers.AUTO, f"Automatisch (nu: {browsers.NAMES[auto]})" if auto
+                      else "Automatisch (geen browser gevonden)")]
+    login_options += [(b, browsers.NAMES[b]) for b in installed_login]
+    if login not in dict(login_options):
+        login_options.append((login, f"{browsers.name_of(login)} (niet gevonden)"))
+
+    login_now = browsers.resolve_login(login, installed_login).browser
+    same = browsers.name_of(login_now) if login_now else "de standaardbrowser"
+    dashboard_options = [(browsers.OS_DEFAULT, "Standaardbrowser van het besturingssysteem", "de standaardbrowser"),
+                         (browsers.SAME_AS_LOGIN, "Zelfde als de inlogbrowser", same)]
+    dashboard_options += [(b.id, b.name, b.name) for b in current_app.config.get("INSTALLED_BROWSERS",
+                                                                               browsers.installed_browsers_cached)()]
+    if dashboard not in {option[0] for option in dashboard_options}:
+        name = browsers.name_of(dashboard)
+        dashboard_options.append((dashboard, f"{name} (niet gevonden)", "de standaardbrowser"))
+    open_in = next(option[2] for option in dashboard_options if option[0] == dashboard)
+    return {"login": login, "dashboard": dashboard, "login_options": login_options,
+            "dashboard_options": dashboard_options, "open_in": open_in}
+
+
+@bp.post("/instellingen/browsers")
+def save_browsers():
+    """Spec 045, F11: save both choices; "Nu openen in …" also opens the dashboard in that browser."""
+    database = current_app.config["DATABASE"]
+    if not browsers.save(database, request.form.get("login_browser", ""), request.form.get("dashboard_browser", "")):
+        abort(400)
+    result = "opgeslagen"
+    if request.form.get("openen"):
+        opener = current_app.config.get("OPEN_BROWSER") or browsers.open_url
+        opener(request.host_url.rstrip("/") + url_for("pages.settings"), browsers.dashboard_choice(database).browser)
+        result = "geopend"
+    return redirect(url_for("pages.settings", browsers=result, _anchor="browsers"))
 
 
 @bp.post("/instellingen/data/openen")
@@ -781,6 +833,8 @@ def settings():
         version_check=request.args.get("versie") if request.args.get("versie") in ("nieuw", "actueel", "mislukt") else None,
         latest_release=current_app.extensions["updater"].latest(),  # spec 020, U6
         always_visible=connection.always_visible,
+        browser_choice=browser_settings(),                          # spec 045, F11
+        browsers_result=request.args.get("browsers") if request.args.get("browsers") in ("opgeslagen", "geopend") else None,
         ai=ai_state,                                                # spec 040, F11
         **ai_routes.log_context(conn, ai_state, "instellingen"),    # spec 042
         ai_tested=ai_routes.ollama.TESTED_MODELS,                   # spec 040, F28

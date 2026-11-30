@@ -304,6 +304,12 @@ a { color: inherit; }
 .settings-form { max-width: 640px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
 .settings-form .checkbox { display: block; font-weight: 400; }
 .settings-form .button { justify-self: start; }
+/* Spec 045, F11: Instellingen › Browsers. */
+.browser-form { margin-top: 12px; padding-top: 0; border-top: 0; }
+.browser-form select { max-width: 360px; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: var(--radius-small); font: inherit; font-weight: 400; background: var(--card); }
+.browser-form .muted { font-weight: 400; }
+.browser-form .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .portflow-settings .panel-title { font-size: 15px; }
 
 /* Banners -------------------------------------------------------------------- */

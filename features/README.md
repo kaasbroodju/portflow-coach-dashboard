@@ -112,6 +112,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 042 | [Logboek van het AI-advies](042-ai-logboek/spec.md) | `klaar` |
 | 043 | [Opmerkingen bij bewijsstukken](043-opmerkingen-bewijsstukken/spec.md) | `klaar` |
 | 044 | [Kleurschema van de niveaulabels](044-kleurschema-niveaulabels/spec.md) | `klaar` |
+| 045 | [Browserkeuze voor inloggen en dashboard](045-browserkeuze/spec.md) | `in bouw` (gebouwd; F14 en Windows nog niet echt getest) |
 
 ## Kandidaten
 

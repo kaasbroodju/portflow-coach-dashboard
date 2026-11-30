@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from flask import Flask, abort, request
 
-from . import ai_advice, ai_routes, db, evidence_files, excel_routes, ollama, hide_names, paths, portflow_routes, routes, update_routes, updates
+from . import ai_advice, ai_routes, browsers, db, evidence_files, excel_routes, ollama, hide_names, paths, portflow_routes, routes, update_routes, updates
 from .portflow_connection import PortflowConnection
 from .portflow_fetch import Fetcher
 from .portflow_token import TokenStore
@@ -28,7 +28,7 @@ def create_app(
     checks for a new version (spec 020, U1)."""
     app = Flask(__name__)
     app.config["DATABASE"] = str(database_path or DEFAULT_DATABASE)
-    # Spec 031: where the database comes from; the browser profile and backups live next to it.
+    # Spec 031: where the database comes from; the browser profiles and backups live next to it.
     app.config["DATA_SOURCE"] = data_source or (paths.data_source() if database_path is None else "opdrachtregel")
     app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024  # Excel import: files up to 10 MB (spec 013)
 
@@ -53,6 +53,7 @@ def create_app(
     app.extensions["updater"] = updates.Updater(app.config["DATABASE"])
 
     if start_background:
+        browsers.import_installer_choice(app.config["DATABASE"])   # spec 045, F3
         evidence_files.clean_up(app.config["DATABASE"])   # spec 038, F7
         start_portflow(app.extensions["portflow"])
         app.extensions["updater"].start_checking()

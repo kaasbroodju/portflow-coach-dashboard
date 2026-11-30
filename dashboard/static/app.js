@@ -277,6 +277,14 @@
 (() => {
   "use strict";
 
+  // Spec 045, F11: the button says in which browser "Nu openen" opens the dashboard.
+  document.querySelectorAll("select[data-open-label]").forEach((select) => {
+    const button = select.form.querySelector("[data-open-button]");
+    select.addEventListener("change", () => {
+      button.textContent = "Nu openen in " + select.selectedOptions[0].dataset.open;
+    });
+  });
+
   // Timeline of evaluations (spec 029, F2): show the chosen students at once; the button is for no-JS.
   const who = document.getElementById("timeline-who");
   if (!who) return;

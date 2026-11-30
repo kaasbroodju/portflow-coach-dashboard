@@ -70,6 +70,24 @@ function Try-Log($description, [scriptblock]$action) {
     }
 }
 function Interactive { return -not [Console]::IsInputRedirected -and [Environment]::UserInteractive }
+# Choose "vraag" "Enter-tekst" @("keuze1", ...): het nummer van de keuze, 0 bij Enter of zonder terminal.
+function Choose($question, $enter, [string[]]$options) {
+    $chosen = 0
+    if (Interactive) {
+        while ($true) {
+            Write-Host ""
+            Write-Host $question
+            for ($i = 0; $i -lt $options.Count; $i++) { Write-Host "  $($i + 1)) $($options[$i])" }
+            $answer = Read-Host "Kies 1-$($options.Count) (Enter = $enter)"
+            if (-not $answer) { break }
+            $number = 0
+            if ([int]::TryParse($answer.Trim(), [ref]$number) -and $number -ge 1 -and $number -le $options.Count) { $chosen = $number; break }
+            Write-Host "Kies een nummer van 1 tot $($options.Count), of druk op Enter."
+        }
+    }
+    Log "VRAAG: $question ANTWOORD: $(if ($chosen) { $chosen } else { "Enter ($enter)" })"
+    return $chosen
+}
 function Ask($question) {
     $answer = ""
     if (Interactive) { $answer = Read-Host "$question [j/n]" }
@@ -84,9 +102,10 @@ Log "Programma en gegevens: $Root; snelkoppelingen: $StartMenu en $Desktop; down
 
 # Een draaiend dashboard netjes stoppen (I5), zodat de bestanden vrij zijn.
 # I11: de processen van het geïnstalleerde dashboard (dus niet een versie uit de broncode).
-# Alle processen van de installatie: het dashboard, maar ook Playwright en de Chrome die het
-# dashboard voor het inloggen startte (met het profiel uit de installatie). Windows kan een map
-# niet verwijderen of vervangen zolang een proces hem gebruikt. Je eigen Chrome hoort er niet bij.
+# Alle processen van de installatie: het dashboard, maar ook Playwright en de inlogbrowser (Chrome,
+# Edge of Firefox) die het dashboard startte, met een profiel uit de installatie (spec 045, F14).
+# Windows kan een map niet verwijderen of vervangen zolang een proces hem gebruikt. Je eigen
+# browsers horen er niet bij.
 function Installation-Processes {
     try {
         return @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
@@ -151,7 +170,7 @@ if ($args -contains "--verwijderen") {
     if ($kept) {
         Say "Niet alles kon worden verwijderd; dit staat er nog:"
         foreach ($path in $kept) { Say "  $path" }
-        Say "Sluit het dashboard en Chrome-vensters ervan, of start de computer opnieuw, en voer dit daarna nog een keer uit."
+        Say "Sluit het dashboard en de inlogvensters ervan, of start de computer opnieuw, en voer dit daarna nog een keer uit."
     } else {
         Say "Het programma en de snelkoppelingen zijn verwijderd."
     }
@@ -190,16 +209,22 @@ Check "eerdere installatie" $(if ($Fresh) { "nee" } else { "ja, in $Root\app" })
 $Done = $false
 
 try {
-    # I2.1 - Chrome ------------------------------------------------------------------------------------
-    Step "Google Chrome controleren"
-    $chrome = @(
-        "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
-        "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
-        "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
-    ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-    Check "Google Chrome" $(if ($chrome) { $chrome } else { "niet gevonden" })
-    if (-not $chrome) {
-        Fail "Google Chrome is niet gevonden. Het dashboard gebruikt Chrome om in te loggen bij Portflow.`n  Installeer Chrome via https://www.google.com/chrome/ en voer deze regel daarna opnieuw uit."
+    # I2.1 - browsers (spec 045, F13) ----------------------------------------------------------------
+    Step "Browsers controleren"
+    $knownBrowsers = [ordered]@{
+        chrome  = @("Chrome", "Google\Chrome\Application\chrome.exe")
+        edge    = @("Edge", "Microsoft\Edge\Application\msedge.exe")
+        firefox = @("Firefox", "Mozilla Firefox\firefox.exe")
+    }
+    $loginBrowsers = [ordered]@{}
+    foreach ($id in $knownBrowsers.Keys) {
+        $found = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) | Where-Object { $_ } |
+            ForEach-Object { Join-Path $_ $knownBrowsers[$id][1] } | Where-Object { Test-Path $_ } | Select-Object -First 1
+        Check $knownBrowsers[$id][0] $(if ($found) { $found } else { "niet gevonden" })
+        if ($found) { $loginBrowsers[$id] = $knownBrowsers[$id][0] }
+    }
+    if ($loginBrowsers.Count -eq 0) {
+        Fail "Het dashboard heeft Chrome, Edge of Firefox nodig om in te loggen bij Portflow.`n  Installeer er een en voer deze regel daarna opnieuw uit:`n    Chrome:  https://www.google.com/chrome/`n    Edge:    https://www.microsoft.com/edge`n    Firefox: https://www.mozilla.org/firefox/"
     }
 
     # I2.2 - uv -------------------------------------------------------------------------------------
@@ -276,11 +301,43 @@ try {
             if (-not (Try-Log "kopieren: $source -> $Root\data" { Copy-Item -Recurse -Force -Path "$source\*" -Destination "$Root\data" })) {
                 Fail "Je gegevens konden niet worden gekopieerd."
             }
-            foreach ($lock in @("SingletonLock", "SingletonSocket", "SingletonCookie", "lockfile")) {
-                Remove-Item -Force "$Root\data\browser-profile\$lock" -ErrorAction SilentlyContinue
+            foreach ($profile in @("browser-profile", "browser-profile-edge")) {
+                foreach ($lock in @("SingletonLock", "SingletonSocket", "SingletonCookie", "lockfile")) {
+                    Remove-Item -Force "$Root\data\$profile\$lock" -ErrorAction SilentlyContinue
+                }
             }
+            Remove-Item -Force "$Root\data\browser-profile-firefox\parent.lock" -ErrorAction SilentlyContinue
             Say "  Gegevens overgenomen uit $source."
         }
+    }
+
+    # Spec 045, F3, F4 - een keer kiezen welke browsers het dashboard gebruikt ------------------------
+    # Alleen als er nog geen keuze in de database staat; daarna kan het alleen in Instellingen > Browsers.
+    $saved = "0"
+    if (Test-Path "$Root\data\dashboard.sqlite3") {
+        try {
+            $saved = & "$Root\venv\Scripts\python.exe" -c "import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute(""SELECT COUNT(*) FROM settings WHERE key IN ('login_browser', 'dashboard_browser')"").fetchone()[0])" "$Root\data\dashboard.sqlite3" 2>$null
+            if ($LASTEXITCODE -ne 0) { $saved = "0" }
+        } catch { $saved = "0" }
+    }
+    if ("$saved".Trim() -ne "0") {
+        Check "browserkeuze" "staat al in de database; niets gevraagd"
+    } else {
+        Step "Browsers kiezen"
+        Say "  Je kunt dit later wijzigen in Instellingen > Browsers."
+        $login = "auto"
+        if ($loginBrowsers.Count -gt 1) {
+            $ids = @($loginBrowsers.Keys)
+            $index = Choose "Met welke browser wil je inloggen bij Portflow?" "automatisch, nu $($loginBrowsers[0])" @($loginBrowsers.Values)
+            if ($index -gt 0) { $login = $ids[$index - 1] }
+        }
+        $dashIds = @("os-default", "same-as-login") + @($loginBrowsers.Keys)
+        $dashNames = @("Standaardbrowser van Windows", "Zelfde als de inlogbrowser") + @($loginBrowsers.Values)
+        $index = Choose "In welke browser wil je het dashboard openen?" "standaardbrowser" $dashNames
+        $dashboard = if ($index -gt 0) { $dashIds[$index - 1] } else { "os-default" }
+        New-Item -ItemType Directory -Force -Path "$Root\data" | Out-Null
+        "{""login_browser"": ""$login"", ""dashboard_browser"": ""$dashboard""}" | Set-Content -Path "$Root\data\browserkeuze.json" -Encoding ASCII
+        Check "browserkeuze" "inloggen: $login, dashboard: $dashboard"
     }
 
     # Nieuwe code op zijn plek; de vorige versie blijft als app-oud staan.

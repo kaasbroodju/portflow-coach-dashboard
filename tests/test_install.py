@@ -632,6 +632,20 @@ class TestScripts(unittest.TestCase):   # I1, I2, I7, R2, R3
             self.assertIn("SELECT COUNT(*) FROM students", text)
             self.assertIn("draait al een ander dashboard", text)
 
+    def test_scripts_accept_every_login_browser_and_ask_once(self):   # spec 045, F3, F4, F13
+        from dashboard import browsers
+
+        mac = (ROOT / "install" / "install-macos.sh").read_text(encoding="utf-8")
+        windows = (ROOT / "install" / "install-windows.ps1").read_text(encoding="utf-8")
+        for text in (mac, windows):
+            self.assertNotIn("Google Chrome is niet gevonden", text)
+            self.assertIn("Het dashboard heeft Chrome, Edge of Firefox nodig om in te loggen bij Portflow.", text)
+            self.assertIn(browsers.INSTALLER_FILE, text)
+            self.assertIn("WHERE key IN ('login_browser', 'dashboard_browser')", text)   # F4: only when nothing is chosen
+            self.assertIn("Met welke browser wil je inloggen bij Portflow?", text)
+            self.assertIn("In welke browser wil je het dashboard openen?", text)
+            self.assertIn("browser-profile-edge", text)
+
     def test_macos_test_install_keeps_the_real_launcher(self):   # I9: a redirected (test) install
         # When PORTFLOW_APPLICATIONS redirects the Applications folder (used by tests), the script
         # must remove only that redirected launcher, never the user's real /Applications shortcut.

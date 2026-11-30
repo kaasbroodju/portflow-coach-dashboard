@@ -1,13 +1,15 @@
-"""Get a Portflow token by opening the Portflow tool in Canvas in a Chrome window.
+"""Get a Portflow token by opening the Portflow tool in Canvas in a browser window.
 
 Same approach as the console app (_capture_token_via_browser):
-1. Start Chrome with a persistent profile, so the HU login is remembered.
+1. Start the login browser (spec 045: Chrome, Edge or Firefox) with a persistent profile of its
+   own, so the HU login is remembered.
 2. Open the Portflow tool in Canvas; the user logs in if needed.
 3. Catch the 'Authorization: Bearer ...' header of Portflow's own requests.
 4. Check the token, and read the user's own portfolio id from the page.
 
-Runs in a background thread. Playwright is imported lazily, so the rest of the
-app works without it.
+Chrome and Edge run through Playwright; Firefox directly through WebDriver BiDi (firefox_login.py),
+without Selenium or geckodriver. Runs in a background thread. Playwright is imported lazily, so
+the rest of the app works without it.
 """
 
 import importlib.util
@@ -88,12 +90,18 @@ def capture_token(
     timeout_s: float,
     validate: Callable[[str], bool],
     cancel: threading.Event,
+    browser: str = "chrome",
 ) -> CaptureResult:
-    """Open Chrome, wait for a valid token. Raises LoginError if that does not work."""
+    """Open the login browser, wait for a valid token. Raises LoginError if that does not work."""
+    if browser == "firefox":
+        from . import firefox_login
+
+        return firefox_login.capture_token(canvas_url, profile_dir, headless=headless, timeout_s=timeout_s,
+                                           validate=validate, cancel=cancel)
     if not playwright_available():
         raise LoginError(
             "playwright_missing",
-            "Voor inloggen via Chrome is het pakket Playwright nodig. "
+            f"Voor inloggen via {'Edge' if browser == 'edge' else 'Chrome'} is het pakket Playwright nodig. "
             "Installeer het met: pip install -r requirements.txt. Je kunt ook een token plakken.",
         )
     from playwright.sync_api import Error as PlaywrightError
@@ -115,7 +123,9 @@ def capture_token(
     profile_dir.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
         kwargs = dict(user_data_dir=str(profile_dir), headless=headless, no_viewport=True, chromium_sandbox=True)
-        if find_chrome():
+        if browser == "edge":
+            kwargs["channel"] = "msedge"   # the installed Microsoft Edge (spec 045)
+        elif find_chrome():
             kwargs["channel"] = "chrome"
         elif not Path(p.chromium.executable_path).exists():
             raise LoginError(
