@@ -92,7 +92,8 @@ class FindBrowsersTest(unittest.TestCase):
             found = browsers.installed_browsers("Darwin", registered=lambda: [
                 "/Applications/Firefox.app", "/System/Applications/Safari.app"])
         self.assertEqual([(b.id, b.path) for b in found],
-                         [("safari", "/System/Applications/Safari.app"), ("firefox", "/Applications/Firefox.app")])
+                         [("safari", "/System/Applications/Safari.app"),
+                          ("firefox", str(Path("/Applications/Firefox.app")))])   # Windows writes \
 
 
 class SettingsAndInstallerTest(unittest.TestCase):
