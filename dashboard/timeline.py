@@ -33,7 +33,9 @@ def _day(value: str) -> date | None:
 
 def week_counts(rows: list[dict], start: date, end: date) -> list[dict]:
     """F1, F3, F3a: one entry per week (Monday to Sunday) from the week of `start` to the week of
-    `end`. An evaluation counts in the week it was handed in; one without a date is left out."""
+    `end`. An evaluation counts in the week it was handed in; one without a date is left out.
+    Spec 045, F6: 'pending' counts only the open evaluations sent to the user; those sent to a
+    colleague are left out."""
     first = start - timedelta(days=start.weekday())
     weeks = [{"number": i + 1, "monday": first + timedelta(weeks=i), "achieved": 0, "pending": 0}
              for i in range((end - first).days // 7 + 1)]
@@ -47,7 +49,8 @@ def week_counts(rows: list[dict], start: date, end: date) -> list[dict]:
         for cell in row["progress"].cells.values():
             for evaluation in cell.evaluations:
                 add(evaluation.submitted or evaluation.date, "achieved")
-            if cell.pending:   # a full assessment has no pending cells (voortgangsregels.md#openstaand)
+            # a full assessment has no pending cells (voortgangsregels.md#openstaand)
+            if cell.pending and cell.pending.to_me:
                 add(cell.pending.date, "pending")
     for week in weeks:
         week["sunday"] = week["monday"] + timedelta(days=6)
@@ -129,11 +132,11 @@ def student_weeks(row: dict, start: date, end: date) -> list[dict]:
                                          "category": CATEGORY[code], "tip": tip,
                                          "panel": panel_args([evaluation])})   # spec 037, F3
         pending = cells[code].pending
-        if pending:
+        if pending and pending.to_me:   # spec 045, F7: not the ones sent to a colleague
             week = week_of(pending.date)
             if week is not None:
-                week["pending"].append({"code": code, "label": f"{code} ?", "category": "pending",
-                                        "tip": f"{NAMES[code]}: ingediend {_nl_date(_day(pending.date))}, nog niet beoordeeld"
+                week["pending"].append({"code": code, "label": f"{code} ?", "category": "pending",   # spec 045, F11
+                                        "tip": f"{NAMES[code]}: {pending.submitted_to} {_nl_date(_day(pending.date))}, nog niet beoordeeld"
                                                + (f" ({pending.title})" if pending.title else ""),
                                         "panel": panel_args([], pending)})
     for week in weeks:

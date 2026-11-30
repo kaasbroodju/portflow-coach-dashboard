@@ -5,12 +5,14 @@ data from the database and arranges it for the template.
 """
 
 import json
+import re
 import sqlite3
 from datetime import date
 
 from . import choices, db, progress, student_guilds
 from .portflow_connection import initials
 from .progress import normalize_name
+from .requests_to_review import requests_to_me
 
 S_SEMESTER_START = "semester_start"
 S_SEMESTER_END = "semester_end"
@@ -22,14 +24,14 @@ LIST_COLUMNS = [("semester", "Semester"), ("project", "Project"), ("track", "Inv
                 ("guildmaster", "Gildemeester"), ("guildmasterfull", "Gildemeester (volledig)"),
                 ("portflow", "Portflow")]
 LIST_DEFAULT_HIDDEN = ["coachfull", "guildmasterfull"]   # spec 006, F21
-COLOUR_KINDS = ["n0", "n1", "n2", "pending", "pm1", "pm2", "pm3", "pm4"]
+COLOUR_KINDS = ["n0", "n1", "n2", "pending", "pending_other", "pm1", "pm2", "pm3", "pm4"]
 # Spec 044, F1: what the colours of the level labels mean; the legend items (F3) per scheme.
 S_SCHEME = "level_colour_scheme"
 SCHEMES = {
     "none": ("Geen kleuren", []),
-    "blue": ("Geen kleuren, alleen blauw voor ingediend", ["pending"]),
-    "openict": ("Open-ICT: aantal evaluaties", ["n0", "n1", "n2", "pending"]),
-    "hcai": ("HCAI: peilmomenten", ["pm1", "pm2", "pm3", "pm4", "pending"]),
+    "blue": ("Geen kleuren, alleen ingediend gekleurd", ["pending", "pending_other"]),   # spec 045, F5
+    "openict": ("Open-ICT: aantal evaluaties", ["n0", "n1", "n2", "pending", "pending_other"]),
+    "hcai": ("HCAI: peilmomenten", ["pm1", "pm2", "pm3", "pm4", "pending", "pending_other"]),
 }
 DEFAULT_SCHEME = "openict"
 
@@ -47,6 +49,60 @@ def save_level_scheme(conn: sqlite3.Connection, scheme: str) -> bool:
         conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                      (S_SCHEME, scheme))
     return True
+
+
+# Spec 045, F9: the colours of an open evaluation, sent to the user ("me") or to a colleague
+# ("other"): background, text and the bold "?". The defaults are in design-system.md#niveaulabels.
+S_SUBMITTED_COLOURS = "submitted_colours"
+SUBMITTED_DEFAULTS = {
+    "me_bg": "#d6e2f5", "me_text": "#2f4f86", "me_q": "#1f4a9a",
+    "other_bg": "#e4daf3", "other_text": "#4f3a80", "other_q": "#5b2fa0",
+}
+_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def submitted_colours(conn: sqlite3.Connection) -> dict[str, str]:
+    """F9: the six chosen colours; a missing or malformed one falls back to its default."""
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (S_SUBMITTED_COLOURS,)).fetchone()
+    try:
+        saved = json.loads(row["value"]) if row and row["value"] else {}
+    except ValueError:
+        saved = {}
+    saved = saved if isinstance(saved, dict) else {}
+    return {key: (saved[key].lower() if isinstance(saved.get(key), str) and _HEX.match(saved[key]) else default)
+            for key, default in SUBMITTED_DEFAULTS.items()}
+
+
+def save_submitted_colours(conn: sqlite3.Connection, form: dict) -> dict[str, str]:
+    """F9: store the colours from the form; a value that is not #RRGGBB keeps the default."""
+    chosen = {key: (form[key].lower() if isinstance(form.get(key), str) and _HEX.match(form[key]) else default)
+              for key, default in SUBMITTED_DEFAULTS.items()}
+    with conn:
+        conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                     (S_SUBMITTED_COLOURS, json.dumps(chosen)))
+    return chosen
+
+
+def reset_submitted_colours(conn: sqlite3.Connection) -> None:
+    """F9: the button "Standaardkleuren"."""
+    with conn:
+        conn.execute("DELETE FROM settings WHERE key = ?", (S_SUBMITTED_COLOURS,))
+
+
+def bar_colour(colour: str, white: float = 0.45) -> str:
+    """F6, F7: the colour of a "bij mij" bar or block in the week charts: the bold "?" colour mixed with white,
+    so a chart follows the chosen colours but stays lighter than the text."""
+    rgb = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(c + (255 - c) * white):02x}" for c in rgb)
+
+
+def submitted_css(colours: dict[str, str]) -> str:
+    """F9: the chosen colours as CSS variables for every page (base.html); empty for the defaults,
+    which app.css has on :root."""
+    if colours == SUBMITTED_DEFAULTS:
+        return ""
+    values = dict(colours, me_bar=bar_colour(colours["me_q"]))   # the charts show only "bij mij" (F6, F7)
+    return "".join(f"--{key.replace('_', '-')}: {value};" for key, value in values.items())
 
 # Spec 006, F21: coach and guild master show the first name; the full name is a column of its own.
 EXTRA_COLUMNS = [("coach", "Coach"), ("coach_full", "Coach (volledig)"),
@@ -271,6 +327,8 @@ ORDER BY s.name COLLATE NOCASE
 def student_rows(conn: sqlite3.Connection, today: date) -> list[dict]:
     start, end, _ = semester_period(conn, today)
     excluded = {r[0] for r in conn.execute("SELECT name_key FROM excluded_assessors")}   # spec 019, F12
+    to_me = requests_to_me(conn)   # spec 045, F1
+    user_name = next((r[0] for r in conn.execute("SELECT value FROM settings WHERE key = 'portflow_user_name'")), None)
     evaluations: dict[int, list[dict]] = {}
     for row in conn.execute("SELECT * FROM evaluations"):
         evaluations.setdefault(row["student_id"], []).append(dict(row))
@@ -288,6 +346,7 @@ def student_rows(conn: sqlite3.Connection, today: date) -> list[dict]:
         result = progress.student_progress(
             evaluations.get(s["id"], []), semester=s["semester"], excluded_assessors=excluded,
             period=(start, end), start_date=s["start_date"], has_access=bool(s["has_access"]),
+            requests_to_me=to_me, user_name=user_name,   # spec 045, F11
         )
         sub = f"Sem {s['semester']}" if s["semester"] else ""   # the project is in the group header (spec 001, F2)
         rows.append({

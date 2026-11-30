@@ -64,6 +64,12 @@ class FakeApi:
     def feedback_items(self, token, portfolio_id, goal_id, **retry):
         return 200, self.items.get(goal_id, [])
 
+    def request_results(self, token, portfolio_id, request_id):   # spec 045, F11
+        return 404, None
+
+    def portfolio_requests(self, token, portfolio_id, **retry):   # spec 045, F10
+        return 200, []
+
     def received_invitations(self, token, own, **retry):
         return 200, []
 

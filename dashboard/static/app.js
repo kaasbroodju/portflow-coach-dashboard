@@ -951,3 +951,14 @@
   install.addEventListener("click", () => { warning.hidden = false; install.hidden = true; });
   document.getElementById("beta-cancel").addEventListener("click", () => { warning.hidden = true; install.hidden = false; });
 })();
+
+// Spec 045, F9: the example labels in Instellingen › Kleuren voor ingediend follow the colour
+// pickers at once; saving applies the colours everywhere.
+(() => {
+  const form = document.querySelector("[data-colour-preview]");
+  if (!form) return;
+  form.addEventListener("input", (event) => {
+    const name = event.target.dataset && event.target.dataset.var;
+    if (name) form.style.setProperty(name, event.target.value);
+  });
+})();

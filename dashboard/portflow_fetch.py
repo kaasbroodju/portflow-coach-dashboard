@@ -75,6 +75,39 @@ def resolve_assessor(item: dict) -> str | None:
     return None
 
 
+def request_status(request: dict) -> str | None:
+    """Spec 045, F10: the status of a whole review request from its invitation counts (API §4.12):
+    open ('not_started' or 'in_progress') while an invitation is not started or in progress, then
+    'denied' when a reviewer denied it, otherwise 'scored' (done). None when the counts are missing."""
+    counts = {key: request.get(f"{key}_invitations_count") for key in ("not_started", "in_progress", "submitted", "denied")}
+    if not all(isinstance(value, int) for value in counts.values()):
+        return None
+    if counts["in_progress"]:
+        return "in_progress"
+    if counts["not_started"]:
+        return "not_started"
+    return "denied" if counts["denied"] else "scored"
+
+
+OPEN_REQUEST_STATUSES = ("not_started", "in_progress")
+
+
+def open_reviewers(results: object) -> list[str]:
+    """Spec 045, F11: the names of the reviewers of a request who have not started or are busy,
+    without the student who sent it (API §4.14)."""
+    if not isinstance(results, dict):
+        return []
+    requester = results.get("requester") if isinstance(results.get("requester"), dict) else {}
+    names = []
+    for entry in results.get("reviewers") or []:
+        reviewer = entry.get("reviewer") if isinstance(entry, dict) and isinstance(entry.get("reviewer"), dict) else {}
+        name = reviewer.get("name")
+        if (entry.get("status") in OPEN_REQUEST_STATUSES and isinstance(name, str) and name.strip()
+                and reviewer.get("id") != requester.get("id")):
+            names.append(" ".join(name.split()))
+    return list(dict.fromkeys(names))
+
+
 def parse_feedback_item(item: dict, skill: str, request_statuses: dict[int, str]) -> dict | None:
     """One feedback item -> one row for the evaluations table (F2), or None if not relevant.
 
@@ -90,6 +123,8 @@ def parse_feedback_item(item: dict, skill: str, request_statuses: dict[int, str]
     scored = evaluation.get("review_request_scored")
     status = request_statuses.get(request_id) if request_id is not None else None
     if status is None:
+        # The last resort: `review_request_scored` is true for open requests too (spec 045, F10), so
+        # without a status from Portflow an open request to a colleague is not recognised.
         status = "scored" if scored is True else "not_scored"
     return {
         "skill": skill,
@@ -303,6 +338,26 @@ class Fetcher:
             if status != 200:
                 failed = True
                 continue
+            # Spec 045, F10: the status of every request of this portfolio wins over the one from the
+            # requests to the user; a failed call (not 401) falls back to those.
+            request_status_code, requests = self.api.portfolio_requests(token, portfolio_id, **self.retry)
+            if request_status_code == 401:
+                raise Unauthorized
+            portfolio_statuses = dict(statuses)
+            for request in requests or []:
+                status_of_request = request_status(request)
+                if isinstance(request.get("id"), int) and status_of_request:
+                    portfolio_statuses[request["id"]] = status_of_request
+            # F11: who an open request still waits for; a failed call just leaves the names out.
+            open_ids = [r["id"] for r in requests or [] if isinstance(r.get("id"), int)
+                        and portfolio_statuses.get(r["id"]) in OPEN_REQUEST_STATUSES]
+            reviewers_of: dict[int, list[str]] = {}
+            for request_id, (results_status, results) in zip(open_ids, pool.map(
+                    lambda rid: self.api.request_results(token, portfolio_id, rid), open_ids)):
+                if results_status == 401:
+                    raise Unauthorized
+                if results_status == 200:
+                    reviewers_of[request_id] = open_reviewers(results)
             skill_goals = [(g["id"], skill_for_goal_name(g.get("name"))) for g in goal_list or []]
             skill_goals = [(goal_id, skill) for goal_id, skill in skill_goals if skill]
             results = pool.map(
@@ -318,8 +373,10 @@ class Fetcher:
                     failed = True
                     continue
                 for item in items or []:
-                    row = parse_feedback_item(item, skill, statuses)
+                    row = parse_feedback_item(item, skill, portfolio_statuses)
                     if row:
+                        if row["kind"] == "self" and reviewers_of.get(row["review_request_id"]):
+                            row["open_reviewers"] = json.dumps(reviewers_of[row["review_request_id"]])
                         rows.append(row)
         if failed:
             return "failed", []
@@ -337,10 +394,11 @@ class Fetcher:
                     conn.execute("DELETE FROM evaluations WHERE student_id = ? AND is_demo = 0", (student_id,))
                     conn.executemany(
                         """INSERT INTO evaluations (student_id, skill, kind, level, date, assessor,
-                               review_request_id, review_request_title, review_request_status, text)
+                               review_request_id, review_request_title, review_request_status, text, open_reviewers)
                            VALUES (:student_id, :skill, :kind, :level, :date, :assessor,
-                                   :review_request_id, :review_request_title, :review_request_status, :text)""",
-                        [dict({"text": None}, **row, student_id=student_id) for row in rows],
+                                   :review_request_id, :review_request_title, :review_request_status, :text,
+                                   :open_reviewers)""",
+                        [dict({"text": None, "open_reviewers": None}, **row, student_id=student_id) for row in rows],
                     )
                     conn.execute("UPDATE students SET has_access = 1, fetched_at = ? WHERE id = ?",
                                  (self.now().isoformat(), student_id))

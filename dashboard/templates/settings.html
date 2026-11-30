@@ -141,6 +141,32 @@
     <div><button class="button button-secondary" type="submit">Opslaan</button>
       {% if scheme_saved %}<span class="ai-ok" role="status">✓ Opgeslagen</span>{% endif %}</div>
   </form>
+
+  {# Spec 045, F9: the colours of an open evaluation, sent to me or to a colleague. #}
+  <h3 id="kleuren-ingediend">Kleuren voor ingediend</h3>
+  <p class="muted">Een evaluatie die is ingediend maar nog niet beoordeeld (<b>?</b>), bij jou of bij een collega. Geldt voor de tabellen, de legenda en de grafieken.</p>
+  <form method="post" action="{{ url_for('pages.save_submitted_colours') }}" class="submitted-colours" data-colour-preview>
+    <table class="submitted-table">
+      <thead><tr><th scope="col">Ingediend</th><th scope="col">Achtergrond</th><th scope="col">Tekst</th><th scope="col">Vette ?</th><th scope="col">Voorbeeld</th></tr></thead>
+      <tbody>
+        {% for who, label in [("me", "bij mij"), ("other", "bij collega")] %}
+        <tr>
+          <th scope="row">{{ label }}</th>
+          {% for part, part_label in [("bg", "achtergrond"), ("text", "tekst"), ("q", "vette ?")] %}
+          {% set key = who ~ "_" ~ part %}
+          <td><input type="color" name="{{ key }}" value="{{ submitted_colours[key] }}" data-var="--{{ who }}-{{ part }}"
+                     aria-label="{{ part_label|capitalize }} van ingediend {{ label }}"
+                     title="Standaard {{ submitted_defaults[key] }}"></td>
+          {% endfor %}
+          <td><span class="level has-pending scheme-sample{% if who == 'other' %} pending-other{% endif %}">1/<b class="pending">?</b></span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div><button class="button button-secondary" type="submit">Opslaan</button>
+      <button class="button button-secondary" type="submit" name="actie" value="standaard">Standaardkleuren</button>
+      {% if submitted_saved %}<span class="ai-ok" role="status">✓ Opgeslagen</span>{% endif %}</div>
+  </form>
 </section>
 
 <section class="card" id="semesterperiode">

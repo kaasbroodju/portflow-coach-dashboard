@@ -51,6 +51,14 @@ def numbers(conn: sqlite3.Connection) -> dict[str, str]:
     # Spec 035, F5: whoever asked or answered a feedback request (often a student who is not followed).
     for (name,) in conn.execute("SELECT author_name FROM evidence_comments ORDER BY comment_id"):
         add(name, me | staff)
+    # Spec 045, F11: whom an open request still waits for (sometimes a student, for a peer review).
+    for (value,) in conn.execute("SELECT open_reviewers FROM evaluations WHERE open_reviewers IS NOT NULL ORDER BY id"):
+        try:
+            reviewers = json.loads(value)
+        except ValueError:
+            continue
+        for name in reviewers if isinstance(reviewers, list) else []:
+            add(name if isinstance(name, str) else None, me | staff)
     return names
 
 

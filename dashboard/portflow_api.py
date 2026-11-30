@@ -158,6 +158,21 @@ def received_invitations(token: str, own_portfolio_id: str, **retry) -> tuple[in
     )
 
 
+def portfolio_requests(token: str, portfolio_id: int, **retry) -> tuple[int, list[dict] | None]:
+    """Spec 045, F10: every review request sent from a portfolio, to anyone, with the number of
+    invitations per status (API §4.12)."""
+    return get_all_pages(
+        f"/portfolios/{portfolio_id}/progress-review/requests?order_by=created_at&order_direction=desc",
+        token, **retry,
+    )
+
+
+def request_results(token: str, portfolio_id: int, request_id: int) -> tuple[int, object]:
+    """Spec 045, F11: one review request with its reviewers and their status (API §4.14)."""
+    return _get_json_with_retry(f"/portfolios/{portfolio_id}/progress-review/requests/{request_id}/results",
+                                token, RETRIES, RETRY_DELAY_S)
+
+
 def collections(token: str, portfolio_id: int, **retry) -> tuple[int, list[dict] | None]:
     """The collections of a portfolio the user may see (spec 034)."""
     return get_all_pages(f"/portfolios/{portfolio_id}/collections", token, **retry)

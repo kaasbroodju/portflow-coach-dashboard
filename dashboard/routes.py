@@ -99,6 +99,7 @@ def shell_context():
         "skill_category": CATEGORY,
         "to_review_count": requests_to_review.open_count(get_db()),   # spec 030, F6
         "level_scheme": overview_data.level_scheme(get_db()),          # spec 044, F1
+        "submitted_css": overview_data.submitted_css(overview_data.submitted_colours(get_db())),   # spec 045, F9
         "update_available": current_app.extensions["updater"].available(),   # spec 020, U2
         "can_update": current_app.extensions["updater"].can_update(),        # spec 020, U5
         "app_version": VERSION,                                              # spec 020, R1
@@ -259,6 +260,17 @@ def save_level_scheme():
     if not overview_data.save_level_scheme(get_db(), request.form.get("schema", "")):
         abort(400)
     return redirect(url_for("pages.settings", kleuren="ok") + "#kleuren")
+
+
+@bp.post("/instellingen/kleuren-ingediend")
+def save_submitted_colours():
+    """Spec 045, F9: the colours of an open evaluation, to me and to a colleague; or back to the defaults."""
+    conn = get_db()
+    if request.form.get("actie") == "standaard":
+        overview_data.reset_submitted_colours(conn)
+    else:
+        overview_data.save_submitted_colours(conn, request.form.to_dict())
+    return redirect(url_for("pages.settings", kleuren_ingediend="ok") + "#kleuren-ingediend")
 
 
 def _done_or_back(error: str | None = None):
@@ -769,6 +781,9 @@ def settings():
         reset_step=request.args.get("bevestig") if request.args.get("bevestig") in ("alles-verwijderen", "alles-verwijderen-2") else None,
         reset_summary=reset.summary(conn),
         schemes=overview_data.SCHEMES, scheme_saved=request.args.get("kleuren") == "ok",   # spec 044, F1
+        submitted_colours=overview_data.submitted_colours(conn),                          # spec 045, F9
+        submitted_defaults=overview_data.SUBMITTED_DEFAULTS,
+        submitted_saved=request.args.get("kleuren_ingediend") == "ok",
         reset_busy=reset.is_busy(current_app._get_current_object()),
         reset_error=request.args.get("reset_fout", ""),
         confirm_word=reset.CONFIRM_WORD,

@@ -393,7 +393,7 @@ toelichting hieronder)**
 | `evaluation.level` | int \| null | Verwijst naar een `id` in `evaluation.level_set`. |
 | `evaluation.level_set` | array van `{id, label}` | Niveauschaal; `label == "Startniveau"` wordt in de UI als niveau `"0"` getoond, overige labels (bv. `"1"`, `"2"`) 1-op-1. |
 | `evaluation.review_request_id` | int | ID van het onderliggende beoordelingsverzoek; koppelt meerdere feedback-items (over meerdere goals/subcriteria) die bij **dezelfde** beoordelingsronde horen. |
-| `evaluation.review_request_scored` | bool \| null | `true` zodra het hele verzoek door de beoordelaar is afgerond/gescoord. |
+| `evaluation.review_request_scored` | bool \| null | **Niet** "is beoordeeld". Live nagekeken op 2026-11-30: in 25 portfolio's stond het op `true` bij alle 1623 zelfevaluaties, ook bij verzoeken die nog niet begonnen of in uitvoering zijn. Waarschijnlijk betekent het "verzoek met een niveau" (tegenover alleen feedback); hetzelfde veld heet `scored` op §4.12. Gebruik §4.12 om te weten of een verzoek nog openstaat. |
 | `evaluation.review_request_title` | string | Titel die de student aan het verzoek gaf. |
 | `evaluation.sub_criterion_name` | string \| null | Naam van het subcriterium (alleen bij `type == "sub_criterion_evaluation"`); hierin staan vaak beroepstaak-/beroepsproductnamen. |
 
@@ -589,6 +589,33 @@ Gebruikt door het dashboard voor de feedbackvragen op de studentpagina
 ([spec 035](../features/035-feedbackvragen/spec.md)).
 
 ---
+
+### 4.12 `GET /portfolios/{portfolio_id}/progress-review/requests` — evaluatieverzoeken van een portfolio (gevonden 2026-11-30)
+
+Alle evaluatieverzoeken die de student vanuit dit portfolio heeft gestuurd, **ongeacht naar wie**. Gepagineerd met `page` en `per_page` (max. 50; zonder parameters 25); `order_by=created_at&order_direction=desc` werkt. Per verzoek:
+
+| Veld | Type | Omschrijving |
+|---|---|---|
+| `id` | int | = `review_request_id` op de feedback-items (§4.5) |
+| `title`, `note` | string | titel en toelichting van de student |
+| `scored` | bool | zie `review_request_scored` in §4.5 (altijd `true` gezien) |
+| `not_started_invitations_count` | int | uitnodigingen die nog niet zijn begonnen |
+| `in_progress_invitations_count` | int | uitnodigingen in uitvoering |
+| `submitted_invitations_count` | int | ingediende uitnodigingen; de zelfevaluatie van de student telt hier ook als één |
+| `denied_invitations_count` | int | geweigerde uitnodigingen |
+| `requester_id`, `portfolio_id`, `created_at`, `updated_at`, `suggested_due_date` | | |
+
+Een verzoek staat dus **open** zolang `not_started_invitations_count + in_progress_invitations_count > 0` (zo gebruikt door het dashboard, `portflow_fetch.request_status`). Een afgerond verzoek heeft meestal `submitted_invitations_count == 2` (student + beoordelaar). De ontvanger (naam of id) staat hier niet in.
+
+### 4.13 `GET /portfolios/{portfolio_id}/progress-review/requests/{review_request_id}/reviews` — beoordelingen binnen één verzoek (gevonden 2026-11-30)
+
+(Zie ook §4.14 voor de ontvangers.) Per gestarte beoordeling: `role` (`self`, `coach`, …), `scored`, `reviewer` (`id`, `user_type`, `current_role`, naam) en `invitation` (met `reviewer_id`, `status`, `submitted_at`, `denied_at`). Een uitnodiging die nog **niet is begonnen** staat er niet in, dus de collega bij wie een verzoek openstaat is hier niet te vinden. Niet gevonden (404): `…/requests/{id}`, `…/requests/{id}/invitations`, `…/invitations/sent`, `…/review-requests`.
+
+### 4.14 `GET /portfolios/{portfolio_id}/progress-review/requests/{review_request_id}/results` — verzoek met ontvangers en resultaten (gevonden 2026-11-30)
+
+Gevonden in de openbare JavaScript van de Portflow-webapp (de pagina "Samenvatting" van een verzoek). Velden: `id`, `title`, `note`, `scored`, `created_at`, `suggested_due_date`, `requester` (gebruiker), `criteria` (resultaten per doel met `aggregated_scores` per rol en `level_set`) en **`reviewers`**: per ontvanger `{reviewer: {id, name, user_type, current_role, …}, status}`, met `status` `not_started`, `in_progress`, `submitted` of `denied`. Hier staat dus ook de collega die nog **niet** is begonnen (op [§4.13](#413-get-portfoliosportfolio_idprogress-reviewrequestsreview_request_idreviews--beoordelingen-binnen-één-verzoek-gevonden-2026-11-30) niet). De student zelf staat er ook in (status van de zelfevaluatie). `current_role` gaf in de test ook voor een docent `student`; vertrouw daar niet op. Het dashboard gebruikt dit endpoint voor de namen bij een open verzoek (`portflow_fetch.open_reviewers`).
+
+Andere `progress-review`-paden uit dezelfde bundel (niet getest): `GET …/progress-review/reviews`, `GET …/progress-review/reviews/{id}`, `GET …/progress-review/goals/{id}/results`, `GET …/progress-review/criteria/{id}/evaluations` en `…/results`. Schrijvende paden (niet gebruiken): `POST …/requests`, `DELETE …/requests/{id}`, `POST …/invitations/{id}/deny`, `PUT`/`POST …/reviews/{id}[/submit]`.
 
 ### 4.7 `GET /portfolios/{portfolio_id}/evidence/{evidence_id}` — bewijsstuk (details)
 

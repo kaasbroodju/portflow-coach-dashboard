@@ -82,7 +82,7 @@ class TestScheme(StudentPageCase):   # F1-F3
         self.assertEqual(sorted(overview.colours_off(conn)), ["n0", "pm1"])
         conn.close()
         self.scheme("hcai")
-        self.client.post("/studenten/kleuren", data={"kleur": ["pm1", "pm2", "pm3", "pm4", "pending"]})
+        self.client.post("/studenten/kleuren", data={"kleur": ["pm1", "pm2", "pm3", "pm4", "pending", "pending_other"]})
         conn = self.conn()
         self.assertEqual(overview.colours_off(conn), ["n0"])                     # the Open-ICT choice stays
         conn.close()

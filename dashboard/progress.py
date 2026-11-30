@@ -5,6 +5,7 @@ Input: rows of the `evaluations` table (dicts), the names of excluded assessors
 cells OC … RE, the full-assessment marker and the signals (spec 001, F6-F12, F18).
 """
 
+import json
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
@@ -66,6 +67,22 @@ class Pending:
     title: str | None
     date: str
     request_id: int | None = None   # spec 032, F4: to group the open skills per request
+    to_me: bool = True              # spec 045, F1: sent to the user (blue) or to a colleague (purple)
+    reviewers: list[str] = field(default_factory=list)   # spec 045, F11: who it still waits for ("jou" = the user)
+
+    @property
+    def submitted_to(self) -> str:
+        """Spec 045, F3, F11: 'ingediend bij Ruben de Haan', 'ingediend bij jou en Ruben de Haan', or without
+        names 'ingediend bij jou' / 'ingediend bij een collega'."""
+        if self.reviewers:
+            names = self.reviewers
+            return "ingediend bij " + (names[0] if len(names) == 1 else ", ".join(names[:-1]) + " en " + names[-1])
+        return "ingediend bij jou" if self.to_me else "ingediend bij een collega"
+
+    @property
+    def kind(self) -> str:
+        """Spec 045: the legend item of this open evaluation: 'pending' (to me) or 'pending_other'."""
+        return "pending" if self.to_me else "pending_other"
 
 
 def panel_args(evaluations: list[Evaluation], pending: Pending | None = None) -> dict | None:
@@ -180,6 +197,25 @@ def _is_moment(row: dict, excluded: set[str], start: date, end: date) -> bool:
     return _counts(dict(row, level=row.get("level") or "-"), excluded, start, end)
 
 
+def reviewer_names(row: dict, user_name: str | None) -> list[str]:
+    """Spec 045, F11: the stored names an open request still waits for, the user as "jou" (first)."""
+    try:
+        names = json.loads(row.get("open_reviewers") or "[]")
+    except ValueError:
+        return []
+    names = [n for n in names if isinstance(n, str) and n.strip()] if isinstance(names, list) else []
+    me = normalize_name(user_name)
+    mine = [n for n in names if me and normalize_name(n) == me]
+    return (["jou"] if mine else []) + [n for n in names if n not in mine]
+
+
+def sent_to_me(request_id: int | None, requests_to_me: set[int] | None) -> bool:
+    """Spec 045, F1: an open evaluation is sent to the user when its request is among the requests
+    to the user that Verversen fetched; otherwise it lies with a colleague. Never fetched (None):
+    to the user, as before."""
+    return requests_to_me is None or request_id in requests_to_me
+
+
 def student_progress(
     rows: list[dict],
     *,
@@ -188,7 +224,11 @@ def student_progress(
     period: tuple[date, date],
     start_date: str | None = None,
     has_access: bool = True,
+    requests_to_me: set[int] | None = None,
+    user_name: str | None = None,
 ) -> Progress:
+    """`requests_to_me`: the review requests sent to the user (spec 045, F1); None when they were
+    never fetched, then every open evaluation counts as sent to the user."""
     start, end = period
     if start_date:
         try:
@@ -243,14 +283,18 @@ def student_progress(
         if items:
             newest = items[-1]
             cells[skill].pending = Pending(newest.get("review_request_title"), newest.get("date") or "",
-                                           newest.get("review_request_id"))
+                                           newest.get("review_request_id"),
+                                           sent_to_me(newest.get("review_request_id"), requests_to_me),
+                                           reviewer_names(newest, user_name))
 
     full = {}
     for items in candidates.values():
         for row in items:
             if row.get("review_request_id") in full_requests:
                 full.setdefault(row["review_request_id"], Pending(row.get("review_request_title"), row.get("date") or "",
-                                                                  row["review_request_id"]))
+                                                                  row["review_request_id"],
+                                                                  sent_to_me(row["review_request_id"], requests_to_me),
+                                                                  reviewer_names(row, user_name)))
     return Progress(cells, full_assessment=bool(full_requests), full_requests=list(full.values()),
                     signals=signals(cells, semester))
 

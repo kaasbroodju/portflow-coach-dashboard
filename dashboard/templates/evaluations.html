@@ -45,18 +45,19 @@
         {% for t in scale.ticks %}<span class="timeline-grid" style="bottom: {{ t.pct }}%" aria-hidden="true"></span>{% endfor %}
         <ol class="timeline-bars">
           {% for w in weeks %}
-          {% set tip %}W{{ w.number }}, {{ short(w.monday) }} – {{ short(w.sunday) }}: {{ w.achieved }} behaald, {{ w.pending }} ingediend{% endset %}
+          {% set tip %}W{{ w.number }}, {{ short(w.monday) }} – {{ short(w.sunday) }}: {{ w.achieved }} behaald, {{ w.pending }} ingediend bij mij{% endset %}
           <li class="timeline-week"{% if w.total %} tabindex="0"{% endif %} aria-label="{{ tip }}">
             {% if w.total %}
             <div class="timeline-bar" style="height: {{ w.achieved_pct + w.pending_pct }}%">
               <span class="timeline-total">{{ w.total }}</span>
+              {# spec 045, F6: only what was sent to me; sent to a colleague is left out #}
               {% if w.pending %}<span class="timeline-pending" style="flex-grow: {{ w.pending }}"></span>{% endif %}
               {% if w.achieved %}<span class="timeline-achieved" style="flex-grow: {{ w.achieved }}"></span>{% endif %}
             </div>
             <div class="timeline-tip" role="tooltip">{# F4 #}
               <strong>W{{ w.number }}, {{ short(w.monday) }} – {{ short(w.sunday) }}</strong>
               <span><i class="timeline-swatch timeline-achieved"></i>{{ w.achieved }} behaald</span>
-              <span><i class="timeline-swatch timeline-pending"></i>{{ w.pending }} ingediend</span>
+              <span><i class="timeline-swatch timeline-pending"></i>{{ w.pending }} ingediend bij mij</span>
             </div>
             {% endif %}
           </li>
@@ -70,7 +71,7 @@
   </div>
   <p class="timeline-legend">
     <span><i class="timeline-swatch timeline-achieved"></i>behaald</span>
-    <span><i class="timeline-swatch timeline-pending"></i>ingediend (?)</span>
+    <span><i class="timeline-swatch timeline-pending"></i>ingediend bij mij (?)</span>
   </p>
   {% endif %}
   </div>

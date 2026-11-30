@@ -152,6 +152,7 @@ CREATE TABLE IF NOT EXISTS evaluations (
     review_request_status TEXT,               -- not_started, in_progress, submitted, scored, denied,
                                               -- or 'not_scored' (Portflow: review_request_scored false)
     text                  TEXT,               -- the comment (HTML) of the student or assessor, spec 037
+    open_reviewers        TEXT,               -- spec 045, F11: JSON list of names still to review (self rows of open requests)
     is_demo               INTEGER NOT NULL DEFAULT 0
 );
 
@@ -277,6 +278,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     evaluation_columns = {row["name"] for row in conn.execute("PRAGMA table_info(evaluations)")}
     if "text" not in evaluation_columns:
         conn.execute("ALTER TABLE evaluations ADD COLUMN text TEXT")   # spec 037, F1
+    if "open_reviewers" not in evaluation_columns:
+        conn.execute("ALTER TABLE evaluations ADD COLUMN open_reviewers TEXT")   # spec 045, F11
     if _table_exists(conn, "evidence_comments") and "version" not in {
             r["name"] for r in conn.execute("PRAGMA table_info(evidence_comments)")}:
         conn.execute("ALTER TABLE evidence_comments ADD COLUMN version INTEGER")   # spec 043, F1

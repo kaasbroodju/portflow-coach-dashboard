@@ -77,6 +77,16 @@ def waiting_text(days: int) -> str:
     return "1 dag" if days == 1 else f"{days} dagen"
 
 
+def requests_to_me(conn: sqlite3.Connection) -> set[int] | None:
+    """Spec 045, F1: the requests to the user whose part is still to do (not started or in progress), or
+    None when they were never fetched; then the dashboard cannot tell who an open evaluation lies with."""
+    fetched = conn.execute("SELECT 1 FROM settings WHERE key = 'requests_last_fetched'").fetchone()
+    if not fetched and not conn.execute("SELECT 1 FROM received_requests LIMIT 1").fetchone():
+        return None
+    return {r[0] for r in conn.execute("SELECT review_request_id FROM received_requests WHERE status IN (?, ?)",
+                                       OPEN_STATUSES)}
+
+
 def open_count(conn: sqlite3.Connection) -> int:
     """F6: the number for the menu."""
     return conn.execute("SELECT COUNT(*) FROM received_requests WHERE status IN (?, ?)", OPEN_STATUSES).fetchone()[0]
