@@ -28,7 +28,7 @@ class DataPathsTest(unittest.TestCase):
         html = app.test_client().get("/instellingen").get_data(as_text=True)
         self.assertIn(f"<code>{self.database}</code>", html)
         self.assertIn("Herkomst: opdrachtregel (--database)", html)
-        self.assertIn(f"<code>{self.folder / 'browser-profile'}</code>", html)
+        self.assertIn("<dt>Browserprofielen</dt><dd><span class=\"muted\">nog niet aangemaakt</span>", html)
         self.assertIn(f"<code>{self.folder / 'reservekopieen'}</code>", html)
         self.assertIn("nog niet aangemaakt", html)   # no dashboard.log yet
         (self.folder / "dashboard.log").write_text("x")
@@ -37,6 +37,15 @@ class DataPathsTest(unittest.TestCase):
     def test_browser_profile_next_to_database(self):   # F4
         app = create_app(self.database)
         self.assertEqual(Path(app.extensions["portflow"].profile_dir), self.folder / "browser-profile")
+
+    def test_every_login_profile_in_data(self):   # spec 045, F12
+        app = create_app(self.database)
+        (self.folder / "browser-profile").mkdir()
+        (self.folder / "browser-profile-firefox").mkdir()
+        html = app.test_client().get("/instellingen").get_data(as_text=True)
+        self.assertIn(f"<code>{self.folder / 'browser-profile'}</code><span class=\"muted\">Chrome: de Portflow-login</span>", html)
+        self.assertIn(f"<code>{self.folder / 'browser-profile-firefox'}</code><span class=\"muted\">Firefox: de Portflow-login</span>", html)
+        self.assertNotIn("browser-profile-edge", html)
 
     def test_source_labels(self):   # F2
         with mock.patch.dict(os.environ, {paths.DATA_ENV: ""}):

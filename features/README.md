@@ -87,7 +87,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 017 | [Student handmatig toevoegen](017-student-handmatig-toevoegen/spec.md) | `klaar` |
 | 018 | [Beroepsrol als onderdeel van het gilde](018-beroepsrol-in-gilde/spec.md) | `klaar` |
 | 019 | [Eenvoudige start: alle gedeelde studenten](019-eenvoudige-start/spec.md) | `klaar` (eerste ronde alleen met nep-Portflow getest; één keuze ter controle) |
-| 020 | [Installatie, releases en bijwerken](020-installatie/spec.md) | `in bouw` (getest op een HU-laptop; I13, inloggen bij de eerste start, staat nog open; B1–B8, beta-versie installeren met reservekopie, zijn gebouwd; een echte beta-installatie en Windows zijn nog niet geprobeerd) |
+| 020 | [Installatie, releases en bijwerken](020-installatie/spec.md) | `in bouw` (getest op een HU-laptop; I13, inloggen bij de eerste start, staat nog open; B1–B8, beta-versie installeren met reservekopie, zijn gebouwd; een echte beta-installatie en Windows zijn nog niet geprobeerd; U8, controleren of de nieuwe versie start, is gebouwd) |
 | 021 | [Mezelf als coach of gildemeester instellen](021-mezelf-toewijzen/spec.md) | `klaar` |
 | 022 | [Studentenlijst: inline wijzigen en naar beheer](022-studentenlijst-inline/spec.md) | `klaar` |
 | 023 | [Filters onthouden](023-filters-onthouden/spec.md) | `klaar` |
@@ -112,7 +112,8 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 042 | [Logboek van het AI-advies](042-ai-logboek/spec.md) | `klaar` |
 | 043 | [Opmerkingen bij bewijsstukken](043-opmerkingen-bewijsstukken/spec.md) | `klaar` |
 | 044 | [Kleurschema van de niveaulabels](044-kleurschema-niveaulabels/spec.md) | `klaar` |
-| 045 | [Ingediend bij mij of bij een collega](045-ingediend-bij-collega/spec.md) | `klaar` |
+| 045 | [Browserkeuze voor inloggen en dashboard](045-browserkeuze/spec.md) | `in bouw` (gebouwd; F14 en Windows nog niet echt getest) |
+| 046 | [Ingediend bij mij of bij een collega](046-ingediend-bij-collega/spec.md) | `klaar` |
 
 ## Kandidaten
 

@@ -29,7 +29,7 @@ COLOUR_KINDS = ["n0", "n1", "n2", "pending", "pending_other", "pm1", "pm2", "pm3
 S_SCHEME = "level_colour_scheme"
 SCHEMES = {
     "none": ("Geen kleuren", []),
-    "blue": ("Geen kleuren, alleen ingediend gekleurd", ["pending", "pending_other"]),   # spec 045, F5
+    "blue": ("Geen kleuren, alleen ingediend gekleurd", ["pending", "pending_other"]),   # spec 046, F5
     "openict": ("Open-ICT: aantal evaluaties", ["n0", "n1", "n2", "pending", "pending_other"]),
     "hcai": ("HCAI: peilmomenten", ["pm1", "pm2", "pm3", "pm4", "pending", "pending_other"]),
 }
@@ -51,7 +51,7 @@ def save_level_scheme(conn: sqlite3.Connection, scheme: str) -> bool:
     return True
 
 
-# Spec 045, F9: the colours of an open evaluation, sent to the user ("me") or to a colleague
+# Spec 046, F9: the colours of an open evaluation, sent to the user ("me") or to a colleague
 # ("other"): background, text and the bold "?". The defaults are in design-system.md#niveaulabels.
 S_SUBMITTED_COLOURS = "submitted_colours"
 SUBMITTED_DEFAULTS = {
@@ -327,7 +327,7 @@ ORDER BY s.name COLLATE NOCASE
 def student_rows(conn: sqlite3.Connection, today: date) -> list[dict]:
     start, end, _ = semester_period(conn, today)
     excluded = {r[0] for r in conn.execute("SELECT name_key FROM excluded_assessors")}   # spec 019, F12
-    to_me = requests_to_me(conn)   # spec 045, F1
+    to_me = requests_to_me(conn)   # spec 046, F1
     user_name = next((r[0] for r in conn.execute("SELECT value FROM settings WHERE key = 'portflow_user_name'")), None)
     evaluations: dict[int, list[dict]] = {}
     for row in conn.execute("SELECT * FROM evaluations"):
@@ -346,7 +346,7 @@ def student_rows(conn: sqlite3.Connection, today: date) -> list[dict]:
         result = progress.student_progress(
             evaluations.get(s["id"], []), semester=s["semester"], excluded_assessors=excluded,
             period=(start, end), start_date=s["start_date"], has_access=bool(s["has_access"]),
-            requests_to_me=to_me, user_name=user_name,   # spec 045, F11
+            requests_to_me=to_me, user_name=user_name,   # spec 046, F11
         )
         sub = f"Sem {s['semester']}" if s["semester"] else ""   # the project is in the group header (spec 001, F2)
         rows.append({

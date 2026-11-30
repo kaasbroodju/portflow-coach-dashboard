@@ -55,11 +55,11 @@ class FakeApi:
         self.calls.append(("items", portfolio_id, goal_id))
         return self.items.get((portfolio_id, goal_id), (200, []))
 
-    def request_results(self, token, portfolio_id, request_id):   # spec 045, F11
+    def request_results(self, token, portfolio_id, request_id):   # spec 046, F11
         self.calls.append(("results", portfolio_id, request_id))
         return self.results.get(request_id, (404, None))
 
-    def portfolio_requests(self, token, portfolio_id, **retry):   # spec 045, F10
+    def portfolio_requests(self, token, portfolio_id, **retry):   # spec 046, F10
         return self.requests_by_portfolio.get(portfolio_id, (200, []))
 
     def received_invitations(self, token, own, **retry):

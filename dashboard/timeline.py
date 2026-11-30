@@ -34,7 +34,7 @@ def _day(value: str) -> date | None:
 def week_counts(rows: list[dict], start: date, end: date) -> list[dict]:
     """F1, F3, F3a: one entry per week (Monday to Sunday) from the week of `start` to the week of
     `end`. An evaluation counts in the week it was handed in; one without a date is left out.
-    Spec 045, F6: 'pending' counts only the open evaluations sent to the user; those sent to a
+    Spec 046, F6: 'pending' counts only the open evaluations sent to the user; those sent to a
     colleague are left out."""
     first = start - timedelta(days=start.weekday())
     weeks = [{"number": i + 1, "monday": first + timedelta(weeks=i), "achieved": 0, "pending": 0}
@@ -132,10 +132,10 @@ def student_weeks(row: dict, start: date, end: date) -> list[dict]:
                                          "category": CATEGORY[code], "tip": tip,
                                          "panel": panel_args([evaluation])})   # spec 037, F3
         pending = cells[code].pending
-        if pending and pending.to_me:   # spec 045, F7: not the ones sent to a colleague
+        if pending and pending.to_me:   # spec 046, F7: not the ones sent to a colleague
             week = week_of(pending.date)
             if week is not None:
-                week["pending"].append({"code": code, "label": f"{code} ?", "category": "pending",   # spec 045, F11
+                week["pending"].append({"code": code, "label": f"{code} ?", "category": "pending",   # spec 046, F11
                                         "tip": f"{NAMES[code]}: {pending.submitted_to} {_nl_date(_day(pending.date))}, nog niet beoordeeld"
                                                + (f" ({pending.title})" if pending.title else ""),
                                         "panel": panel_args([], pending)})

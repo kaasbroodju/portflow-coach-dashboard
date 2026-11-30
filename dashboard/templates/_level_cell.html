@@ -1,6 +1,6 @@
 {# One skill cell (spec 001, F6-F7): the level label with its details on hover. Used by the
    overview (spec 001) and the compact table on Evaluaties (spec 029, F9) and the student page. #}
-{# Spec 045, F3: who an open evaluation lies with. #}
+{# Spec 046, F3: who an open evaluation lies with. #}
 {% macro submitted_to(pending) %}{{ pending.submitted_to }}{% endmacro %}
 {% macro level_cell(code, cell, student_id=None) %}
         <td class="col-skill" data-sort-value="{{ cell.count * 100 + cell.highest + 1 }}"{% if student_id is not none %} data-live="cell-{{ student_id }}-{{ code }}"{% endif %}>{# spec 041, F7 #}

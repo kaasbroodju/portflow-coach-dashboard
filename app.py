@@ -13,11 +13,10 @@ import socket
 import sys
 import threading
 import urllib.request
-import webbrowser
 
 from pathlib import Path
 
-from dashboard import DATA_DIR, create_app
+from dashboard import DATA_DIR, DEFAULT_DATABASE, browsers, create_app
 from dashboard.update_routes import APP_ID
 
 HOST = "127.0.0.1"
@@ -79,7 +78,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"poort (standaard {DEFAULT_PORT})")
     parser.add_argument("--no-browser", action="store_true", help="browser niet automatisch openen")
     parser.add_argument("--database", metavar="PAD",
-                        help="ander databestand; Chrome-profiel en reservekopieën komen in dezelfde map")
+                        help="ander databestand; browserprofielen en reservekopieën komen in dezelfde map")
     args = parser.parse_args()
     database = None
     if args.database:
@@ -92,7 +91,7 @@ def main() -> None:
     if not port_is_free(args.port):
         if running_dashboard(args.port):   # spec 020, I4: a second click opens the dashboard
             if not args.no_browser:
-                webbrowser.open(url)
+                browsers.open_dashboard(url, str(database or DEFAULT_DATABASE))   # spec 045, F10
             print(f"Het dashboard draait al: {url}")
             if database:   # spec 031, F6
                 print(f"Let op: het draaiende dashboard gebruikt misschien een ander databestand dan {database}.")
@@ -109,8 +108,8 @@ def main() -> None:
         print(f"  Databestand: {database}")
     app = create_app(database, start_background=True,  # connects to Portflow (spec 003)
                      data_source="opdrachtregel" if database else None)
-    if not args.no_browser:
-        threading.Timer(1.0, webbrowser.open, args=(url,)).start()
+    if not args.no_browser:   # spec 045, F10: in the chosen dashboard browser
+        threading.Timer(1.0, browsers.open_dashboard, args=(url, app.config["DATABASE"])).start()
     app.run(host=HOST, port=args.port, debug=False)
 
 

@@ -12,7 +12,7 @@
     <form method="post" action="{{ url_for('pages.save_colours') }}" class="legend" id="colour-form" aria-label="Legenda en kleuren">
       <input type="hidden" name="next" value="{{ request.full_path }}">
       {# Spec 044, F3: the legend of the chosen colour scheme. #}
-      {# Spec 045, F4: "openstaand" is two items, sent to me and to a colleague. #}
+      {# Spec 046, F4: "openstaand" is two items, sent to me and to a colleague. #}
       {% set submitted = [("pending", "1/?", "ingediend bij mij"), ("pending_other", "1/?", "ingediend bij collega")] %}
       {% set legend = {"none": [],
                        "blue": submitted,

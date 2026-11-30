@@ -50,7 +50,7 @@
             {% if w.total %}
             <div class="timeline-bar" style="height: {{ w.achieved_pct + w.pending_pct }}%">
               <span class="timeline-total">{{ w.total }}</span>
-              {# spec 045, F6: only what was sent to me; sent to a colleague is left out #}
+              {# spec 046, F6: only what was sent to me; sent to a colleague is left out #}
               {% if w.pending %}<span class="timeline-pending" style="flex-grow: {{ w.pending }}"></span>{% endif %}
               {% if w.achieved %}<span class="timeline-achieved" style="flex-grow: {{ w.achieved }}"></span>{% endif %}
             </div>

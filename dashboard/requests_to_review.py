@@ -78,7 +78,7 @@ def waiting_text(days: int) -> str:
 
 
 def requests_to_me(conn: sqlite3.Connection) -> set[int] | None:
-    """Spec 045, F1: the requests to the user whose part is still to do (not started or in progress), or
+    """Spec 046, F1: the requests to the user whose part is still to do (not started or in progress), or
     None when they were never fetched; then the dashboard cannot tell who an open evaluation lies with."""
     fetched = conn.execute("SELECT 1 FROM settings WHERE key = 'requests_last_fetched'").fetchone()
     if not fetched and not conn.execute("SELECT 1 FROM received_requests LIMIT 1").fetchone():

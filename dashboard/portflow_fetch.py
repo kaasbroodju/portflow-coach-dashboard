@@ -76,7 +76,7 @@ def resolve_assessor(item: dict) -> str | None:
 
 
 def request_status(request: dict) -> str | None:
-    """Spec 045, F10: the status of a whole review request from its invitation counts (API §4.12):
+    """Spec 046, F10: the status of a whole review request from its invitation counts (API §4.12):
     open ('not_started' or 'in_progress') while an invitation is not started or in progress, then
     'denied' when a reviewer denied it, otherwise 'scored' (done). None when the counts are missing."""
     counts = {key: request.get(f"{key}_invitations_count") for key in ("not_started", "in_progress", "submitted", "denied")}
@@ -93,7 +93,7 @@ OPEN_REQUEST_STATUSES = ("not_started", "in_progress")
 
 
 def open_reviewers(results: object) -> list[str]:
-    """Spec 045, F11: the names of the reviewers of a request who have not started or are busy,
+    """Spec 046, F11: the names of the reviewers of a request who have not started or are busy,
     without the student who sent it (API §4.14)."""
     if not isinstance(results, dict):
         return []
@@ -123,7 +123,7 @@ def parse_feedback_item(item: dict, skill: str, request_statuses: dict[int, str]
     scored = evaluation.get("review_request_scored")
     status = request_statuses.get(request_id) if request_id is not None else None
     if status is None:
-        # The last resort: `review_request_scored` is true for open requests too (spec 045, F10), so
+        # The last resort: `review_request_scored` is true for open requests too (spec 046, F10), so
         # without a status from Portflow an open request to a colleague is not recognised.
         status = "scored" if scored is True else "not_scored"
     return {
@@ -338,7 +338,7 @@ class Fetcher:
             if status != 200:
                 failed = True
                 continue
-            # Spec 045, F10: the status of every request of this portfolio wins over the one from the
+            # Spec 046, F10: the status of every request of this portfolio wins over the one from the
             # requests to the user; a failed call (not 401) falls back to those.
             request_status_code, requests = self.api.portfolio_requests(token, portfolio_id, **self.retry)
             if request_status_code == 401:

@@ -21,7 +21,7 @@
   --text: #1d2723;
   --text-muted: #6b7570;
   --accent: #c17661;
-  /* Spec 045, F9: an open evaluation sent to me / to a colleague (base.html sets the chosen ones) */
+  /* Spec 046, F9: an open evaluation sent to me / to a colleague (base.html sets the chosen ones) */
   --me-bg: #d6e2f5; --me-text: #2f4f86; --me-q: #1f4a9a; --me-bar: #849bc7;
   --other-bg: #e4daf3; --other-text: #4f3a80; --other-q: #5b2fa0;
   --primary: #223b33;
@@ -307,6 +307,12 @@ a { color: inherit; }
 .settings-form { max-width: 640px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
 .settings-form .checkbox { display: block; font-weight: 400; }
 .settings-form .button { justify-self: start; }
+/* Spec 045, F11: Instellingen › Browsers. */
+.browser-form { margin-top: 12px; padding-top: 0; border-top: 0; }
+.browser-form select { max-width: 360px; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: var(--radius-small); font: inherit; font-weight: 400; background: var(--card); }
+.browser-form .muted { font-weight: 400; }
+.browser-form .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .portflow-settings .panel-title { font-size: 15px; }
 
 /* Banners -------------------------------------------------------------------- */
@@ -520,7 +526,7 @@ tbody th.col-student > .student-text { display: inline-flex; vertical-align: mid
 .level-grey { background: #eceeea; min-height: 1.6em; vertical-align: middle; }
 .level-na { background: none; color: #9aa29e; font-weight: 400; }
 /* A cell with an open request is blue, whatever the number of evaluations (spec 001, F7);
-   purple when the request lies with a colleague (spec 045, F2). */
+   purple when the request lies with a colleague (spec 046, F2). */
 .level.has-pending { background: var(--me-bg); color: var(--me-text); box-shadow: none; }
 .pending { color: var(--me-q); font-weight: 800; }
 .level.has-pending.pending-other { background: var(--other-bg); color: var(--other-text); }
@@ -1323,7 +1329,7 @@ tbody td .icon-button, tbody td select { vertical-align: middle; }
 .sample-pm3 { background: #dae9dd; color: #406b52; }
 .sample-pm4 { background: #f8dfc8; color: #8a4f1c; }
 
-/* Spec 045, F9: Instellingen › Kleuren voor ingediend */
+/* Spec 046, F9: Instellingen › Kleuren voor ingediend */
 .submitted-colours { display: flex; flex-direction: column; gap: 10px; }
 .submitted-table { border-collapse: collapse; font-size: 14px; }
 .submitted-table th, .submitted-table td { padding: 4px 12px 4px 0; text-align: left; }

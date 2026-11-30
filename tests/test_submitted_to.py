@@ -1,4 +1,4 @@
-"""Tests for spec 045: an open evaluation sent to the user (blue) or to a colleague (purple),
+"""Tests for spec 046: an open evaluation sent to the user (blue) or to a colleague (purple),
 and the colours in Instellingen. All names are invented."""
 
 import re
