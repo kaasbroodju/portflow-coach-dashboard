@@ -831,7 +831,6 @@ def settings():
     conn = get_db()
     connection = current_app.extensions["portflow"]
     start, end, saved = overview_data.semester_period(conn, date.today())
-    ai_state = ai_routes.readiness(current_app.config["DATABASE"])   # spec 040, F11; writes the log first (spec 042)
     return render_page(
         "settings",
         semester_start=start.isoformat(),
@@ -858,17 +857,7 @@ def settings():
         always_visible=connection.always_visible,
         browser_choice=browser_settings(),                          # spec 045, F11
         browsers_result=request.args.get("browsers") if request.args.get("browsers") in ("opgeslagen", "geopend") else None,
-        ai=ai_state,                                                # spec 040, F11
-        **ai_routes.log_context(conn, ai_state, "instellingen"),    # spec 042
-        ai_tested=ai_routes.ollama.TESTED_MODELS,                   # spec 040, F28
-        ai_default=ai_routes.ollama.DEFAULT_MODEL,                  # spec 040, F27
-        ai_pull=current_app.extensions["ollama_pull"].status(),     # spec 040, F28
-        ai_saved=request.args.get("model") == "ok",
-        ai_laptop=ai_routes.ai_advice.laptop(current_app.config["DATABASE"]),   # spec 040, F29-F31
-        ai_cores=ai_routes.ollama.cores(),
-        ai_wait_range=ai_routes.ollama.WAIT_MINUTES,                 # spec 040, F33
-        ai_wait_default=ai_routes.ollama.DEFAULT_WAIT,
-        ai_laptop_saved=request.args.get("laptop") == "ok",
+        # Spec 040, F11 and spec 042: the section AI-advies comes from GET /instellingen/ollama (spec 050).
     )
 
 

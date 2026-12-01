@@ -117,6 +117,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 047 | [Sneller verversen: alleen ophalen wat veranderd is](047-sneller-verversen/spec.md) | `klaar` (op basis van pull request #2 van Morris) |
 | 048 | [Gildekleuren van LEF en gildebadges](048-gildekleuren-lef/spec.md) | `klaar` (op basis van pull request #2 van Morris) |
 | 049 | [Duaal als invulling](049-invulling-duaal/spec.md) | `klaar` (issue 8) |
+| 050 | [Instellingen opent meteen, ook als Ollama niet draait](050-instellingen-ai-apart-laden/spec.md) | `in bouw` (gebouwd op basis van pull request #2 van Morris; door de gebruiker nog niet bekeken) |
 
 ## Kandidaten
 

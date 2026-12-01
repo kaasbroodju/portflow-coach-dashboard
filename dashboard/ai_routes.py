@@ -77,6 +77,28 @@ def _trial(database: str, model: str) -> dict | None:
     return value if isinstance(value, dict) and value.get("model") == model else None
 
 
+@bp.get("/instellingen/ollama")
+def settings_status():
+    """Spec 050: the content of the section AI-advies in Instellingen (spec 040, F11, F27-F33; spec 042),
+    loaded by app.js after the page, so Instellingen does not wait for a stopped Ollama."""
+    database = _database()
+    state = readiness(database)   # writes the log first (spec 042)
+    return render_template(
+        "_ai_status.html",
+        ai=state,
+        **log_context(get_db(), state, "instellingen"),
+        ai_tested=ollama.TESTED_MODELS,                          # spec 040, F28
+        ai_default=ollama.DEFAULT_MODEL,                         # spec 040, F27
+        ai_pull=current_app.extensions["ollama_pull"].status(),  # spec 040, F28
+        ai_saved=request.args.get("model") == "ok",
+        ai_laptop=ai_advice.laptop(database),                    # spec 040, F29-F31
+        ai_cores=ollama.cores(),
+        ai_wait_range=ollama.WAIT_MINUTES,                       # spec 040, F33
+        ai_wait_default=ollama.DEFAULT_WAIT,
+        ai_laptop_saved=request.args.get("laptop") == "ok",
+    )
+
+
 @bp.get("/instellingen/ai-advies")
 def setup():
     """F12: the wizard, with the checks done when the page opens (and with every "Controleren")."""

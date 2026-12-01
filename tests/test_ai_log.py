@@ -17,7 +17,7 @@ class TestAiLog(TestJobsAndPage):
 
     def test_check_of_ollama_off_then_on(self):   # F1 acceptance
         with FakeOllama(running=False):
-            self.client.get("/instellingen")
+            self.client.get("/instellingen/ollama")
         first = self.lines()[0]
         self.assertEqual((first["topic"], first["ok"]), ("Ollama", False))
         self.assertIn("http://127.0.0.1:11434", first["text"])
@@ -32,7 +32,7 @@ class TestAiLog(TestJobsAndPage):
     def test_same_check_is_counted_not_repeated(self):   # F1: no line per page view
         with FakeOllama():
             for _ in range(3):
-                self.client.get("/instellingen")
+                self.client.get("/instellingen/ollama")
         self.assertEqual(len(self.lines()), 1)
         self.assertEqual(self.lines()[0]["times"], 3)
 
@@ -48,7 +48,7 @@ class TestAiLog(TestJobsAndPage):
             self.wait(self.app.extensions["ai_jobs"])
             self.client.post("/evaluaties/70/advies/vraag", data={"vraag": "Waarom niet hoger voor Lotte Bakker?"})
             self.wait(self.app.extensions["ai_jobs"])
-            self.client.get("/instellingen")
+            self.client.get("/instellingen/ollama")
         advice = next(r for r in self.lines() if r["topic"] == "Advies")
         self.assertTrue(advice["ok"])
         self.assertIn("Verzoek 70", advice["text"])
@@ -101,7 +101,7 @@ class TestAiLog(TestJobsAndPage):
 
     def test_shown_copied_and_cleared(self):   # F3, F4, F5
         with FakeOllama(running=False):
-            html = self.client.get("/instellingen").get_data(as_text=True)
+            html = self.client.get("/instellingen/ollama").get_data(as_text=True)
             wizard = self.client.get("/instellingen/ai-advies").get_data(as_text=True)
         self.assertIn('<details class="ai-log" id="ai-logboek" open>', html)   # open after a failure
         self.assertIn("Wat de app deed", wizard)
