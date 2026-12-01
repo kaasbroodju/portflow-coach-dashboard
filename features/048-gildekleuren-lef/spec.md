@@ -71,6 +71,7 @@ Gekozen door de gebruiker (2026-12-01), na het bekijken van de voorbeelden in `d
 - Het cachen van evaluaties uit pull request #2 ([spec 047](../047-sneller-verversen/spec.md)).
 - Het apart laden van de Ollama-status en de Windows-uitleg in de README uit pull request #2.
 - Kleuren voor andere opleidingen dan Open-ICT.
+- De kleuren van de demogildes ([spec 002](../002-app-schil/spec.md), F18): die blijven zoals ze zijn.
 
 ## Schermen
 
@@ -106,7 +107,7 @@ De kleuren komen van [LEF](https://lef.hu.nl/beroepsproducten). Voorbeelden van 
 - [x] **Bestaande gildes:** eenmalig automatisch, alleen in de standaardkleur (gekozen 2026-12-01).
 - [x] **Vorm:** bolletje + code, niet de vorm van een niveaulabel (gekozen 2026-12-01).
 - [x] **Contrast:** de best leesbare tekstkleur per kleur (gekozen 2026-12-01). Bij de LEF-kleuren haalt wit voor FE (4,2:1) en BIT (4,4:1) net niet de norm van 4,5:1; dat is geaccepteerd, de kleuren blijven die van LEF.
-- [ ] **Demodata (blokkeert niet):** de demo geeft zijn gildes nu eigen, gedempte kleuren ([spec 002](../002-app-schil/spec.md), F18). Krijgen de demogildes voortaan de LEF-kleuren, zodat de demo eruitziet als het echte dashboard?
+- [x] **Demodata:** de demo houdt zijn eigen, gedempte gildekleuren ([spec 002](../002-app-schil/spec.md), F18); de demogildes krijgen geen LEF-kleuren (gekozen 2026-12-01).
 
 ## Logboek
 
@@ -114,4 +115,5 @@ De kleuren komen van [LEF](https://lef.hu.nl/beroepsproducten). Voorbeelden van 
 - 2026-12-01 – op verzoek van de gebruiker voorbeelden gemaakt van de varianten (in `design/`), voordat de open vragen worden beantwoord
 - 2026-12-01 – keuzes van de gebruiker vastgelegd (bolletje + code op alle plekken uit Morris' voorstel, eenmalig omzetten, best leesbare tekstkleur); eisen F1–F4 uitgewerkt; status uitgewerkt
 - 2026-12-01 – gebouwd op branch `feature/048-gildekleuren-lef`: kolom Kleur in `docs/gildes-openict.md`; `guilds.preset_colors`, `apply_preset_colors` en `text_color` (best leesbare tekstkleur), gebaseerd op Morris' code; eenmalige omzetting in `db._migrate` met de vlag `guild_colors_lef`; macro `_guild_badge.html` (bolletje + code) op Overzicht, compacte tabel (Evaluaties, studentpagina), Studentenlijst en Gildemeesters; filter `text_on` voor de kaarten van Gildes. Tests in `tests/test_guild_colors.py`; drie bestaande tests aangepast aan het bolletje. Hele suite groen (775 tests)
-- 2026-12-01 – nagekeken met de demodata (verzonnen namen): gildes in de standaardkleur kregen bij het starten hun LEF-kleur; bolletjes op Overzicht, Evaluaties, Studentenlijst en Gildemeesters. De demo zelf geeft zijn gildes nog zijn eigen kleuren (open vraag Demodata). Door de gebruiker nog niet bekeken
+- 2026-12-01 – nagekeken met de demodata (verzonnen namen): gildes in de standaardkleur kregen bij het starten hun LEF-kleur; bolletjes op Overzicht, Evaluaties, Studentenlijst en Gildemeesters. De demo zelf geeft zijn gildes zijn eigen kleuren. Door de gebruiker nog niet bekeken
+- 2026-12-01 – gekozen door de gebruiker: de demogildes houden hun eigen kleuren (open vraag Demodata gesloten)
