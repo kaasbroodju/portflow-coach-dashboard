@@ -119,19 +119,19 @@
         {% endfor %}
         {% for c in t.custom_columns %}{% include "_custom_cell.html" %}{% endfor %}
         {% for key, label in t.extra_columns %}
-        {% if key in t.name_columns and row[key] %}
+        {% if key in ("guild_master", "guild_master_full") and row.make_me_guild_master_title %}
+        {# Spec 021, F2: in place of "–", or after the names of other guilds' guild masters #}
+        <td class="col-extra{{ ' col-names' if row[key] }}">{% if row[key] %}{% for n in row[key].split(", ") %}<span class="name">{{ n }}</span>{{ ", " if not loop.last }}{% endfor %} {% endif %}<form method="post" action="{{ url_for('pages.make_me_guild_master', student_id=row.id) }}" class="make-me-form">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button type="submit" class="icon-button" title="{{ row.make_me_guild_master_title }}" aria-label="{{ row.make_me_guild_master_title }} ({{ row.name }})">{{ icon("user-plus") }}</button>
+        </form></td>
+        {% elif key in t.name_columns and row[key] %}
         <td class="col-extra col-names">{% for n in row[key].split(", ") %}<span class="name">{{ n }}</span>{{ ", " if not loop.last }}{% endfor %}</td>
         {% elif key in ("coach", "coach_full") and row.can_make_me_coach %}
         {# Spec 021, F1 #}
         <td class="col-extra"><form method="post" action="{{ url_for('pages.make_me_coach', student_id=row.id) }}" class="make-me-form">
           <input type="hidden" name="next" value="{{ request.full_path }}">
           <button type="submit" class="icon-button" title="Maak mij coach" aria-label="Maak mij coach van {{ row.name }}">{{ icon("user-plus") }}</button>
-        </form></td>
-        {% elif key in ("guild_master", "guild_master_full") and row.can_make_me_guild_master %}
-        {# Spec 021, F2 #}
-        <td class="col-extra"><form method="post" action="{{ url_for('pages.make_me_guild_master', student_id=row.id) }}" class="make-me-form">
-          <input type="hidden" name="next" value="{{ request.full_path }}">
-          <button type="submit" class="icon-button" title="Maak mij gildemeester" aria-label="Maak mij gildemeester van {{ row.name }}">{{ icon("user-plus") }}</button>
         </form></td>
         {% else %}
         <td class="col-extra">{{ row[key] or "–" }}</td>

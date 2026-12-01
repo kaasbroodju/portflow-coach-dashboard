@@ -153,10 +153,12 @@ def _table_context() -> dict:
     rows = overview_data.apply_filters(all_rows, args, user)
     shown = rows
     mine = staff.user_guild_ids(conn, user)
+    codes = {g["id"]: g["code"] for g in guilds.options(conn)}
     for row in shown:   # spec 021: the "make me coach/guild master" buttons (F1-F3)
         row["can_make_me_coach"] = bool(user) and not row["coach_full"]
-        row["can_make_me_guild_master"] = bool(user) and staff.guild_master_targets(
-            row["guild_ids"], bool(row["guild_masters"]), mine) is not None
+        targets = staff.guild_master_targets([(g["guild_id"], g["guild_master_id"]) for g in row["guilds"]],
+                                             mine) if user else None
+        row["make_me_guild_master_title"] = staff.guild_master_title(targets, codes) if targets else None
     visible = overview_data.visible_columns(conn)
     custom = [c for c in overview_data.custom_columns(conn)]
     return {

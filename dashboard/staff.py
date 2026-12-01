@@ -307,14 +307,25 @@ def make_user_coach(conn: sqlite3.Connection, student_id: int, user_name: str | 
     return None
 
 
-def guild_master_targets(guilds: list[int], has_master: bool, mine: list[int]) -> tuple[list[int], bool] | None:
-    """Spec 021, F2: (guild ids, whether to add the guild to the student), or None for no button."""
-    if has_master:
+def guild_master_targets(links: list[tuple[int, int | None]], mine: list[int]) -> tuple[list[int], bool] | None:
+    """Spec 021, F2: (guild ids, whether to add the guild to the student), or None for no button.
+
+    `links` are the student's (guild id, guild master id); `mine` the user's guilds. Only the user's own
+    guilds count; guild masters of other guilds do not matter. Nobody is ever replaced."""
+    own = [guild_id for guild_id, _ in links if guild_id in mine]
+    own_empty = [guild_id for guild_id, master_id in links if guild_id in mine and master_id is None]
+    if own_empty:
+        return own_empty, False
+    if own:   # the student's guild(s) of the user already have a guild master
         return None
-    if guilds:
-        own = [g for g in guilds if g in mine]
-        return (own or guilds), False
     return (mine, True) if len(mine) == 1 else None
+
+
+def guild_master_title(targets: tuple[list[int], bool], codes: dict[int, str]) -> str:
+    """Spec 021, F2: the tooltip says what a click does."""
+    guild_ids, add_guild = targets
+    names = ", ".join(codes.get(g, "?") for g in guild_ids)
+    return f"Koppel aan {names}, met mij als gildemeester" if add_guild else f"Maak mij gildemeester van {names}"
 
 
 def make_user_guild_master(conn: sqlite3.Connection, student_id: int, user_name: str | None) -> str | None:
@@ -325,8 +336,7 @@ def make_user_guild_master(conn: sqlite3.Connection, student_id: int, user_name:
         return "Deze student bestaat niet (meer)."
     links = conn.execute("SELECT guild_id, guild_master_id FROM student_guilds WHERE student_id = ?",
                          (student_id,)).fetchall()
-    targets = guild_master_targets([l["guild_id"] for l in links],
-                                   any(l["guild_master_id"] is not None for l in links),
+    targets = guild_master_targets([(l["guild_id"], l["guild_master_id"]) for l in links],
                                    user_guild_ids(conn, user_name))
     if targets is None:
         return "Hier kan de app je niet vanzelf als gildemeester instellen. Doe het via Student bewerken."
