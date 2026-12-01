@@ -13,7 +13,7 @@ TIMEOUT_S = 15
 RETRIES = 3        # architectuur.md#portflow-api: other errors get 3 attempts
 RETRY_DELAY_S = 5.0
 SHARES_PAGE_SIZE = 50
-PAGE_SIZE = 50     # get_all_pages and reviews: a shorter page is the last one
+PAGE_SIZE = 50     # get_all_pages: a shorter page is the last one (spec 047)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -44,7 +44,7 @@ def get_json(path: str, token: str, timeout: float = TIMEOUT_S) -> tuple[int, ob
 
 def check_token(token: str) -> int:
     """Live check of a token; 200 means it works."""
-    status, _ = get_json("/dashboard", token)
+    status, _ = get_json("/capabilities", token)
     return status
 
 
@@ -123,8 +123,8 @@ def get_all_pages(
 ) -> tuple[int, list[dict] | None]:
     """GET every page of a list endpoint (architectuur.md#portflow-api).
 
-    These endpoints honour per_page (checked live 2026-11-23, API document §3), so a page shorter
-    than PAGE_SIZE is the last one: no extra call for an empty page (spec 042). Not for
+    Every endpoint that uses this honours `per_page` (checked live, API document §3), so a page
+    shorter than PAGE_SIZE is the last one: no extra call for an empty page (spec 047). Not for
     /shares/shared-with-me, which ignores per_page (see shared_with_me).
     Returns (200, items) or (the failing status, None). `path` must not contain page params.
     """
@@ -153,14 +153,6 @@ def feedback_items(token: str, portfolio_id: int, goal_id: int, **retry) -> tupl
     return get_all_pages(f"/portfolios/{portfolio_id}/goals/{goal_id}/feedback-items", token, **retry)
 
 
-def reviews(token: str, portfolio_id: int, *, retries: int = RETRIES,
-            retry_delay_s: float = RETRY_DELAY_S) -> tuple[int, list[dict] | None]:
-    """All submitted reviews on a portfolio, by the student and by every assessor (spec 042).
-    `order_by` is ignored by Portflow, so every page is fetched (API document §4.12)."""
-    return get_all_pages(f"/portfolios/{portfolio_id}/progress-review/reviews", token,
-                         retries=retries, retry_delay_s=retry_delay_s)
-
-
 def received_invitations(token: str, own_portfolio_id: str, **retry) -> tuple[int, list[dict] | None]:
     """Review requests sent to the user (all statuses), spec 005 F3."""
     return get_all_pages(
@@ -168,6 +160,27 @@ def received_invitations(token: str, own_portfolio_id: str, **retry) -> tuple[in
         "?order_by=created_at&order_direction=desc",
         token, **retry,
     )
+
+
+def portfolio_requests(token: str, portfolio_id: int, **retry) -> tuple[int, list[dict] | None]:
+    """Spec 046, F10: every review request sent from a portfolio, to anyone, with the number of
+    invitations per status (API §4.12)."""
+    return get_all_pages(
+        f"/portfolios/{portfolio_id}/progress-review/requests?order_by=created_at&order_direction=desc",
+        token, **retry,
+    )
+
+
+def reviews(token: str, portfolio_id: int, **retry) -> tuple[int, list[dict] | None]:
+    """Spec 047: every submitted review on a portfolio, by the student and by every assessor
+    (API §4.15). `order_by` is ignored by Portflow, so every page is fetched."""
+    return get_all_pages(f"/portfolios/{portfolio_id}/progress-review/reviews", token, **retry)
+
+
+def request_results(token: str, portfolio_id: int, request_id: int) -> tuple[int, object]:
+    """Spec 046, F11: one review request with its reviewers and their status (API §4.14)."""
+    return _get_json_with_retry(f"/portfolios/{portfolio_id}/progress-review/requests/{request_id}/results",
+                                token, RETRIES, RETRY_DELAY_S)
 
 
 def collections(token: str, portfolio_id: int, **retry) -> tuple[int, list[dict] | None]:

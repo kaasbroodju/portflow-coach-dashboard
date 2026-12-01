@@ -1,6 +1,8 @@
 {# Connection details and actions; used in the top-bar panel and in Instellingen (spec 003). #}
 {% set next_path = next_path or request.path %}
 {% set s = portflow.state %}
+{# Spec 045, F8: the texts name the login browser. #}
+{% set window = "browservenster" if portflow.browser == "browser" else portflow.browser ~ "-venster" %}
 
 <p class="panel-title">
   <span class="status-dot dot-{{ portflow.dot }}{% if portflow.pulse %} is-pulsing{% endif %}"></span>
@@ -13,9 +15,9 @@
 </p>
 
 {% if s == "disconnected" %}
-<p class="panel-text">Verbind met Portflow om de voortgang van je studenten op te halen. Er opent een Chrome-venster waarin je zo nodig inlogt met je HU-account.</p>
+<p class="panel-text">Verbind met Portflow om de voortgang van je studenten op te halen. Er opent een {{ window }} waarin je zo nodig inlogt met je HU-account.</p>
 {% elif s == "logging_in" %}
-<p class="panel-text">Log in in het Chrome-venster. Het venster sluit vanzelf zodra je bent ingelogd.</p>
+<p class="panel-text">Log in in het {{ window }}. Het venster sluit vanzelf zodra je bent ingelogd.</p>
 {% elif s == "needs_login" %}
 <p class="panel-text">Automatisch verversen is niet gelukt. Log opnieuw in voordat de verbinding {{ portflow.sub }}.</p>
 {% elif s == "expired" %}

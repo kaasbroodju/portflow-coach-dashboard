@@ -1,6 +1,6 @@
-{# A guild as a badge in its own colour, shaped like the level badges (spec 006, F14 colours). Takes the
+{# Spec 048, F3: a guild as a dot in its colour with the code in plain text, the name on hover. Takes the
    guilds of a student (code, guild_name, guild_color) or of a guild master (code, name, color). #}
-{% macro guild_badges(guilds, empty=true) -%}
-{%- for g in guilds %}{% set colour = g.guild_color or g.color %}<span class="guild-badge" title="{{ g.guild_name or g.name }}" style="background: {{ colour }}; color: {{ colour|text_on }}">{{ g.code }}</span>{% endfor -%}
-{%- if not guilds and empty %}<span class="muted">–</span>{% endif -%}
+{% macro guild_badges(guilds, empty="–") -%}
+{%- for g in guilds %}<span class="guild-dot-item" title="{{ g.guild_name or g.name }}"><span class="guild-dot" style="background: {{ g.guild_color or g.color }}" aria-hidden="true"></span>{{ g.code }}</span>{% endfor -%}
+{%- if not guilds and empty %}<span class="muted">{{ empty }}</span>{% endif -%}
 {%- endmacro %}

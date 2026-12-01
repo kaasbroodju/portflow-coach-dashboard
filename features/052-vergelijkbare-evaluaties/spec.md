@@ -1,4 +1,4 @@
-# 044 – Vergelijkbare eerdere evaluaties (embeddings)
+# 052 – Vergelijkbare eerdere evaluaties (embeddings)
 
 **Status:** uitgewerkt <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-11-24
@@ -118,3 +118,4 @@ Schets in tekst: [design/schets.md](design/schets.md). Alles staat op de evaluat
 - 2026-11-24 – use cases gekozen (U1–U3, U6–U8 eerste versie; U5 later; U4 vervalt), bewijsstukken mee, alle eigen beoordelingen; functionele eisen F1–F8 opgesteld; open vragen 6–8 toegevoegd
 - 2026-11-24 – vragen 3, 5, 6, 7, 8 beantwoord; F6–F8 aangevuld, F9 (wizard) en F10 (nog niet beschikbaar) toegevoegd; schets `design/schets.md`
 - 2026-11-24 – schets akkoord; status uitgewerkt
+- 2026-12-01 – hernummerd van 044 naar 052 bij het samenvoegen met main (044 is daar Kleurschema van de niveaulabels)

@@ -8,7 +8,7 @@ import unittest
 import zipfile
 from unittest import mock
 
-from dashboard import ai_advice, ai_routes, db, file_text, ollama, reset
+from dashboard import ai_advice, ai_log, ai_routes, db, file_text, ollama, reset
 from tests.test_evaluation_page import PageCase
 
 
@@ -92,6 +92,8 @@ class TestOllama(unittest.TestCase):
             self.assertFalse(ollama.is_local(url), url)
         with self.assertRaises(ollama.OllamaError):
             ollama.version("http://example.org:11434")
+        with self.assertRaises(ollama.OllamaError):
+            ollama.chat("http://example.org:11434", "m", "s", "u", None)
 
     def test_not_running(self):   # F10, F12 step 2
         with self.assertRaises(ollama.OllamaError) as error:
@@ -154,6 +156,48 @@ class TestCheck(unittest.TestCase):   # F5
 JUDGMENT = {"oordeel_niveau_PL": "2", "oordeel_PL": "Plant voor het team.", "oordeel_niveau_BD": "1", "oordeel_BD": "Deelt een boodschap."}
 
 
+class OllamaServer:
+    """A tiny local HTTP server that answers /api/chat like Ollama: optionally silent first (`delay`),
+    then the `chunks` one by one (`gap` seconds apart). Records the request bodies."""
+
+    def __init__(self, chunks=("ok",), delay=0.0, gap=0.0):
+        import http.server
+        self.bodies, outer = [], self
+        self.chunks, self.delay, self.gap = chunks, delay, gap
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                outer.bodies.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                try:
+                    time.sleep(outer.delay)
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/x-ndjson")
+                    self.end_headers()
+                    for i, chunk in enumerate(outer.chunks):
+                        if i:
+                            time.sleep(outer.gap)
+                        self.wfile.write(json.dumps({"message": {"content": chunk}, "done": False}).encode() + b"\n")
+                        self.wfile.flush()
+                    self.wfile.write(json.dumps({"message": {"content": ""}, "done": True}).encode() + b"\n")
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def __enter__(self):
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
+
+
 class FakeOllama:
     """Patches ollama.py: running, with the model, answering ANSWER (slowly if asked)."""
 
@@ -173,7 +217,7 @@ class FakeOllama:
 
         def chat(url, model, system, user, schema, **kwargs):
             self.calls.append({"user": user, "images": kwargs.get("images"), "schema": schema, "history": kwargs.get("history"),
-                               "options": {k: kwargs.get(k) for k in ("num_ctx", "num_thread", "keep_alive")}})
+                               "options": {k: kwargs.get(k) for k in ("num_ctx", "num_thread", "keep_alive", "timeout")}})
             cancel = kwargs.get("cancel")
             end = time.monotonic() + self.delay
             while time.monotonic() < end:
@@ -308,12 +352,10 @@ class TestWizard(AdviceCase):   # F11, F12
         self.assertEqual(ai_advice.settings(self.db_path), ("http://localhost:11434", "qwen3.5:9b"))
 
     def test_section_in_settings(self):   # F11
-        html = self.client.get("/instellingen").get_data(as_text=True)
-        self.assertIn("AI-advies instellen", html)
-        self.assertIn('data-load-fragment="/instellingen/ollama"', html)   # the state follows separately
         with FakeOllama():
-            status = self.client.get("/instellingen/ollama").get_data(as_text=True)
-        self.assertIn(f"model <strong>{ollama.DEFAULT_MODEL}</strong> is geïnstalleerd", status)
+            html = self.client.get("/instellingen/ollama").get_data(as_text=True)
+        self.assertIn("AI-advies instellen", html)
+        self.assertIn(f"model <strong>{ollama.DEFAULT_MODEL}</strong> is geïnstalleerd", html)
 
 
 class TestOwnJudgment(TestJobsAndPage):   # F24, F25, F26
@@ -415,7 +457,7 @@ class TestModelChoice(TestJobsAndPage):   # F14 (2026-11-24), F27, F28
     def test_download_tested_or_named_model(self):   # F28 acceptance
         started = []
         pull = self.app.extensions["ollama_pull"]
-        with FakeOllama(), mock.patch.object(pull, "start", lambda url, model: started.append(model) or True):
+        with FakeOllama(), mock.patch.object(pull, "start", lambda url, model, log=None: started.append(model) or True):
             html = self.client.get("/instellingen/ollama").get_data(as_text=True)
             self.assertIn("Modellen downloaden", html)
             self.assertIn("geïnstalleerd", html)                                  # the recommended one is there
@@ -434,7 +476,7 @@ class TestModelChoice(TestJobsAndPage):   # F14 (2026-11-24), F27, F28
 class TestLaptopLimits(TestJobsAndPage):   # F29-F32
     def test_defaults_are_as_before(self):
         own = ai_advice.laptop(self.db_path)
-        self.assertEqual(own, {"threads": ollama.default_threads(), "context": "veel", "unload": False})
+        self.assertEqual(own, {"threads": ollama.default_threads(), "context": "veel", "unload": False, "wait": 15})
         options = ai_advice.model_options(self.db_path)
         self.assertEqual((options["num_ctx"], options["budget"], options["keep_alive"]), (32768, 80000, None))
 
@@ -445,8 +487,6 @@ class TestLaptopLimits(TestJobsAndPage):   # F29-F32
             self.assertIn('max="8"', html)
             response = self.client.post("/instellingen/ai-advies/laptop", data={"kernen": "2", "materiaal": "weinig", "vrijgeven": "1"})
             self.assertTrue(response.headers["Location"].endswith("/instellingen?laptop=ok#ai-laptop"))
-            page = self.client.get("/instellingen?laptop=ok").get_data(as_text=True)
-            self.assertIn('data-load-fragment="/instellingen/ollama?laptop=ok"', page)   # F11: loaded separately
             html = self.client.get("/instellingen/ollama?laptop=ok").get_data(as_text=True)
             self.assertIn("2 van 8", html)
             self.assertRegex(html, r'value="weinig"\s+checked')
@@ -478,26 +518,13 @@ class TestLaptopLimits(TestJobsAndPage):   # F29-F32
         self.assertEqual((own["threads"], own["context"]), (ollama.cores(), "veel"))
 
     def test_chat_sends_the_options(self):   # F29, F31: what goes to Ollama
-        sent = []
-
-        class Response(io.BytesIO):
-            def __enter__(self): return self
-            def __exit__(self, *a): return False
-
-        def request(url, path, body=None, timeout=5.0):
-            sent.append(body)
-            return Response(b'{"message": {"content": "ok"}, "done": true}\n')
-        with mock.patch.object(ollama, "_request", request):
-            ollama.chat("http://127.0.0.1:11434", "m", "s", "u", None, num_thread=3, keep_alive=0)
-            ollama.chat("http://127.0.0.1:11434", "m", "s", "u", None)
-        self.assertEqual(sent[0]["options"]["num_thread"], 3)
-        self.assertEqual(sent[0]["keep_alive"], 0)
-        self.assertNotIn("num_thread", sent[1]["options"])
-        self.assertNotIn("keep_alive", sent[1])
-
-
-if __name__ == "__main__":
-    unittest.main()
+        with OllamaServer() as server:
+            ollama.chat(server.url, "m", "s", "u", None, num_thread=3, keep_alive=0)
+            ollama.chat(server.url, "m", "s", "u", None)
+        self.assertEqual(server.bodies[0]["options"]["num_thread"], 3)
+        self.assertEqual(server.bodies[0]["keep_alive"], 0)
+        self.assertNotIn("num_thread", server.bodies[1]["options"])
+        self.assertNotIn("keep_alive", server.bodies[1])
 
 
 class FakeStream:
@@ -656,7 +683,7 @@ class TestDurationAndQuestions(TestJobsAndPage):   # F20, F21
             self.wait(self.app.extensions["ai_jobs"])
         self.assertEqual([m["role"] for m in fake.calls[-1]["history"]], ["assistant", "user", "assistant", "user"])
 
-    def test_own_question_is_shown_with_markdown(self):   # spec 043, F6 and F3
+    def test_own_question_is_shown_with_markdown(self):   # spec 051, F6 and F3
         with FakeOllama() as fake:
             self.advice(fake)
             self.client.post("/evaluaties/70/advies/vraag", data={"vraag": "Waarom niet **3** bij PL?\n- sprint\n- <b>x</b>"})
@@ -754,3 +781,218 @@ class TestRestoreNames(TestJobsAndPage):   # F23: remember the replacement and u
         self.assertEqual(turn["answer"], answer)                         # as the AI returned it (placeholders)
         self.assertNotIn("Lotte Bakker", turn["question_anon"])
         self.assertIn("Student", turn["question_anon"])
+
+
+class TestWaitAndProgress(TestJobsAndPage):   # F33, F34, F35
+    def test_silence_longer_than_the_waiting_time(self):   # F33 acceptance
+        with OllamaServer(delay=1.5) as server, self.assertRaises(ollama.OllamaError) as error:
+            ollama.chat(server.url, "m", "s", "u", None, timeout=0.5)
+        self.assertIn("geen teken van leven", error.exception.message)
+        self.assertIn("timed out", error.exception.detail)
+        with OllamaServer(chunks=("eerst", "dan"), gap=1.5) as server, self.assertRaises(ollama.OllamaError) as error:
+            ollama.chat(server.url, "m", "s", "u", None, timeout=0.5)        # silent after the first words
+        self.assertIn("geen teken van leven", error.exception.message)
+
+    def test_stop_while_the_model_is_silent(self):   # F4 with F33
+        cancel = threading.Event()
+        threading.Timer(0.3, cancel.set).start()
+        started = time.monotonic()
+        with OllamaServer(delay=5) as server, self.assertRaises(ollama.OllamaError) as error:
+            ollama.chat(server.url, "m", "s", "u", None, timeout=60, cancel=cancel)
+        self.assertEqual(error.exception.message, "Gestopt.")
+        self.assertLess(time.monotonic() - started, 3)
+
+    def test_stop_while_silent_also_when_closing_does_not_wake_the_read(self):   # F4 on Windows
+        import socket
+        cancel = threading.Event()
+        threading.Timer(0.3, cancel.set).start()
+        started = time.monotonic()
+        with mock.patch.object(socket.socket, "shutdown", lambda self, how: None), \
+                OllamaServer(delay=4) as server, self.assertRaises(ollama.OllamaError) as error:
+            ollama.chat(server.url, "m", "s", "u", None, timeout=60, cancel=cancel)
+        self.assertEqual(error.exception.message, "Gestopt.")
+        self.assertLess(time.monotonic() - started, 3)
+
+    def test_progress_gets_the_text_so_far(self):   # F34, F35
+        seen = []
+        with OllamaServer(chunks=("Omdat ", "de afstemming")) as server:
+            answer = ollama.chat(server.url, "m", "s", "u", None, progress=seen.append)
+        self.assertEqual(seen, ["Omdat ", "Omdat de afstemming", "Omdat de afstemming"])
+        self.assertEqual(answer, "Omdat de afstemming")
+
+    def test_waiting_time_setting(self):   # F33
+        with FakeOllama() as fake, mock.patch.object(ollama, "cores", lambda: 8):
+            html = self.client.get("/instellingen/ollama").get_data(as_text=True)
+            self.assertIn("Maximaal wachten op een teken van leven van het model", html)
+            self.assertIn('name="wachten" min="5" max="60" value="15"', html)
+            self.client.post("/instellingen/ai-advies/laptop", data={"kernen": "2", "materiaal": "veel", "wachten": "30"})
+            self.client.post("/instellingen/ai-advies/proefvraag")
+            self.client.post("/evaluaties/70/advies", data=JUDGMENT)
+            self.wait(self.app.extensions["ai_jobs"])
+        self.assertEqual(ai_advice.laptop(self.db_path)["wait"], 30)
+        self.assertEqual([c["options"]["timeout"] for c in fake.calls], [1800, 1800])
+        for wrong in ("4", "61", "x"):
+            with mock.patch.object(ollama, "cores", lambda: 8):
+                self.assertEqual(self.client.post("/instellingen/ai-advies/laptop",
+                                                  data={"kernen": "2", "materiaal": "veel", "wachten": wrong}).status_code, 400)
+
+    def test_progress_view_per_phase(self):   # F34, F35
+        now = 1000.0
+        collect = ai_advice.progress_view({"phase": "collect", "started_at": now - 5, "collect_done": 3, "collect_total": 19,
+                                           "step": "Bewijsstukken lezen (3 van 19)"}, now)
+        self.assertEqual((collect["label"], collect["detail"]), ("Materiaal verzamelen", "Bewijsstukken lezen (3 van 19)"))
+        read_early = ai_advice.progress_view({"phase": "read", "started_at": now - 20, "phase_at": now - 10, "timeout": 900}, now)
+        read_late = ai_advice.progress_view({"phase": "read", "started_at": now - 200, "phase_at": now - 190, "timeout": 900}, now)
+        self.assertEqual(read_early["label"], "Het model leest het materiaal")
+        self.assertIn("bezig sinds 10 s; het dashboard wacht hoogstens 15 min op een teken van leven", read_early["detail"])
+        self.assertLess(collect["percent"], read_early["percent"])
+        self.assertLess(read_early["percent"], read_late["percent"])
+        self.assertLessEqual(read_late["percent"], 40)
+        raw = '{"vaardigheden":[{"code":"PL","niveau":2,"onderbouwing":"Student plant voor het team.","ontbreekt":"Meer'
+        write = ai_advice.progress_view({"phase": "write", "started_at": now - 300, "phase_at": now - 30, "last_at": now - 1,
+                                         "chars": len(raw), "raw": raw, "expected_chars": 3600,
+                                         "names": {"Lotte Bakker": "Student"}}, now)
+        self.assertEqual(write["label"], "Advies schrijven")
+        self.assertIn("tekens geschreven, schrijft nu", write["detail"])
+        self.assertIn("Lotte Bakker plant voor het team.", write["preview"])   # F23: the real name back
+        self.assertIn("Nog te laten zien: Meer", write["preview"])
+        self.assertNotIn('"onderbouwing"', write["preview"])
+        self.assertGreater(write["percent"], read_late["percent"])
+        done = ai_advice.progress_view({"phase": "write", "chars": 99999, "expected_chars": 10, "last_at": now}, now)
+        self.assertEqual(done["percent"], 98)                                   # never full before it is done
+
+    def test_card_shows_the_progress(self):   # F34 acceptance
+        with FakeOllama(delay=5):
+            jobs = self.app.extensions["ai_jobs"]
+            self.client.post("/evaluaties/70/advies", data=JUDGMENT)
+            for _ in range(300):
+                if (jobs.status(70) or {}).get("phase") == "read":
+                    break
+                time.sleep(0.01)
+            card = self.client.get("/evaluaties/70/advies").get_data(as_text=True)
+            jobs.stop(70)
+            self.wait(jobs)
+        self.assertIn("<progress", card)
+        self.assertIn("Het model leest het materiaal", card)
+        self.assertIn("een schatting", card)
+        self.assertIn("Stoppen", card)
+
+
+def big_material(skills=("PL", "BD", "SW", "RE"), images=6, content_chars=30000, earlier=4, feedback=6, text_chars=1500):
+    """Invented material that is too large for "Normaal" (16,384 tokens)."""
+    parts = []
+    for code in skills:
+        parts.append({"core": [f"## Vaardigheid {code}", "LEF-teksten (de maatstaf):\n" + "L" * 3000],
+                      "earlier": [{"full": f"- niveau 1 op dag {i} door Joost Visser (coach): " + "E" * text_chars,
+                                   "short": f"- niveau 1 op dag {i} door Joost Visser (coach): (tekst weggelaten)"}
+                                  for i in range(earlier)],
+                      "evidence": "Bewijsstukken bij deze vaardigheid: geen.",
+                      "feedback": [{"full": f"- Opmerking {i} van Noor Smit (medestudent): " + "F" * text_chars,
+                                    "short": f"- Opmerking {i} van Noor Smit (medestudent): (tekst weggelaten)"}
+                                   for i in range(feedback)]})
+    pics = [{"name": f"Bord – foto{i}.png", "mime": "image/png", "data": "QUJD",
+             "placeholder": f"[afbeelding foto{i}.png: meegestuurd als afbeelding {i + 1}]",
+             "dropped": f"[afbeelding foto{i}.png: niet meegestuurd, te weinig ruimte]"} for i in range(images)]
+    contents = [{"name": "Sprintplanning", "skills": list(skills),
+                 "text": " ".join(p["placeholder"] for p in pics) + "\n" + "C" * content_chars}]
+    return {"codes": list(skills), "student": "Lotte Bakker", "head": "Evaluatieverzoek", "parts": parts,
+            "sections": [ai_advice._section(p, set()) for p in parts], "contents": contents, "images": pics,
+            "names_only": [], "counts": {"skills": len(skills)}}
+
+
+class TestFitsTheModel(unittest.TestCase):   # F36-F39
+    def fits(self, text, images, max_tokens, skills=4, system=len(ai_advice.SYSTEM)):
+        answer = ai_advice.ANSWER_TOKENS + ai_advice.ANSWER_TOKENS_PER_SKILL * skills
+        return ai_advice.estimated_tokens(text, images, system) + answer <= max_tokens
+
+    def test_normaal_fits_by_leaving_out_images_first(self):   # F36 acceptance
+        m = big_material()
+        text, images, counts = ai_advice.prompt(m, {}, max_tokens=16384, system_chars=len(ai_advice.SYSTEM))
+        self.assertTrue(self.fits(text, images, 16384))
+        self.assertGreater(counts["images_dropped"], 0)
+        self.assertEqual(counts["images"], len(images))
+        self.assertIn("niet meegestuurd, te weinig ruimte", text)              # the placeholder says so
+        self.assertIn("LEF-teksten (de maatstaf)", text)                        # never shortened
+
+    def test_images_go_before_the_contents(self):   # F36 order
+        m = big_material(images=6, content_chars=12000, earlier=0, feedback=0, text_chars=10)
+        text, images, counts = ai_advice.prompt(m, {}, max_tokens=12000, system_chars=0)
+        self.assertGreater(counts["images_dropped"], 0)
+        self.assertEqual(counts["cut"], 0)
+        self.assertNotIn("[…ingekort]", text)                                   # the contents are complete
+        self.assertEqual(counts["shortened"], 0)
+
+    def test_oldest_feedback_and_earlier_texts_are_shortened_last(self):   # F36 step 3
+        m = big_material(images=2, content_chars=1000, earlier=4, feedback=6, text_chars=3000)
+        text, images, counts = ai_advice.prompt(m, {}, max_tokens=16384, system_chars=len(ai_advice.SYSTEM))
+        self.assertTrue(self.fits(text, images, 16384))
+        self.assertEqual(images, [])                                             # images first
+        self.assertGreater(counts["shortened"], 0)
+        self.assertIn("Opmerking 5 van Noor Smit (medestudent): (tekst weggelaten)", text)   # the oldest
+        self.assertIn("Opmerking 0 van Noor Smit (medestudent): " + "F" * 50, text)          # the newest kept
+        self.assertEqual(text.count("L" * 3000), 4)                              # LEF texts complete
+
+    def test_without_max_tokens_as_before(self):   # Claude: F8 only
+        m = big_material()
+        text, images, counts = ai_advice.prompt(m, {})
+        self.assertEqual(len(images), 6)
+        self.assertEqual((counts["images_dropped"], counts["shortened"]), (0, 0))
+
+    def test_reading_the_message_of_ollama(self):   # F37
+        error = ollama.OllamaError("Ollama gaf een fout (400): request (20950 tokens) exceeds the available context "
+                                   "size (16384 tokens), try increasing it.", "HTTP 400 op /api/chat")
+        self.assertEqual(ai_advice.too_large(error), (20950, 16384))
+        self.assertIsNone(ai_advice.too_large(ollama.OllamaError("Ollama is niet bereikbaar.")))
+        self.assertIn("instelling Normaal", ai_advice.too_large_message({"num_ctx": 16384}))
+        self.assertIn("Kies Veel", ai_advice.too_large_message({"num_ctx": 16384}))
+        self.assertNotIn("Kies Veel", ai_advice.too_large_message({"num_ctx": 32768}))
+
+    def test_claude_too_long(self):   # F38 for Claude
+        from dashboard import claude_ai
+        error = claude_ai._sdk().BadRequestError.__new__(claude_ai._sdk().BadRequestError)
+        error.args = ("prompt is too long: 250000 tokens > 200000 maximum",)
+        self.assertIn("te groot voor Claude", claude_ai._message(error))
+
+
+class TestRetryWithLess(TestJobsAndPage):   # F37, F38
+    TOO_LARGE = "Ollama gaf een fout (400): request (20950 tokens) exceeds the available context size (16384 tokens)."
+
+    def test_once_more_with_less(self):   # F37
+        with FakeOllama() as fake:
+            original = ollama.chat
+            calls = []
+
+            def chat(url, model, system, user, schema, **kwargs):
+                calls.append(len(user))
+                if len(calls) == 1:
+                    raise ollama.OllamaError(self.TOO_LARGE, "HTTP 400 op /api/chat")
+                return original(url, model, system, user, schema, **kwargs)
+            ollama.chat = chat
+            self.client.post("/evaluaties/70/advies", data=JUDGMENT)
+            status = self.wait(self.app.extensions["ai_jobs"])
+        self.assertEqual(status["state"], "done")
+        self.assertEqual(len(calls), 2)
+        self.assertLessEqual(calls[1], calls[0])
+        lines = " ".join(r["text"] for r in ai_log.recent(self.conn))
+        self.assertIn("te veel materiaal voor het model (20950 van 16384 tokens); opnieuw met minder", lines)
+
+    def test_still_too_large_gives_a_clear_message(self):   # F38
+        with FakeOllama():
+            def chat(*args, **kwargs):
+                raise ollama.OllamaError(self.TOO_LARGE, "HTTP 400 op /api/chat")
+            ollama.chat = chat
+            self.client.post("/evaluaties/70/advies", data=JUDGMENT)
+            status = self.wait(self.app.extensions["ai_jobs"])
+            html = self.client.get("/evaluaties/70/advies").get_data(as_text=True)
+        self.assertEqual(status["state"], "error")
+        self.assertIn("past niet bij de instelling Veel", status["error"])
+        self.assertIn("past niet bij de instelling Veel", html)
+        self.assertNotIn("exceeds the available context", html)
+
+    def test_overview_says_what_was_left_out(self):   # F39
+        ai_advice.save(self.db_path, 70, "m", [], {"skills": 2, "evidence": 1, "files": 0, "earlier": 0, "feedback": 0,
+                                                 "cut": 0, "names_only": [], "images_dropped": 3, "shortened": 2})
+        with FakeOllama():
+            html = self.page().get_data(as_text=True)
+        self.assertIn("gingen 3 afbeeldingen niet mee", html)
+        self.assertIn("gingen 2 eerdere beoordeling(en) of feedbackbericht(en) mee zonder tekst", html)

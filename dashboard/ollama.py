@@ -5,10 +5,13 @@ laptop. Plain urllib, no extra package. Labels are Dutch: they are shown to the 
 """
 
 import ctypes
+import http.client
 import json
 import os
 import platform
+import queue
 import re
+import socket
 import sys
 import threading
 import time
@@ -26,6 +29,9 @@ S_MODEL = "ai_model"
 S_THREADS = "ai_threads"        # F29: processor cores for the model
 S_CONTEXT = "ai_context"        # F30: how much material per advice
 S_UNLOAD = "ai_unload"          # F31: "1": unload the model right after the advice
+S_WAIT = "ai_wait_minutes"      # F33: how long the model may stay silent
+WAIT_MINUTES = (5, 60)
+DEFAULT_WAIT = 15
 # F30: per choice the tokens the model may use (memory) and the characters of material (F8).
 CONTEXTS = {"weinig": (8192, 20000), "normaal": (16384, 40000), "veel": (32768, 80000)}
 DEFAULT_CONTEXT = "veel"
@@ -59,11 +65,23 @@ def valid_name(name: str) -> bool:
 
 
 class OllamaError(Exception):
-    """`message` is shown to the user (Dutch)."""
+    """`message` is shown to the user (Dutch); `detail` is the technical message of the system, for the
+    log of spec 042 (F2)."""
 
-    def __init__(self, message: str):
+    def __init__(self, message: str, detail: str = ""):
         super().__init__(message)
         self.message = message
+        self.detail = detail
+
+
+def _reason(error: BaseException, timeout: float) -> str:
+    """Spec 042, F2: what the system said, e.g. "Connection refused" or "timed out na 5 s"."""
+    reason = getattr(error, "reason", error)
+    if isinstance(reason, (TimeoutError,)) or "timed out" in str(reason).lower():
+        return f"timed out na {timeout:g} s"
+    name = type(reason).__name__
+    text = getattr(reason, "strerror", None) or str(reason)
+    return f"{name}: {text}" if text else name
 
 
 def is_local(url: str) -> bool:
@@ -84,9 +102,10 @@ def _request(url: str, path: str, body: dict | None = None, timeout: float = 5.0
             detail = json.loads(error.read() or b"{}").get("error") or ""
         except ValueError:
             detail = ""
-        raise OllamaError(f"Ollama gaf een fout ({error.code}){': ' + detail if detail else ''}.") from None
-    except (urllib.error.URLError, TimeoutError, OSError):
-        raise OllamaError("Ollama is niet bereikbaar. Is Ollama gestart?") from None
+        raise OllamaError(f"Ollama gaf een fout ({error.code}){': ' + detail if detail else ''}.",
+                          f"HTTP {error.code} op {path}") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        raise OllamaError("Ollama is niet bereikbaar. Is Ollama gestart?", _reason(error, timeout)) from None
 
 
 def _json(url: str, path: str, body: dict | None = None, timeout: float = 5.0) -> dict:
@@ -153,15 +172,18 @@ class Pull:
         self.lock = threading.Lock()
         self.state = {"running": False, "model": "", "done": 0, "total": 0, "status": "", "error": ""}
 
-    def start(self, url: str, model: str) -> bool:
+    def start(self, url: str, model: str, log=None) -> bool:
+        """`log(ok, text, detail)` (spec 042): called when the download ends."""
         with self.lock:
             if self.state["running"]:
                 return False
             self.state = {"running": True, "model": model, "done": 0, "total": 0, "status": "Starten…", "error": ""}
-        threading.Thread(target=self._run, args=(url, model), daemon=True).start()
+        threading.Thread(target=self._run, args=(url, model, log), daemon=True).start()
         return True
 
-    def _run(self, url: str, model: str) -> None:
+    def _run(self, url: str, model: str, log=None) -> None:
+        started = time.monotonic()
+        error_seen: OllamaError | None = None
         try:
             with _request(url, "/api/pull", {"model": model, "stream": True}, timeout=600) as response:
                 for line in response:
@@ -176,9 +198,16 @@ class Pull:
                         if part.get("total"):
                             self.state["total"], self.state["done"] = part["total"], part.get("completed") or 0
         except OllamaError as error:
+            error_seen = error
             with self.lock:
                 self.state["error"] = error.message
         finally:
+            if log:   # spec 042: the log line first, then "not running" any more
+                seconds = round(time.monotonic() - started)
+                if error_seen:
+                    log(False, f"Downloaden van {model} mislukt na {seconds} s: {error_seen.message}", error_seen.detail)
+                else:
+                    log(True, f"{model} gedownload in {seconds} s")
             with self.lock:
                 self.state["running"] = False
 
@@ -189,12 +218,24 @@ class Pull:
 
 # Asking the model ----------------------------------------------------------------------------
 
+def silence_message(timeout: float) -> str:
+    """F33: the model gave no sign of life within the waiting time."""
+    minutes = max(1, round(timeout / 60))
+    return (f"Het model gaf {minutes} minu{'ut' if minutes == 1 else 'ten'} geen teken van leven. Kies een lichter model, "
+            "minder materiaal (Instellingen), of wacht langer.")
+
+
 def chat(url: str, model: str, system: str, user: str, schema: dict | None, *, images: list[str] = (),
          history: list[dict] = (), num_ctx: int = 16384, cancel: threading.Event | None = None, progress=None,
          timeout: float = 900, num_thread: int | None = None, keep_alive: int | str | None = None):
     """F5: a question with a fixed JSON answer (Ollama's `format`); without a schema a free text answer
-    (F21, with `history`: earlier user/assistant messages after the first). Streams, so it can be
-    stopped (F4) and shows progress. Returns the parsed JSON or the text; raises OllamaError."""
+    (F21, with `history`: earlier user/assistant messages after the first). Streams; `progress(text)`
+    gets the text written so far (F34, F35). `timeout` (F33) is the longest silence allowed: while
+    the model reads the question Ollama sends nothing, and the waiting starts again with every word.
+    Stopping (F4) works at any moment, also while Ollama is silent: the connection is then closed.
+    Returns the parsed JSON or the text; raises OllamaError."""
+    if not is_local(url):
+        raise OllamaError("Het adres van Ollama moet op deze laptop zijn (bijvoorbeeld http://127.0.0.1:11434).")
     first = {"role": "user", "content": user}
     if images:
         first["images"] = list(images)
@@ -207,26 +248,89 @@ def chat(url: str, model: str, system: str, user: str, schema: dict | None, *, i
         body["keep_alive"] = keep_alive              # F31
     if schema is not None:
         body["format"] = schema
-    parts: list[str] = []
-    started = time.monotonic()
-    with _request(url, "/api/chat", body, timeout=timeout) as response:
-        for line in response:
+    parsed = urlparse(url)
+    connection = http.client.HTTPConnection(parsed.hostname, parsed.port or 80, timeout=timeout)
+    # The waiting happens in a separate thread that passes on what Ollama sends. This thread checks
+    # every half second whether the user stopped (F4), so stopping works at once on every system,
+    # also while Ollama is still silent (on Windows closing a socket does not wake a waiting read).
+    lines: "queue.Queue[tuple[str, object]]" = queue.Queue()
+
+    def read():
+        try:
+            connection.request("POST", "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
+            response = connection.getresponse()
+            try:
+                if response.status >= 400:
+                    lines.put(("status", (response.status, response.read())))
+                    return
+                for line in response:
+                    lines.put(("line", line))
+            finally:
+                response.close()
+            lines.put(("end", None))
+        except BaseException as error:   # passed on to the waiting thread
+            lines.put(("error", error))
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    text, part_done = "", False
+    try:
+        while True:
+            try:
+                kind, value = lines.get(timeout=0.5)
+            except queue.Empty:
+                if cancel is not None and cancel.is_set():
+                    raise OllamaError("Gestopt.") from None
+                continue
             if cancel is not None and cancel.is_set():
                 raise OllamaError("Gestopt.")
+            if kind == "status":
+                status, raw = value
+                try:
+                    detail = json.loads(raw or b"{}").get("error") or ""
+                except ValueError:
+                    detail = ""
+                raise OllamaError(f"Ollama gaf een fout ({status}){': ' + detail if detail else ''}.",
+                                  f"HTTP {status} op /api/chat")
+            if kind == "error":
+                error = value
+                if not isinstance(error, (TimeoutError, OSError, http.client.HTTPException)):
+                    raise OllamaError("De verbinding met Ollama viel weg. Probeer het opnieuw.", type(error).__name__)
+                reason = _reason(error, timeout)
+                if reason.startswith("timed out"):
+                    raise OllamaError(silence_message(timeout), reason)
+                if not text and isinstance(error, (ConnectionRefusedError, socket.gaierror)):
+                    raise OllamaError("Ollama is niet bereikbaar. Is Ollama gestart?", reason)
+                raise OllamaError("De verbinding met Ollama viel weg. Probeer het opnieuw.", reason)
+            if kind == "end":
+                break
             try:
-                part = json.loads(line)
+                part = json.loads(value)
             except ValueError:
                 continue
             if part.get("error"):
                 raise OllamaError(f"Het model gaf een fout: {part['error']}")
-            parts.append((part.get("message") or {}).get("content") or "")
+            text += (part.get("message") or {}).get("content") or ""
             if progress:
-                progress(len("".join(parts)), time.monotonic() - started)
+                progress(text)
             if part.get("done"):
+                part_done = True
                 break
+    finally:
+        # Close the connection, so Ollama stops working on an answer nobody waits for any more.
+        try:
+            if connection.sock is not None:
+                connection.sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        connection.close()
+        if not reader.is_alive():
+            reader.join()
     if schema is None:
-        return "".join(parts).strip()
+        return text.strip()
     try:
-        return json.loads("".join(parts))
-    except ValueError:
-        raise OllamaError("Het model gaf geen geldig antwoord. Probeer het opnieuw.") from None
+        return json.loads(text)
+    except ValueError:   # spec 042, F6: the size, not the content
+        raise OllamaError("Het model gaf geen geldig antwoord. Probeer het opnieuw.",
+                          f"antwoord van {len(text)} tekens was geen geldige JSON; "
+                          f"{'Ollama meldde klaar' if part_done else 'de stroom stopte zonder klaar-melding'}") from None

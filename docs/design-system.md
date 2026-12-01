@@ -21,13 +21,13 @@ Waar de ontwerpen en de docs van elkaar afwijken, gelden de docs. Bekende afwijk
 
 - Kop met datum, begroeting ("Goedemorgen, …") en subtitel "Dit vraagt vandaag je aandacht." **Afwijking:** er is geen aparte kop en geen begroeting; de bovenbalk toont alleen "Overzicht", zonder datum, en boven de tabel staat geen subkop "Studentenoverzicht" ([spec 002](../features/002-app-schil/spec.md), F8). **Afwijking:** "Bijgewerkt om …" staat niet in deze kop, maar in de bovenbalk naast de knop "Verversen".
 - **Drie signaalkaarten** met een getal, een label en "Bekijken →": evaluaties te beoordelen, studenten zonder recente update (geen activiteit in Portflow in de laatste *X* dagen; *X* instelbaar, standaard 14), actieve coachstudenten.
-- **Studentenoverzicht:** tabel met student (naam, squad en semester; geen avatar, [spec 001](../features/001-studentenoverzicht/spec.md), F2), gilde (alle codes als gildebadges, bijvoorbeeld FE en UX) en per vaardigheid (OC … RE) een niveaulabel. Daarboven een zoekveld (sneltoets ⌘K; **afwijking:** zoeken op naam, squad of profiel, niet op tribe), een filter en een legenda. Rijen zijn standaard gegroepeerd per squad (groepskop met gekleurde streep, naam, volledige squadnaam en aantal studenten), met "Nog in te delen" en "Zonder project" als laatste groepen. Onderaan "7 van 18 studenten". **Afwijking:** de tabel staat volledig op Overzicht, zonder "Alle studenten bekijken →"; de pagina Studenten toont de basisgegevens zonder voortgang ([spec 001](../features/001-studentenoverzicht/spec.md), F1; [spec 010](../features/010-studentenlijst/spec.md)).
+- **Studentenoverzicht:** tabel met student (naam, squad en semester; geen avatar, [spec 001](../features/001-studentenoverzicht/spec.md), F2), gilde (alle codes, elk met een bolletje in de gildekleur, bijvoorbeeld ● FE ● UX) en per vaardigheid (OC … RE) een niveaulabel. Daarboven een zoekveld (sneltoets ⌘K; **afwijking:** zoeken op naam, squad of profiel, niet op tribe), een filter en een legenda. Rijen zijn standaard gegroepeerd per squad (groepskop met gekleurde streep, naam, volledige squadnaam en aantal studenten), met "Nog in te delen" en "Zonder project" als laatste groepen. Onderaan "7 van 18 studenten". **Afwijking:** de tabel staat volledig op Overzicht, zonder "Alle studenten bekijken →"; de pagina Studenten toont de basisgegevens zonder voortgang ([spec 001](../features/001-studentenoverzicht/spec.md), F1; [spec 010](../features/010-studentenlijst/spec.md)).
   - Een rij kan het **rol-label** van de student tonen (PO, SM, 2ePO, 2eSM) en de markering **"Assessment ingeleverd"**.
   - Een student zonder toegang staat grijs, met `n/b` in de cellen.
   - **Geen signaallabels** bij de naam: de signalen uit [voortgangsregels.md](voortgangsregels.md#signalen) bepalen alleen het filter "Aan te sporen". Naast de naam staat alleen het semester ("Sem 3"), op dezelfde regel; het project staat al in de groepskop. Elke student past op één regel: ook meerdere gildes en namen in de extra kolommen lopen niet door naar een tweede regel.
   - Extra kolommen Coach, Gildemeester en Invulling, aan en uit te zetten; standaard alleen Gildemeester. De pijl naar de detailpagina komt pas met die pagina.
   - De uitgewerkte eisen staan in [spec 001](../features/001-studentenoverzicht/spec.md).
-- **Weekgrafiek** (uit de console-app): een staafgrafiek met per week van de semesterperiode het aantal evaluaties, gestapeld als *behaald* (groen) en *ingediend, nog te beoordelen* (`?`, blauw). Op de pagina Evaluaties, onder een **compacte voortgangstabel** (dezelfde cellen als het studentenoverzicht, kleiner, alleen lezen, per project gescheiden door een dunne lijn; [spec 029](../features/029-tijdlijn-evaluaties/spec.md)).
+- **Weekgrafiek** (uit de console-app): een staafgrafiek met per week van de semesterperiode het aantal evaluaties, gestapeld als *behaald* (groen) en *ingediend bij mij* (`?`, blauw). Wat bij een collega is ingediend, staat er niet in ([spec 046](../features/046-ingediend-bij-collega/spec.md), F6). Op de pagina Evaluaties, onder een **compacte voortgangstabel** (dezelfde cellen als het studentenoverzicht, kleiner, alleen lezen, per project gescheiden door een dunne lijn; [spec 029](../features/029-tijdlijn-evaluaties/spec.md)).
   - Filter: Alle studenten die ik niet heb verborgen (standaard), Mijn coachstudenten, Studenten van wie ik gildemeester ben, per eigen gilde Alle studenten in mijn … gilde, Alle studenten van wie ik het portfolio kan zien, plus filters op semester, invulling, squad en gilde ([spec 019](../features/019-eenvoudige-start/spec.md)).
   - Verbergen: een icoon (oog met streep) aan het eind van de rij, altijd zichtbaar; een verborgen rij is gedimd met een open oog om hem weer te tonen. Het semester staat als tekst in de rij ("Sem 3"); wijzigen gaat bij Beheer › Studenten.
   - Groeperen: standaard per squad; ook te kiezen per invulling, semester of gilde.
@@ -99,7 +99,14 @@ De **tekst** in de cel volgt [voortgangsregels.md](voortgangsregels.md#weergave-
 | 2 of meer | `#A7CBB1` (groen) | `1/2`, `1/1/2` |
 | semester 1–2 of semester onbekend, nog niet geëvalueerd | grijs `#ECEEEA` | geen tekst |
 
-Een cel met een openstaande evaluatie (`?`, bijvoorbeeld `1/?`) krijgt **altijd een blauwe achtergrond** `#D6E2F5` met tekst `#2F4F86` en een vet `?` in `#1F4A9A`, in plaats van de kleur voor het aantal evaluaties ([spec 001](../features/001-studentenoverzicht/spec.md), F7). Een cel zonder toegang toont `n/b` in grijze tekst (`#9AA29E`).
+Een cel met een openstaande evaluatie (`?`, bijvoorbeeld `1/?`) krijgt **altijd een eigen kleur** in plaats van de kleur voor het aantal evaluaties ([spec 001](../features/001-studentenoverzicht/spec.md), F7): blauw als de evaluatie bij de gebruiker is ingediend, paars als hij bij een collega ligt ([spec 046](../features/046-ingediend-bij-collega/spec.md); de regel staat in [voortgangsregels.md](voortgangsregels.md#openstaand)). Een cel zonder toegang toont `n/b` in grijze tekst (`#9AA29E`).
+
+| Ingediend | Achtergrond | Tekst | Vette `?` |
+|---|---|---|---|
+| bij mij | `#D6E2F5` | `#2F4F86` | `#1F4A9A` |
+| bij een collega | `#E4DAF3` | `#4F3A80` | `#5B2FA0` |
+
+Dit zijn de standaardkleuren. De gebruiker kan alle zes aanpassen in Instellingen › Kleuren in de tabellen › **Kleuren voor ingediend** (kleurkiezers, met een knop "Standaardkleuren"). In de weekgrafieken krijgen de staven en blokjes van "bij mij" de kleur van de vette `?`, gemengd met 45% wit; "bij collega" staat niet in de weekgrafieken.
 
 Het label "Assessment ingeleverd" is paars (`#EDE9F6` / `#5A4A8A`), het rol-label (PO, SM, …) blauwgrijs (`#E6ECF5` / `#3F5578`).
 
@@ -112,7 +119,16 @@ Achtergrond- en tekstkleur van het label zelf (gemeten in het eerste ontwerp):
 | Groen | `#DAE9DD` | `#406B52` |
 
 - Het label groeit mee met de tekst. Het meest voorkomende geval (`1/2`) blijft compact. Een langere waarde zoals `0/1/1/2` mag de kolom breder maken of afbreken, maar wordt niet afgekapt.
-- De legenda boven de tabel toont: 0 evaluaties, 1 evaluatie, 2 evaluaties en openstaand, elk met een vinkje. Een uitgezet vinkje maakt die cellen wit met zwarte letters ([spec 001](../features/001-studentenoverzicht/spec.md), F23).
+- De legenda boven de tabel toont: 0 evaluaties, 1 evaluatie, 2 evaluaties, ingediend bij mij en ingediend bij collega, elk met een vinkje. Een uitgezet vinkje maakt die cellen wit met zwarte letters ([spec 001](../features/001-studentenoverzicht/spec.md), F23).
+
+**Kleurschema's** ([spec 044](../features/044-kleurschema-niveaulabels/spec.md)): in Instellingen › Kleuren in de tabellen kiest de gebruiker wat de kleuren betekenen, voor alle tabellen met vaardigheden tegelijk. De legenda volgt de keuze.
+
+| Schema | Kleuren |
+|---|---|
+| Geen kleuren | alle labels wit met een rand, ook een openstaande evaluatie (alleen de vette `?`) |
+| Geen kleuren, alleen ingediend gekleurd | alle labels wit, een cel met een openstaande evaluatie blauw (bij mij) of paars (bij collega) |
+| Open-ICT: aantal evaluaties (standaard) | zoals hierboven: rood, geel, groen naar aantal; blauw of paars voor openstaand |
+| HCAI: peilmomenten | per peilmoment een vakje ([voortgangsregels.md](voortgangsregels.md#peilmomenten)): 1e roze `#F6D9E6`/`#8A3B62`, 2e geel `#F2EAC1`/`#837031`, 3e groen `#DAE9DD`/`#406B52`, 4e oranje `#F8DFC8`/`#8A4F1C`; nog niet geweest grijs `#ECEEEA`; openstaand blauw of paars |
 
 ### Vaardigheidscategorieën (uit LEF)
 
@@ -148,14 +164,14 @@ Herbruikbare onderdelen uit de ontwerpen:
 - **Toevoegkaart** met stippellijn ("Project toevoegen")
 - **Signaalkaart**: icoon, getal, label, link
 - **Niveaulabel**: label met de behaalde niveaus, gekleurd naar aantal evaluaties
-- **Gildebadge**: de gildecode in dezelfde vorm als een niveaulabel, met de kleur van het gilde als achtergrond (de LEF-kleuren uit [gildes-openict.md](gildes-openict.md)); witte tekst, donkere tekst op een heel lichte kleur. Op Overzicht, Evaluaties, de studentpagina, Coaches en Gildemeesters, en in de Studentenlijst bij een student met meer gildes (met één gilde staat daar de keuzelijst). Bij hover de naam van het gilde
+- **Gilde met bolletje**: een rondje in de kleur van het gilde (de LEF-kleuren uit [gildes-openict.md](gildes-openict.md)) met de code in gewone tekst; bij aanwijzen de naam van het gilde. Bewust geen gekleurd vlak, zodat het niet lijkt op een niveaulabel of op de paarse `?`. Op Overzicht, Evaluaties, de studentpagina, Gildemeesters en in de Studentenlijst bij een student met meer gildes (macro `_guild_badge.html`, [spec 048](../features/048-gildekleuren-lef/spec.md)). Op de kaarten van Gildes staat de code in een gekleurd vlak, in wit of donker, wat het best leesbaar is
 - **Studentrij** (één regel): avatar met initialen, naam, semester, profiel, tien niveaulabels (plus eigen kolommen), pijl naar detail. Op Overzicht compact en zonder avatar (die herhaalde alleen de naam): een rij is ongeveer 34 px hoog, met 4 px ruimte boven en onder de cellen, niveaulabels van ongeveer 22 px en icoonknoppen van 24 px ([spec 001](../features/001-studentenoverzicht/spec.md), F2). De compacte tabel op Evaluaties en de studentpagina is nog dichter (geen avatar).
 - **Groepskop** in een tabel: gekleurde streep, naam, aantal studenten
 - **Evaluatie-item**: avatar, naam, type, inleverdatum, deadline-indicatie
 - **Zoekveld** met sneltoets (⌘K)
 - **Avatar-stapel**: overlappende avatars met initialen
 - **Weekgrafiek**: gestapelde staven per week (behaald / ingediend)
-- **Weekgrafiek van één student** ([spec 032](../features/032-studentpagina/spec.md)): per week een staaf van blokjes, één per evaluatie, met de vaardigheid en het niveau ("OC 1", "BD ?"); behaald in de kleur van de categorie (lichte tint), ingediend blauw
+- **Weekgrafiek van één student** ([spec 032](../features/032-studentpagina/spec.md)): per week een staaf van blokjes, één per evaluatie, met de vaardigheid en het niveau ("OC 1", "BD ?"); behaald in de kleur van de categorie (lichte tint), ingediend bij mij blauw; ingediend bij een collega niet getoond
 - **Updatebalk** ([spec 020](../features/020-installatie/spec.md), U2): een smalle balk onder de bovenbalk, zoals de demobanner, maar lichtblauw (`#E6ECF5` / `#2F4F86`): "Versie 1.3.0 is beschikbaar (je hebt 1.2.0)." met "Wat is er nieuw", "Nu bijwerken" (alleen in een installatie) en "Later". In Instellingen › Versie staat ook een knop "Nu bijwerken" die meteen controleert en een nieuwere versie aanbiedt (U6).
 
 ## Taal en toon

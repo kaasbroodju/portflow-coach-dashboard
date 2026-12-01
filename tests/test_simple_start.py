@@ -64,8 +64,14 @@ class FakeApi:
     def feedback_items(self, token, portfolio_id, goal_id, **retry):
         return 200, self.items.get(goal_id, [])
 
-    def reviews(self, token, portfolio_id, **retry):
-        return 500, None   # spec 042: no review list, so every student is fetched fully
+    def request_results(self, token, portfolio_id, request_id):   # spec 046, F11
+        return 404, None
+
+    def portfolio_requests(self, token, portfolio_id, **retry):   # spec 046, F10
+        return 200, []
+
+    def reviews(self, token, portfolio_id, **retry):   # spec 047
+        return 200, []
 
     def received_invitations(self, token, own, **retry):
         return 200, []
@@ -296,22 +302,24 @@ class TestVisibleFetch(SimpleStartCase):
             return {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM students")}
 
     def test_only_the_students_on_the_screen(self):   # spec 041, F1-F3, F5
+        # Spec 047: nothing changes in this fake Portflow, so the rounds use Shift+click (full=1)
+        # to see which students a round contains.
         self.connect()   # first round: everyone (F6)
         ids = self.ids()
         with self.db() as conn:
             conn.execute("UPDATE students SET is_hidden = 1 WHERE name = 'Cas Jansen'")
         self.api.fetched.clear()
-        self.client.post("/portflow/verversen", data={"student": [str(ids["Bram Visser"])], "scherm": "1"})
+        self.client.post("/portflow/verversen", data={"student": [str(ids["Bram Visser"])], "scherm": "1", "full": "1"})
         self.assertEqual(self.api.fetched, [103])               # Anna is not on the screen
         self.api.fetched.clear()
         self.api.shares.append(share(14, "Daan Smit", 105))   # a new share is fetched too, after the screen (F5)
-        self.client.post("/portflow/verversen", data={"student": [str(ids["Bram Visser"])], "scherm": "1"})
+        self.client.post("/portflow/verversen", data={"student": [str(ids["Bram Visser"])], "scherm": "1", "full": "1"})
         self.assertEqual(self.api.fetched, [103, 105])
         self.api.fetched.clear()
-        self.client.post("/portflow/verversen", data={"student": [str(ids["Cas Jansen"])], "scherm": "1"})   # hidden but on the screen
+        self.client.post("/portflow/verversen", data={"student": [str(ids["Cas Jansen"])], "scherm": "1", "full": "1"})   # hidden but on the screen
         self.assertEqual(self.api.fetched, [104])
         self.api.fetched.clear()
-        self.client.post("/portflow/verversen", data={"scherm": "1"})   # a screen without students: only the lists
+        self.client.post("/portflow/verversen", data={"scherm": "1", "full": "1"})   # a screen without students: only the lists
         self.assertEqual(self.api.fetched, [])
 
 
@@ -321,11 +329,11 @@ class TestVisibleFetch(SimpleStartCase):
         with self.db() as conn:
             conn.execute("UPDATE students SET is_hidden = 1 WHERE name = 'Cas Jansen'")
         self.api.fetched.clear()
-        self.client.post("/portflow/verversen", data={"student": [str(ids["Bram Visser"])]})
+        self.client.post("/portflow/verversen", data={"student": [str(ids["Bram Visser"])], "full": "1"})
         self.assertEqual(self.api.fetched[0], 103)
         self.assertEqual(sorted(self.api.fetched), [101, 102, 103])
         self.api.fetched.clear()
-        self.client.post("/portflow/verversen")
+        self.client.post("/portflow/verversen", data={"full": "1"})
         self.assertEqual(sorted(self.api.fetched), [101, 102, 103])
 
     def test_first_round_fetches_everyone_even_from_a_screen(self):   # spec 041, F6
@@ -346,6 +354,9 @@ class TestVisibleFetch(SimpleStartCase):
         html = self.client.get("/portflow/status").get_json()["refresh_html"]
         self.assertIn("Bijgewerkt om", html)
         self.assertNotIn("student bijgewerkt", html)
+        self.assertIn(" · niets nieuw", html)                                   # spec 047, F6
+        self.assertIn("Shift+klik: alles opnieuw ophalen", html)                 # spec 047, F4
+        self.assertIn('aria-busy="false"', html)                                 # spec 047, F7
 
     def test_pages_mark_their_students_and_live_parts(self):   # spec 041, F1-F3, F7
         self.connect()

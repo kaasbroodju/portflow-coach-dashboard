@@ -8,7 +8,7 @@
   <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
-<body>
+<body class="scheme-{{ level_scheme or 'openict' }}"{% if submitted_css %} style="{{ submitted_css }}"{% endif %}>{# spec 046, F9 #}
 <div class="shell">
   <aside class="sidebar">
     <a class="wordmark" href="{{ url_for('pages.overview') }}" aria-label="Portflow coach dashboard">
@@ -123,6 +123,14 @@
         <input type="hidden" name="next" value="{{ request.full_path }}">
         <button class="button button-secondary button-compact" type="submit">Later</button>
       </form>
+    </div>
+    {% endif %}
+
+    {% if browser_missing %}{# spec 045, F10 #}
+    <div class="update-banner" role="status">
+      {{ icon("info") }}
+      <span>{{ browser_missing }} is niet gevonden, daarom staat het dashboard in je standaardbrowser.</span>
+      {% if active != "settings" %}<a href="{{ url_for('pages.settings', _anchor='browsers') }}">Kies een andere browser in Instellingen › Browsers</a>{% else %}<span>Kies hieronder bij Browsers een andere browser.</span>{% endif %}
     </div>
     {% endif %}
 

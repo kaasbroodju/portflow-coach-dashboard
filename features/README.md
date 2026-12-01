@@ -87,7 +87,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 017 | [Student handmatig toevoegen](017-student-handmatig-toevoegen/spec.md) | `klaar` |
 | 018 | [Beroepsrol als onderdeel van het gilde](018-beroepsrol-in-gilde/spec.md) | `klaar` |
 | 019 | [Eenvoudige start: alle gedeelde studenten](019-eenvoudige-start/spec.md) | `klaar` (eerste ronde alleen met nep-Portflow getest; één keuze ter controle) |
-| 020 | [Installatie, releases en bijwerken](020-installatie/spec.md) | `in bouw` (getest op een HU-laptop; I13, inloggen bij de eerste start, staat nog open; B1–B8, beta-versie installeren met reservekopie, zijn gebouwd; een echte beta-installatie en Windows zijn nog niet geprobeerd) |
+| 020 | [Installatie, releases en bijwerken](020-installatie/spec.md) | `klaar` (I13 opgelost met PR #6; een echte beta-installatie en U8 op een echte installatie en Windows nog niet geprobeerd) |
 | 021 | [Mezelf als coach of gildemeester instellen](021-mezelf-toewijzen/spec.md) | `klaar` |
 | 022 | [Studentenlijst: inline wijzigen en naar beheer](022-studentenlijst-inline/spec.md) | `klaar` |
 | 023 | [Filters onthouden](023-filters-onthouden/spec.md) | `klaar` |
@@ -107,11 +107,19 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 037 | [Evaluaties lezen in een zijpaneel](037-evaluaties-lezen/spec.md) | `klaar` |
 | 038 | [Bestanden bekijken](038-bestanden-bekijken/spec.md) | `klaar` |
 | 039 | [Evaluatie voorbereiden](039-evaluatie-voorbereiden/spec.md) | `klaar` |
-| 040 | [AI-advies bij een evaluatie](040-ai-advies-niveau/spec.md) | `in bouw` |
-| 041 | [Verversen haalt alleen de studenten van het scherm op](041-verversen-contextueel/spec.md) | `in bouw` (gebouwd; nog door de gebruiker te bekijken) |
-| 042 | [Sneller verversen (caching)](042-sneller-verversen/spec.md) | `in bouw` |
-| 043 | [Opmaak in het AI-advies tonen](043-ai-opmaak/spec.md) | `klaar` (nog niet in de browser bekeken met een echt advies) |
-| 044 | [Vergelijkbare eerdere evaluaties (embeddings)](044-vergelijkbare-evaluaties/spec.md) | `uitgewerkt` |
+| 040 | [AI-advies bij een evaluatie](040-ai-advies-niveau/spec.md) | `klaar` (Microsoft 365 Copilot vervallen; Claude niet met de echte API nagekeken) |
+| 041 | [Verversen haalt alleen de studenten van het scherm op](041-verversen-contextueel/spec.md) | `klaar` |
+| 042 | [Logboek van het AI-advies](042-ai-logboek/spec.md) | `klaar` |
+| 043 | [Opmerkingen bij bewijsstukken](043-opmerkingen-bewijsstukken/spec.md) | `klaar` |
+| 044 | [Kleurschema van de niveaulabels](044-kleurschema-niveaulabels/spec.md) | `klaar` |
+| 045 | [Browserkeuze voor inloggen en dashboard](045-browserkeuze/spec.md) | `in bouw` (gebouwd; F14 en Windows nog niet echt getest) |
+| 046 | [Ingediend bij mij of bij een collega](046-ingediend-bij-collega/spec.md) | `klaar` |
+| 047 | [Sneller verversen: alleen ophalen wat veranderd is](047-sneller-verversen/spec.md) | `klaar` (op basis van pull request #2 van Morris) |
+| 048 | [Gildekleuren van LEF en gildebadges](048-gildekleuren-lef/spec.md) | `klaar` (op basis van pull request #2 van Morris) |
+| 049 | [Duaal als invulling](049-invulling-duaal/spec.md) | `klaar` (issue 8) |
+| 050 | [Instellingen opent meteen, ook als Ollama niet draait](050-instellingen-ai-apart-laden/spec.md) | `klaar` (op basis van pull request #2 van Morris) |
+| 051 | [Opmaak in het AI-advies tonen](051-ai-opmaak/spec.md) | `klaar` (nog niet in de browser bekeken met een echt advies) |
+| 052 | [Vergelijkbare eerdere evaluaties (embeddings)](052-vergelijkbare-evaluaties/spec.md) | `uitgewerkt` |
 
 ## Kandidaten
 

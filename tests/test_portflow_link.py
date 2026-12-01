@@ -50,8 +50,14 @@ class FakeApi:
     def feedback_items(self, token, portfolio_id, goal_id, **retry):
         return 200, []
 
-    def reviews(self, token, portfolio_id, **retry):
-        return 500, None   # spec 042: no review list, so every student is fetched fully
+    def request_results(self, token, portfolio_id, request_id):   # spec 046, F11
+        return 404, None
+
+    def portfolio_requests(self, token, portfolio_id, **retry):   # spec 046, F10
+        return 200, []
+
+    def reviews(self, token, portfolio_id, **retry):   # spec 047
+        return 200, []
 
     def received_invitations(self, token, own, **retry):
         return 200, []

@@ -78,11 +78,10 @@
     });
   }
 
-  // "Verversen": update the button's attributes and text in place, so the spinning icon
+  // Spec 047, F7: "Verversen" is updated in place (attributes and text), so the spinning icon
   // (CSS, driven by aria-busy) keeps turning instead of restarting at every update.
   function updateRefresh(html) {
-    const form = document.getElementById("refresh");
-    const button = form?.querySelector("button.refresh-button");
+    const button = document.querySelector("#refresh button.refresh-button");
     const template = document.createElement("template");
     template.innerHTML = html.trim();
     const fresh = template.content.querySelector("button.refresh-button");
@@ -186,7 +185,7 @@
   // on Overzicht and Beheer › Studenten (after filters and search), the table on Evaluaties, the
   // student of a student page or an evaluation page. A page without students sends none and no
   // "scherm": then everyone is fetched (F4).
-  // Spec 042, F3: Shift+click fetches these students fully instead of only the changed ones.
+  // Spec 047, F4: Shift+click fetches these students fully instead of only the changed ones.
   let refreshFull = false;
   document.addEventListener("click", (event) => {
     if (event.target.closest("form.refresh button")) refreshFull = event.shiftKey;
@@ -279,25 +278,6 @@
     updateSubmit();
   }
 
-  // A piece of a page that is slow to make (Instellingen: the state of Ollama, spec 040 F11) is
-  // loaded after the page and replaces its placeholder.
-  document.querySelectorAll("[data-load-fragment]").forEach((placeholder) => {
-    fetch(placeholder.dataset.loadFragment, { headers: { Accept: "text/html" } })
-      .then((response) => (response.ok ? response.text() : Promise.reject(new Error("fragment"))))
-      .then((html) => {
-        const template = document.createElement("template");
-        template.innerHTML = html.trim();
-        const fresh = template.content.firstElementChild;
-        placeholder.replaceWith(template.content);
-        // Scripts for the new piece (spec 040, F28/F29) hook in, and a link to an anchor inside it
-        // (#ai-laptop after saving) still lands there.
-        document.dispatchEvent(new CustomEvent("fragment-loaded", { detail: fresh }));
-        const target = window.location.hash && document.getElementById(window.location.hash.slice(1));
-        if (target && fresh && fresh.contains(target)) target.scrollIntoView();
-      })
-      .catch(() => { placeholder.textContent = "De status kon niet worden opgehaald."; });
-  });
-
   const loading = document.getElementById("portflow-list-loading");
   if (loading) {
     fetch(loading.dataset.fragmentUrl, { headers: { Accept: "text/html" } })
@@ -322,6 +302,14 @@
 
 (() => {
   "use strict";
+
+  // Spec 045, F11: the button says in which browser "Nu openen" opens the dashboard.
+  document.querySelectorAll("select[data-open-label]").forEach((select) => {
+    const button = select.form.querySelector("[data-open-button]");
+    select.addEventListener("change", () => {
+      button.textContent = "Nu openen in " + select.selectedOptions[0].dataset.open;
+    });
+  });
 
   // Timeline of evaluations (spec 029, F2): show the chosen students at once; the button is for no-JS.
   const who = document.getElementById("timeline-who");
@@ -828,9 +816,10 @@
   document.addEventListener("change", updateAsk);
   watch();
 
-  // Spec 040, F12, step 3: downloading the model, with a progress bar. In Instellingen (F28) this
-  // part arrives after the page (spec 040, F11), hence also on "fragment-loaded".
-  const initAiSettings = (root) => {
+  // Spec 040 (F12 step 3, F28, F29) and spec 042: the scripts of the AI parts. In Instellingen that part
+  // arrives after the page (spec 050), so they also run on a piece that was loaded later.
+  const initAi = (root) => {
+  // Spec 040, F12, step 3: downloading the model, with a progress bar.
   const pull = root.querySelector("[data-pull-status]");
   if (pull) {
     const bar = pull.querySelector("progress");
@@ -864,14 +853,49 @@
     if (!box.hidden) poll();
   }
 
+  // Spec 042, F4: copy the whole AI log as plain text.
+  root.querySelectorAll("[data-copy-log]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const source = document.getElementById(button.dataset.copyLog);
+      const done = button.parentElement.querySelector("[data-copy-done]");
+      const shown = () => { if (done) { done.hidden = false; setTimeout(() => { done.hidden = true; }, 3000); } };
+      const fallback = () => {
+        source.hidden = false;
+        source.select();
+        try { document.execCommand("copy"); shown(); } finally { source.hidden = true; }
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(source.value).then(shown, fallback);
+      } else {
+        fallback();
+      }
+    });
+  });
+
   // Spec 040, F29: show the chosen number of cores next to the slider.
   root.querySelectorAll("[data-cores-output]").forEach((slider) => {
     const output = document.getElementById(slider.dataset.coresOutput);
     slider.addEventListener("input", () => { output.textContent = `${slider.value} van ${slider.max}`; });
   });
   };
-  initAiSettings(document);
-  document.addEventListener("fragment-loaded", (event) => { if (event.detail) initAiSettings(event.detail); });
+  initAi(document);
+
+  // Spec 050: a part of a page that waits for something slow (Instellingen: the state of Ollama) is loaded
+  // after the page and replaces its placeholder; a link to an anchor in it (#ai-laptop) still lands there.
+  document.querySelectorAll("[data-load-fragment]").forEach((placeholder) => {
+    fetch(placeholder.dataset.loadFragment, { headers: { Accept: "text/html" } })
+      .then((response) => (response.ok ? response.text() : Promise.reject(new Error("fragment"))))
+      .then((html) => {
+        const template = document.createElement("template");
+        template.innerHTML = html.trim();
+        const fresh = template.content.firstElementChild;
+        placeholder.replaceWith(template.content);
+        if (fresh) initAi(fresh);
+        const target = window.location.hash && document.getElementById(window.location.hash.slice(1));
+        if (target && fresh && fresh.contains(target)) target.scrollIntoView();
+      })
+      .catch(() => { placeholder.innerHTML = '<p class="muted">De status kon niet worden opgehaald.</p>'; });   // F3
+  });
 
   // Spec 040, F12, step 4: the trial question.
   const trial = document.querySelector("[data-trial]");
@@ -982,4 +1006,15 @@
   branchSelect.addEventListener("change", showCommits);
   install.addEventListener("click", () => { warning.hidden = false; install.hidden = true; });
   document.getElementById("beta-cancel").addEventListener("click", () => { warning.hidden = true; install.hidden = false; });
+})();
+
+// Spec 046, F9: the example labels in Instellingen › Kleuren voor ingediend follow the colour
+// pickers at once; saving applies the colours everywhere.
+(() => {
+  const form = document.querySelector("[data-colour-preview]");
+  if (!form) return;
+  form.addEventListener("input", (event) => {
+    const name = event.target.dataset && event.target.dataset.var;
+    if (name) form.style.setProperty(name, event.target.value);
+  });
 })();

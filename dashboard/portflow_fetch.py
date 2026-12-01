@@ -1,8 +1,8 @@
 """Fetching evaluations from Portflow and keeping a local copy (spec 005).
 
-A fetch round runs in a background thread, started with the "Verversen" button (F5, F6;
-Shift+click for a full round, spec 042),
-or by itself once after the very first connection (spec 019, F2). Every round adds the
+A fetch round runs in a background thread, started with the "Verversen" button (F5, F6),
+or by itself once after the very first connection (spec 019, F2). A student whose reviews and
+requests did not change since his last full fetch is skipped; Shift+click fetches fully (spec 047). Every round adds the
 students who shared their portfolio and are not in the dashboard yet (spec 019, F1, F3).
 Pages read `status()`; the token never leaves the connection object.
 """
@@ -24,7 +24,7 @@ MAX_WORKERS = 8  # architectuur.md#verversen
 S_LAST_FETCH = "fetch_last_finished"
 S_REQUESTS_FETCHED = "requests_last_fetched"   # spec 030, F5
 S_LAST_FETCH_FAILED = "fetch_last_failed"   # JSON list of student names
-S_LAST_CHANGED = "fetch_last_changed"      # spec 042, F4: students fetched fully ('' after Shift+click)
+S_LAST_CHANGED = "fetch_last_changed"      # spec 047, F6: students fetched fully ('' after Shift+click)
 
 MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli",
           "augustus", "september", "oktober", "november", "december"]
@@ -78,6 +78,39 @@ def resolve_assessor(item: dict) -> str | None:
     return None
 
 
+def request_status(request: dict) -> str | None:
+    """Spec 046, F10: the status of a whole review request from its invitation counts (API §4.12):
+    open ('not_started' or 'in_progress') while an invitation is not started or in progress, then
+    'denied' when a reviewer denied it, otherwise 'scored' (done). None when the counts are missing."""
+    counts = {key: request.get(f"{key}_invitations_count") for key in ("not_started", "in_progress", "submitted", "denied")}
+    if not all(isinstance(value, int) for value in counts.values()):
+        return None
+    if counts["in_progress"]:
+        return "in_progress"
+    if counts["not_started"]:
+        return "not_started"
+    return "denied" if counts["denied"] else "scored"
+
+
+OPEN_REQUEST_STATUSES = ("not_started", "in_progress")
+
+
+def open_reviewers(results: object) -> list[str]:
+    """Spec 046, F11: the names of the reviewers of a request who have not started or are busy,
+    without the student who sent it (API §4.14)."""
+    if not isinstance(results, dict):
+        return []
+    requester = results.get("requester") if isinstance(results.get("requester"), dict) else {}
+    names = []
+    for entry in results.get("reviewers") or []:
+        reviewer = entry.get("reviewer") if isinstance(entry, dict) and isinstance(entry.get("reviewer"), dict) else {}
+        name = reviewer.get("name")
+        if (entry.get("status") in OPEN_REQUEST_STATUSES and isinstance(name, str) and name.strip()
+                and reviewer.get("id") != requester.get("id")):
+            names.append(" ".join(name.split()))
+    return list(dict.fromkeys(names))
+
+
 def parse_feedback_item(item: dict, skill: str, request_statuses: dict[int, str]) -> dict | None:
     """One feedback item -> one row for the evaluations table (F2), or None if not relevant.
 
@@ -93,6 +126,8 @@ def parse_feedback_item(item: dict, skill: str, request_statuses: dict[int, str]
     scored = evaluation.get("review_request_scored")
     status = request_statuses.get(request_id) if request_id is not None else None
     if status is None:
+        # The last resort: `review_request_scored` is true for open requests too (spec 046, F10), so
+        # without a status from Portflow an open request to a colleague is not recognised.
         status = "scored" if scored is True else "not_scored"
     return {
         "skill": skill,
@@ -107,24 +142,34 @@ def parse_feedback_item(item: dict, skill: str, request_statuses: dict[int, str]
     }
 
 
-# Skipping unchanged students (spec 042) -----------------------------------------------
+# Skipping unchanged students (spec 047) -----------------------------------------------
 
-def reviews_signature(reviews: list[dict] | None) -> str | None:
-    """Fingerprint of a portfolio's review list: the review ids with their `updated_at`.
-    A review that is added, changed or removed changes it. None if the list is unusable (F2)."""
-    if reviews is None:
+REQUEST_COUNTS = ("not_started", "in_progress", "submitted", "denied")
+
+
+def portfolio_signature(reviews: list[dict] | None, requests: list[dict] | None) -> str | None:
+    """F1, F2: fingerprint of a portfolio: every review with its `updated_at`, and every request with
+    its `updated_at` and invitation counts. Anything added, changed or removed changes it. None when
+    a list is missing or has an unexpected shape (F3)."""
+    if reviews is None or requests is None:
         return None
-    pairs = []
+    review_part, request_part = [], []
     for review in reviews:
         if not isinstance(review, dict) or not isinstance(review.get("id"), int):
             return None
-        pairs.append([review["id"], str(review.get("updated_at") or "")])
-    return hashlib.sha256(json.dumps(sorted(pairs)).encode()).hexdigest()
+        review_part.append([review["id"], str(review.get("updated_at") or "")])
+    for request in requests:
+        if not isinstance(request, dict) or not isinstance(request.get("id"), int):
+            return None
+        request_part.append([request["id"], str(request.get("updated_at") or "")]
+                            + [request.get(f"{key}_invitations_count") for key in REQUEST_COUNTS])
+    data = json.dumps([sorted(review_part), sorted(request_part, key=lambda r: r[0])])
+    return hashlib.sha256(data.encode()).hexdigest()
 
 
 def is_unchanged(student: dict, signatures: dict[int, str | None]) -> bool:
-    """F1, F2: skip a student only if it was fetched before and every portfolio's review list
-    is known and equal to the one at its last full fetch."""
+    """F1, F3: skip a student only if he was fetched before and every portfolio's fingerprint is
+    known and equal to the one of his last full fetch."""
     if not student.get("fetched_at"):
         return False
     stored = student.get("signatures") or {}
@@ -166,8 +211,8 @@ class Fetcher:
         self.total = 0
         self.round = ""                  # spec 039: which round, so a page reloads once per round
         self.fetched: set[int] = set()   # spec 039: the students done in this round
-        self.skipped = 0                 # spec 042: students left alone in this round (unchanged)
-        self.full = False                # spec 042, F3: Shift+click round
+        self.skipped = 0                 # spec 047: students left alone in this round (unchanged)
+        self.full = False                # spec 047, F4: Shift+click round
         self._lock = threading.Lock()
 
     # Starting -------------------------------------------------------------
@@ -177,7 +222,7 @@ class Fetcher:
         Spec 041: with `screen` (a page that shows students) only `student_ids`, the students on
         the screen, are fetched (plus students added in this round). Without it (a page without
         students) every student that is not hidden, `student_ids` first (spec 019, F14).
-        Spec 042: unchanged students are skipped unless `full` (Shift+click)."""
+        Spec 047: unchanged students are skipped unless `full` (Shift+click, F4)."""
         token = self.connection.token
         if not token:
             return False
@@ -202,13 +247,14 @@ class Fetcher:
         failed = json.loads(db.get_setting(self.database, S_LAST_FETCH_FAILED) or "[]")
         if self.running:
             students = f"student{'' if self.total == 1 else 'en'}"
-            text = (f"Ophalen… {self.done} van {self.total} {students}" if self.full
-                    else f"Controleren… {self.done} van {self.total}") if self.total else "Ophalen…"   # spec 042, F4
+            text = ((f"Ophalen… {self.done} van {self.total} {students}" if self.full
+                     else f"Controleren… {self.done} van {self.total}")   # spec 047, F6
+                    if self.total else "Ophalen…")
         else:
             text = updated_text(datetime.fromisoformat(last) if last else None, self.now())
             changed = db.get_setting(self.database, S_LAST_CHANGED)
             if last and changed:
-                text += " · niets nieuw" if changed == "0" else f" · {changed} nieuw"
+                text += " · niets nieuw" if changed == "0" else f" · {changed} nieuw"   # spec 047, F6
         return {
             "running": self.running,
             "text": text,
@@ -225,7 +271,7 @@ class Fetcher:
         conn = db.connect(self.database)
         try:
             rows = conn.execute(
-                "SELECT s.id, s.name, s.is_hidden, s.fetched_at, sp.portfolio_id, sp.reviews_signature FROM students s "
+                "SELECT s.id, s.name, s.is_hidden, s.fetched_at, sp.portfolio_id, sp.signature FROM students s "
                 "JOIN student_portfolios sp ON sp.student_id = s.id "
                 "WHERE s.is_demo = 0 AND s.portflow_user_id IS NOT NULL ORDER BY s.name, sp.portfolio_id"
             ).fetchall()
@@ -239,8 +285,17 @@ class Fetcher:
             students.setdefault(row["id"], {"id": row["id"], "name": row["name"], "fetched_at": row["fetched_at"],
                                             "portfolios": [], "signatures": {}})
             students[row["id"]]["portfolios"].append(row["portfolio_id"])
-            students[row["id"]]["signatures"][row["portfolio_id"]] = row["reviews_signature"]
+            students[row["id"]]["signatures"][row["portfolio_id"]] = row["signature"]
         return list(students.values())
+
+    def _students_behind(self) -> list[int]:
+        """Spec 041, F9: students with an open request to the user sent in after their last fetch."""
+        from .requests_to_review import students_behind
+        conn = db.connect(self.database)
+        try:
+            return students_behind(conn)
+        finally:
+            conn.close()
 
     def _student_ids(self) -> set[int]:
         conn = db.connect(self.database)
@@ -318,23 +373,32 @@ class Fetcher:
             conn.close()
         db.set_setting(self.database, S_REQUESTS_FETCHED, self.now().isoformat())
 
-    def _all_signatures(self, token: str, students: list[dict], pool) -> dict[int, dict[int, str | None]]:
-        """Spec 042: the fingerprint of every portfolio's review list (None after an error, F2), for
-        all students at once and in parallel, so unchanged students can be skipped right away."""
+    def _check(self, token: str, students: list[dict], pool) -> tuple[dict, dict]:
+        """Spec 047: the reviews and requests of every portfolio, for all students at once and in
+        parallel, so unchanged students can be skipped right away. Returns the fingerprints per
+        student and portfolio (None after an error, F3) and the requests per portfolio (None after an
+        error), which a full fetch uses again instead of asking for them twice."""
         def one(pair):
             student_id, portfolio_id = pair
-            status, reviews = self.api.reviews(token, portfolio_id, **self.retry)
-            if status == 401:
+            review_status, reviews = self.api.reviews(token, portfolio_id, **self.retry)
+            request_status_code, requests = self.api.portfolio_requests(token, portfolio_id, **self.retry)
+            if 401 in (review_status, request_status_code):
                 raise Unauthorized
-            return student_id, portfolio_id, reviews_signature(reviews) if status == 200 else None
+            reviews = reviews if review_status == 200 else None
+            requests = requests if request_status_code == 200 else None
+            return student_id, portfolio_id, portfolio_signature(reviews, requests), requests
         pairs = [(s["id"], pid) for s in students for pid in s["portfolios"]]
-        result: dict[int, dict[int, str | None]] = {s["id"]: {} for s in students}
-        for student_id, portfolio_id, signature in pool.map(one, pairs):
-            result[student_id][portfolio_id] = signature
-        return result
+        signatures: dict[int, dict[int, str | None]] = {s["id"]: {} for s in students}
+        requests_of: dict[int, list[dict] | None] = {}
+        for student_id, portfolio_id, signature, requests in pool.map(one, pairs):
+            signatures[student_id][portfolio_id] = signature
+            requests_of[portfolio_id] = requests
+        return signatures, requests_of
 
-    def _fetch_student(self, token: str, student: dict, statuses: dict[int, str], pool) -> tuple[str, list]:
-        """Returns ('ok', rows), ('no_access', []) or ('failed', [])."""
+    def _fetch_student(self, token: str, student: dict, statuses: dict[int, str], pool,
+                       requests_of: dict[int, list[dict] | None] | None = None) -> tuple[str, list]:
+        """Returns ('ok', rows), ('no_access', []) or ('failed', []).
+        `requests_of`: the requests per portfolio from the check (spec 047), not asked again."""
         rows, not_found, failed = [], 0, False
         for portfolio_id in student["portfolios"]:
             status, goal_list = self.api.goals(token, portfolio_id, **self.retry)
@@ -346,6 +410,29 @@ class Fetcher:
             if status != 200:
                 failed = True
                 continue
+            # Spec 046, F10: the status of every request of this portfolio wins over the one from the
+            # requests to the user; a failed call (not 401) falls back to those.
+            if (requests_of or {}).get(portfolio_id) is not None:
+                requests = requests_of[portfolio_id]   # spec 047: already fetched by the check
+            else:
+                request_status_code, requests = self.api.portfolio_requests(token, portfolio_id, **self.retry)
+                if request_status_code == 401:
+                    raise Unauthorized
+            portfolio_statuses = dict(statuses)
+            for request in requests or []:
+                status_of_request = request_status(request)
+                if isinstance(request.get("id"), int) and status_of_request:
+                    portfolio_statuses[request["id"]] = status_of_request
+            # F11: who an open request still waits for; a failed call just leaves the names out.
+            open_ids = [r["id"] for r in requests or [] if isinstance(r.get("id"), int)
+                        and portfolio_statuses.get(r["id"]) in OPEN_REQUEST_STATUSES]
+            reviewers_of: dict[int, list[str]] = {}
+            for request_id, (results_status, results) in zip(open_ids, pool.map(
+                    lambda rid: self.api.request_results(token, portfolio_id, rid), open_ids)):
+                if results_status == 401:
+                    raise Unauthorized
+                if results_status == 200:
+                    reviewers_of[request_id] = open_reviewers(results)
             skill_goals = [(g["id"], skill_for_goal_name(g.get("name"))) for g in goal_list or []]
             skill_goals = [(goal_id, skill) for goal_id, skill in skill_goals if skill]
             results = pool.map(
@@ -361,8 +448,10 @@ class Fetcher:
                     failed = True
                     continue
                 for item in items or []:
-                    row = parse_feedback_item(item, skill, statuses)
+                    row = parse_feedback_item(item, skill, portfolio_statuses)
                     if row:
+                        if row["kind"] == "self" and reviewers_of.get(row["review_request_id"]):
+                            row["open_reviewers"] = json.dumps(reviewers_of[row["review_request_id"]])
                         rows.append(row)
         if failed:
             return "failed", []
@@ -375,45 +464,39 @@ class Fetcher:
         conn = db.connect(self.database)
         try:
             with conn:
-                # Spec 042: the fingerprint belongs to this fetch; without a full fetch it is cleared,
-                # so the next round fetches the student fully again.
-                for portfolio_id, signature in (signatures or {}).items():
-                    conn.execute("UPDATE student_portfolios SET reviews_signature = ? WHERE student_id = ? "
-                                 "AND portfolio_id = ?", (signature if outcome == "ok" else None, student_id, portfolio_id))
+                # Spec 047, F3: the fingerprint belongs to this fetch; without a successful full
+                # fetch it is cleared, so the next round fetches the student fully again.
+                conn.executemany(
+                    "UPDATE student_portfolios SET signature = ? WHERE student_id = ? AND portfolio_id = ?",
+                    [(signature if outcome == "ok" else None, student_id, portfolio_id)
+                     for portfolio_id, signature in (signatures or {}).items()])
                 if outcome == "no_access":
                     conn.execute("UPDATE students SET has_access = 0 WHERE id = ?", (student_id,))
                 elif outcome == "ok":
                     conn.execute("DELETE FROM evaluations WHERE student_id = ? AND is_demo = 0", (student_id,))
                     conn.executemany(
                         """INSERT INTO evaluations (student_id, skill, kind, level, date, assessor,
-                               review_request_id, review_request_title, review_request_status, text)
+                               review_request_id, review_request_title, review_request_status, text, open_reviewers)
                            VALUES (:student_id, :skill, :kind, :level, :date, :assessor,
-                                   :review_request_id, :review_request_title, :review_request_status, :text)""",
-                        [dict({"text": None}, **row, student_id=student_id) for row in rows],
+                                   :review_request_id, :review_request_title, :review_request_status, :text,
+                                   :open_reviewers)""",
+                        [dict({"text": None, "open_reviewers": None}, **row, student_id=student_id) for row in rows],
                     )
                     conn.execute("UPDATE students SET has_access = 1, fetched_at = ? WHERE id = ?",
                                  (self.now().isoformat(), student_id))
         finally:
             conn.close()
 
-    def _update_statuses(self, student_ids: list[int], statuses: dict[int, str]) -> None:
-        """Spec 042, F5: skipped students still get the current status of requests to the user
-        (a denied request does not change the review list). One statement for all of them that
-        only touches rows whose status changed: one UPDATE per request and student took 25 s."""
-        if not statuses or not student_ids:
+    def _mark_checked(self, student_ids: list[int]) -> None:
+        """Spec 047, F5: a skipped student was checked and is up to date, so he gets this moment as
+        his fetch moment (spec 041, F9-F10 compare requests with it)."""
+        if not student_ids:
             return
         conn = db.connect(self.database)
         try:
             with conn:
-                conn.execute("CREATE TEMP TABLE IF NOT EXISTS new_status (rid INTEGER PRIMARY KEY, status TEXT)")
-                conn.execute("CREATE TEMP TABLE IF NOT EXISTS skipped (id INTEGER PRIMARY KEY)")
-                conn.executemany("INSERT OR REPLACE INTO new_status VALUES (?, ?)", statuses.items())
-                conn.executemany("INSERT OR REPLACE INTO skipped VALUES (?)", [(i,) for i in student_ids])
-                conn.execute(
-                    "UPDATE evaluations SET review_request_status = new_status.status FROM new_status "
-                    "WHERE evaluations.review_request_id = new_status.rid AND evaluations.is_demo = 0 "
-                    "AND evaluations.student_id IN (SELECT id FROM skipped) "
-                    "AND evaluations.review_request_status IS NOT new_status.status")
+                conn.executemany("UPDATE students SET fetched_at = ? WHERE id = ?",
+                                 [(self.now().isoformat(), student_id) for student_id in student_ids])
         finally:
             conn.close()
 
@@ -443,29 +526,29 @@ class Fetcher:
                 rest = [s["id"] for s in self._students(None)]
                 first_ids = [] if first else list(student_ids or [])
                 order = list(dict.fromkeys(first_ids + added + rest))
+            # Spec 030; spec 041, F9: the requests first, so the students with a new request to the
+            # user (also one that arrives in this round) are fetched too, after the others.
+            statuses = self._request_statuses(token)
+            order = list(dict.fromkeys(order + self._students_behind()))
             by_id = {s["id"]: s for s in self._students(order)}
             students = [by_id[i] for i in order if i in by_id]
             self.total = len(students)
-            statuses = self._request_statuses(token)
             with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-                # Spec 042: first every review list (in parallel); only a changed student is
-                # fetched fully, everyone with Shift+click (F3).
-                all_signatures = self._all_signatures(token, students, pool)
-                skipped_ids: list[int] = []
+                # Spec 047: first the reviews and requests of everyone (in parallel); only a changed
+                # student is fetched fully, everyone with Shift+click (F4).
+                all_signatures, requests_of = self._check(token, students, pool)
                 for student in students:
                     signatures = all_signatures[student["id"]]
                     if not full and is_unchanged(student, signatures):
-                        skipped_ids.append(student["id"])   # statuses updated after the loop (F5)
+                        self._mark_checked([student["id"]])
                         self.skipped += 1
                     else:
-                        outcome, rows = self._fetch_student(token, student, statuses, pool)
+                        outcome, rows = self._fetch_student(token, student, statuses, pool, requests_of)
                         if outcome == "failed":
                             failed_names.append(student["name"])  # keeps its old data (F4, F12)
-                        else:
-                            self._save(student["id"], outcome, rows, signatures)
+                        self._save(student["id"], outcome, rows, signatures)
                     self.fetched.add(student["id"])
                     self.done += 1
-            self._update_statuses(skipped_ids, statuses)
             self._add_assessors()
             completed = True
         except Unauthorized:

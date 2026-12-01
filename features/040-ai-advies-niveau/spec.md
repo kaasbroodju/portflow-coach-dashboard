@@ -1,7 +1,7 @@
 # 040 – AI-advies bij een evaluatie
 
-**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
-**Laatst bijgewerkt:** 2026-11-24
+**Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
+**Laatst bijgewerkt:** 2026-11-30
 
 ## Doel
 
@@ -131,6 +131,35 @@ Op verzoek van de gebruiker kan het advies ook door **Claude** (Anthropic) worde
 - [x] **F32 – Opslaan.** De drie instellingen staan samen met **"Opslaan"**, en gelden vanaf het volgende advies. Een advies dat al loopt, gaat door met de oude instellingen.
 - Grenzen gelden alleen voor vragen van het dashboard; wie Ollama ook voor iets anders gebruikt, merkt er daar niets van.
 
+### Wachttijd en zicht op de voortgang (toegevoegd 2026-11-25)
+
+*Op verzoek van de gebruiker: op een laptop zonder grafische chip kan een advies lang duren, en nu is niet te zien of het model nog bezig is en of wachten zin heeft.*
+
+- [x] **F33 – Wachttijd instellen.** In Instellingen, blok "De laptop ontlasten" (F29–F32), een veld **"Maximaal wachten op een teken van leven van het model"** in minuten, van 5 tot 60, standaard **15**. Het geldt voor het advies, vervolgvragen en de proefvraag; zolang het model woorden schrijft, loopt het door. Erbij staat: "Een groot verzoek op een laptop zonder grafische chip zwijgt vooral aan het begin lang, terwijl het model het materiaal leest." Was de wachttijd om, dan stopt het advies met de melding "Het model gaf N minuten geen teken van leven. Kies een lichter model, minder materiaal (Instellingen), of wacht langer." en een regel in het logboek ([spec 042](../042-ai-logboek/spec.md)).
+  - *Acceptatie:* met de wachttijd op 5 minuten en een model dat 6 minuten zwijgt, stopt het advies na 5 minuten met die melding; dat gebeurt ook als het model eerst al woorden schreef en daarna stil viel.
+- [x] **F34 – Voortgangsbalk.** Tijdens een advies (en een vervolgvraag) staat in plaats van alleen "Advies wordt gemaakt…" een balk die langzaam volloopt, met daaronder in woorden waar het model is:
+  1. **Materiaal verzamelen** ("bewijsstukken lezen 3 van 19"): het eerste deel van de balk, naar het aantal bewijsstukken;
+  2. **Het model leest het materiaal** (Ollama laadt het model en leest de vraag; dan komt er nog niets terug): het middelste deel loopt langzaam vol in de tijd, met "bezig sinds 2 min 10 s; het dashboard wacht hoogstens 15 min op een teken van leven";
+  3. **Advies schrijven** ("1.240 tekens geschreven, laatste woord 2 s geleden"): het laatste deel, naar een schatting van de lengte van het antwoord per vaardigheid; de balk komt nooit op 100% tot het advies klaar is.
+  De balk is een schatting en zegt dat ("ongeveer"). De pagina werkt de balk minstens elke 2 seconden bij, ook als het model niets terugstuurt, zodat te zien is dat het dashboard nog leeft.
+  - *Acceptatie:* tijdens het lezen van het materiaal loopt de tijd door en schuift de balk op; zodra het model schrijft, loopt het aantal tekens op.
+- [x] **F35 – Wat het model nu schrijft.** Onder de balk een vakje met de laatste paar regels die het model op dit moment schrijft, als gewone tekst: de opmaaktekens van het antwoord (JSON) weggelaten, de namen teruggezet (F23). Zo is te zien of het model zinnige tekst schrijft of blijft hangen. Ook bij vervolgvragen. Bij Claude komt de tekst er op dezelfde manier.
+
+### Past altijd in het geheugen van het model (toegevoegd 2026-11-25)
+
+*Aanleiding: [issue #3](https://github.com/petersnoek-hu/portflow-coach-dashboard/issues/3). Met de instelling "Normaal" (16.384 tokens, F30) gaf Ollama "request (20950 tokens) exceeds the available context size (16384 tokens)". Oorzaak: de grens van F8 meet alleen de inhoud van bewijsstukken in tekens. Afbeeldingen (tot 6) gaan altijd mee en tellen niet mee; het vaste deel (LEF-teksten, zelfevaluatie, eerdere beoordelingen, feedback en opmerkingen per vaardigheid) heeft geen grens; en ongeveer 2,4 tekens per token is te ruim voor tekst uit bestanden. Gemeten op 2026-11-25 met `gemma4:12b-it-qat` en `gemma4:e4b`: Nederlandse tekst ongeveer 4 tekens per token; een afbeelding van 800×600 ongeveer 220 tokens, van 1600×1200 ongeveer 830.*
+
+- [x] **F36 – Afmeten in tokens, met alles erin.** Voordat de vraag naar een lokaal model gaat, schat het dashboard de grootte in **tokens**: de opdracht (F18), het vaste deel, de inhoud van bewijsstukken, de afbeeldingen (ongeveer 850 per afbeelding) en ruimte voor het antwoord (ongeveer 1.000 plus 700 per gevraagde vaardigheid). Voor tekst rekent het voorzichtig met **3 tekens per token**. Past het niet in de ruimte van F30, dan kort het in, in deze volgorde, tot het past:
+  1. minder **afbeeldingen** (de oudste eerst weg; ze gaan dan mee met alleen hun naam);
+  2. minder **inhoud van bewijsstukken** (zoals F8: per vaardigheid evenveel, nieuwste eerst);
+  3. de **oudste feedback, opmerkingen en eerdere beoordelingen** in het vaste deel (alleen de tekst; wie, rol en datum blijven).
+  De LEF-teksten, de zelfevaluatie, het eigen oordeel (F25) en de opdracht worden nooit ingekort.
+  - *Acceptatie:* een verzoek met vier vaardigheden, zes afbeeldingen van 1600×1200 en veel bewijsstukken gaat met "Normaal" zonder fout naar het model; bij "Wat gaat er naar het model?" staat hoeveel is weggelaten.
+- [x] **F37 – Vanzelf opnieuw proberen.** Meldt Ollama toch dat de vraag te groot is ("exceeds the available context size"), dan leest het dashboard de twee getallen uit de melding, kort het materiaal naar verhouding in (met 10% extra marge) en probeert het **één keer** opnieuw. Tijdens het wachten staat in de voortgang (F34) "Te veel materiaal; opnieuw met minder…". Beide pogingen komen in het logboek ([spec 042](../042-ai-logboek/spec.md)).
+- [x] **F38 – Duidelijke melding.** Lukt ook de tweede poging niet, dan staat er in plaats van de Engelse melding van Ollama: **"Het materiaal van dit verzoek past niet bij de instelling *Normaal*. Kies *Veel* bij Instellingen › AI-advies › De laptop ontlasten, of probeer een ander model."** (met de gekozen instelling erin). De technische melding staat in het logboek.
+- [x] **F39 – Laten zien wat is weggelaten.** Het overzicht "Wat gaat er naar het model?" (F2) zegt na een advies ook hoeveel **afbeeldingen** en hoeveel **feedbackberichten, opmerkingen of eerdere beoordelingen** alleen met hun naam of zonder tekst meegingen, naast de bewijsstukken van F8.
+- Claude (F13–F17) heeft veel meer ruimte; daar verandert niets, behalve dat F38 ook geldt als Anthropic meldt dat de vraag te groot is.
+
 ### Buiten scope
 
 - Beoordelen of het advies in Portflow zetten.
@@ -173,27 +202,6 @@ Gevolg: `gemma4:e4b` is het lichtere alternatief (minder rekenwerk per woord, we
 
 Gevolg: de Ministral-modellen komen niet in de lijst met geteste modellen (F28); `gemma4:12b-it-qat` blijft het voorstel.
 
-## Onderzoek: Microsoft 365 Copilot (2026-11-22)
-
-Uit de documentatie van Microsoft (Microsoft 365 Copilot Chat API, Microsoft Learn):
-
-- **Status:** preview, onder `https://graph.microsoft.com/beta`. Volgens Microsoft wordt gebruik in productie-apps niet ondersteund. Er is geen datum bekend waarop de API algemeen beschikbaar wordt.
-- **Aanroepen:** eerst een gesprek aanmaken (`POST /beta/copilot/conversations`), dan een bericht sturen (`POST …/{id}/chat`, of `…/chatOverStream` om het antwoord in stukken te ontvangen). In het bericht gaan de tekst, een tijdzone en eventueel extra tekst als context (`additionalContext`) mee.
-- **Inloggen:** alleen namens een ingelogde gebruiker met een HU-account (gedelegeerd); een app kan het niet op eigen titel. Er zijn zeven rechten tegelijk nodig: Sites.Read.All, Mail.Read, People.Read.All, OnlineMeetingTranscript.Read.All, Chat.Read, ChannelMessage.Read.All, ExternalItem.Read.All. Daarvoor is een app-registratie in Entra ID door HU-ICT nodig. Voor een aantal van die rechten moet een beheerder ook toestemming geven.
-- **Licentie:** elke gebruiker heeft een **Microsoft 365 Copilot-licentie** nodig (de add-on). Zonder die licentie werkt de API niet.
-- **Beperkingen:**
-  - het antwoord is alleen tekst, zonder vast JSON-formaat, dus het dashboard moet de tekst controleren;
-  - afbeeldingen en bestanden meesturen kan niet; bestanden alleen als link naar OneDrive of SharePoint;
-  - zoeken op internet staat standaard aan en moet per bericht uit;
-  - lange taken lopen vaak vast op een time-out;
-  - een maximale lengte van een bericht staat niet in de documentatie.
-- **Gegevens:** volgens Microsoft blijft alles binnen de vertrouwensgrens van Microsoft 365 van de HU. Copilot ziet alleen wat de gebruiker zelf mag zien.
-
-Gevolg: bouwen kan pas als de vragen hierboven over licentie, app-registratie en preview zijn beantwoord. Voor het dashboard betekent het verder:
-- een inlogvenster voor het HU-account (OAuth met PKCE, net als Portflow via de browser);
-- geen afbeeldingen meesturen;
-- het antwoord als tekst laten teruggeven en het daarna controleren.
-
 ## Schermen
 
 Geen eigen ontwerp: een kaart onderaan de evaluatiepagina, in de stijl van het dashboard. Volgorde: kop "Advies (AI)" met model en datum → wat er meegaat (F2) → knop of voortgang → per vaardigheid het advies (F5).
@@ -224,11 +232,6 @@ Geen eigen ontwerp: een kaart onderaan de evaluatiepagina, in de stijl van het d
 - [x] Bewaren: het laatste advies per verzoek, lokaal.
 - [x] Welke vaardigheden: alle gevraagde.
 - [x] Student informeren: de afweging van de gebruiker; niets in het dashboard.
-- [x] Welke AI van Microsoft: **Microsoft 365 Copilot** (gekozen door de gebruiker, 2026-11-22). Zie *Onderzoek: Microsoft 365 Copilot*.
-- [ ] Heeft de gebruiker (en hebben collega's) een **Microsoft 365 Copilot-licentie** (de betaalde add-on)? De gratis Copilot Chat in Edge en Teams is niet genoeg.
-- [ ] Wil HU-ICT een **app-registratie in Entra ID** maken voor het dashboard, met de zeven gedelegeerde rechten hieronder en toestemming van een beheerder?
-- [ ] Mag een functie op een **preview-API** draaien, waarvan Microsoft zegt dat die niet bedoeld is voor gebruik in productie?
-- [ ] Krijgt Microsoft ook een waarschuwing met vinkje bij het instellen, zoals Claude?
 - [x] F30: welke keuze is de standaard? *Gekozen 2026-11-24: **Veel**, zoals nu, zodat het advies niet verandert; wie geheugen tekortkomt, kiest zelf Normaal of Weinig.*
 - [x] `gemma4:e4b` liep met veel materiaal vast (zie logboek 2026-11-24). Een grens aan de lengte van het antwoord toevoegen? *Nee, gekozen door de gebruiker 2026-11-24.*
 - [x] F24: moet de beoordelaar een oordeel geven over **alle** gevraagde vaardigheden, of alleen over de vaardigheden die hij zelf beoordeelt (een coach de sociale en persoonsvormende, een gildemeester de productvaardigheden)? *Gekozen 2026-11-24: alle gevraagde, omdat het advies ook over alle gaat.*
@@ -247,7 +250,6 @@ Geen eigen ontwerp: een kaart onderaan de evaluatiepagina, in de stijl van het d
 - 2026-11-22 – gebouwd: de duur van het model bij het advies en bij elk antwoord (kolom `seconds`), vervolgvragen met tekstvak en gesprek (kolommen `prompt` en `conversation` in `ai_advice`, `Jobs.ask`, route `/evaluaties/<id>/advies/vraag`; Ollama en Claude kunnen nu ook vrije tekst en een gesprek). Een advies van vóór deze versie heeft geen bewaard materiaal; daar staat "Vraag eerst opnieuw een advies". Met echte gegevens en het lokale model nagekeken: het advies duurde 3 min 38 s, een vervolgvraag 2 min 28 s (het hele materiaal gaat opnieuw mee). Tests in `tests/test_ai_advice.py`
 - 2026-11-22 – op verzoek van de gebruiker: Claude is alleen zichtbaar en bruikbaar voor de ingelogde Portflow-gebruiker Peter Snoek (F22, `claude_ai.allowed`, controle in de instellingen, de keuzelijst en de routes). Tests in `tests/test_ai_advice.py` (TestClaudeVisibility)
 - 2026-11-23 – op verzoek van de gebruiker: de naamvervanging wordt onthouden (kolom `names` bij het advies) en in het getoonde advies en de antwoorden teruggezet naar de echte namen (`ai_advice.restore`). De naar de AI gestuurde tekst, het bewaarde advies en de gesprekshistorie blijven vervangen; onderweg bleek dat een vervolgvraag in de historie de echte naam meestuurde — nu gaat ook daar de vervangen naam mee (`question_anon`). Tests in `tests/test_ai_advice.py` (TestRestoreNames)
-- 2026-11-23 – F11: de status van Ollama in Instellingen wordt apart geladen (`GET /instellingen/ollama`, door `app.js` na de pagina); een gestopte Ollama liet Instellingen 2 s wachten, nu 25 ms. Tot de status er is staat er "Ollama controleren…"
 - 2026-11-24 – uitgebreid op verzoek van de gebruiker: eerst een eigen oordeel per vaardigheid (niveau en toelichting) voordat het advies kan worden gevraagd; het oordeel gaat mee naar de AI en wordt bewaard (F24–F26). Een standaardmodel kiezen in Instellingen, met "(aangeraden)" bij het voorgestelde model (F27), en elk lokaal model apart in de keuzelijst (F14 gewijzigd). Status in bouw
 - 2026-11-24 – op verzoek van de gebruiker: modellen downloaden vanuit Instellingen, met een lijst geteste modellen en een vrij veld voor een modelnaam (F28)
 - 2026-11-24 – aanvullende proef met gemma4:e2b, gemma4:e4b en gemma4:12b-it-qat (zie Onderzoek): e4b is het lichtere alternatief, e2b niet geschikt
@@ -256,4 +258,11 @@ Geen eigen ontwerp: een kaart onderaan de evaluatiepagina, in de stijl van het d
 - 2026-11-24 – op verzoek van de gebruiker: de laptop ontlasten met instellingen voor processorkernen, hoeveel materiaal (geheugen) en het model na het advies uit het geheugen halen (F29–F32); voor alle lokale modellen samen
 - 2026-11-24 – gebouwd: F29–F32. Instellingen `ai_threads`, `ai_context` en `ai_unload` (`ai_advice.laptop`, `ai_advice.model_options`); `ollama.chat` stuurt `num_thread` en `keep_alive` mee; de grens van F8 hangt nu af van de keuze bij F30 (Claude houdt de grens van Veel). Bij een ongeldige waarde in de database gelden de standaarden. Nagekeken: Ollama accepteert de opties, en met `keep_alive: 0` staat het model direct na het antwoord niet meer in het geheugen. Tests in `tests/test_ai_advice.py` (TestLaptopLimits)
 - 2026-11-24 – proef met ministral-3:8b en ministral-3:14b (Mistral) op verzoek van de gebruiker (zie Onderzoek): geen van beide aangeraden. De regel over de grafische chip in Instellingen is op verzoek van de gebruiker niet gebouwd
-- 2026-11-24 – samengevoegd met F11 (status apart laden): het standaardmodel, het downloaden en de laptopinstellingen (F27–F32) staan nu ook in het apart geladen deel (`_ai_status.html` via `GET /instellingen/ollama`); `?model=ok` en `?laptop=ok` gaan mee naar dat deel, en `app.js` koppelt de voortgangsbalk en de schuifregelaar na het laden en springt dan naar `#ai-laptop`
+- 2026-11-25 – op verzoek van de gebruiker: de wachttijd instellen (F33; gekozen: de maximale stilte van het model, standaard 15 minuten) en meer zicht op de voortgang met een balk en de tekst die het model nu schrijft (F34, F35; gekozen: beide). Bij het uitzoeken bleek dat een wachttijd die halverwege het schrijven verloopt nu de algemene melding "Er ging iets mis" geeft; F33 herstelt dat
+- 2026-11-25 – gebouwd: F33–F35. `ollama.chat` praat nu met `http.client` in plaats van `urllib`: de wachttijd is de langste stilte (instelling `ai_wait_minutes`, standaard 15), een verlopen wachttijd geeft de melding van F33 (ook halverwege het schrijven, waar eerst "Er ging iets mis" kwam), en **Stoppen werkt nu ook terwijl Ollama nog zwijgt** (de verbinding wordt dan gesloten; eerst werkte Stoppen pas bij het eerste woord). De taak houdt de fase, het aantal tekens, het tijdstip van het laatste woord en de tekst tot nu toe bij; `ai_advice.progress_view` maakt daar de balk van (verzamelen 0–10%, lezen 10–40% in de tijd, schrijven 40–98% naar ongeveer 1.800 tekens per vaardigheid) en `ai_advice.readable` de laatste regels zonder JSON en met de echte namen. Claude geeft de tekst ook door. Nagekeken met echte gegevens en `gemma4:12b-it-qat`: "Het model leest het materiaal" liep ruim een minuut van 10% naar 30%, daarna verscheen de tekst in het vakje; advies klaar na 1 min 58 s. Tests in `tests/test_ai_advice.py` (TestWaitAndProgress, met een kleine nep-Ollama-server)
+- 2026-11-25 – hersteld, gevonden door de tests op Windows bij de release van 0.15.0: op Windows wekt het sluiten van de verbinding een wachtende leesopdracht niet, dus Stoppen werkte daar niet terwijl Ollama nog zweeg. Het wachten op Ollama gebeurt nu in een aparte draad; het dashboard kijkt elke halve seconde of de gebruiker stopte. Test die het gedrag van Windows nabootst in `tests/test_ai_advice.py`; met de echte Ollama stopte een advies tijdens het lezen na 1 s
+- 2026-11-25 – sneller starten: het pakket van Anthropic wordt pas geladen als Claude echt gebruikt wordt (`claude_ai._sdk`). Bij de release van 0.15.0 bleek dat de eerste start na een verse installatie ongeveer 15 s duurde (Python bereidde dat grote pakket voor), langer dan de 8 s die de proefinstallatie wachtte; nu 2 s. De proefinstallatie in `release.yml` wacht nu tot 60 s en toont bij een fout het logboek van de app
+- 2026-11-25 – na [issue #3](https://github.com/petersnoek-hu/portflow-coach-dashboard/issues/3) (Ollama: vraag groter dan de ruimte van "Normaal"): F36–F39 toegevoegd op verzoek van de gebruiker. Onderzocht: afbeeldingen en het vaste deel vallen buiten de grens van F8; gemeten tokens per tekst en per afbeelding (zie de toelichting bij F36). Nog te bevestigen met het logboek van de gebruiker die het meldde (aantal afbeeldingen en tekens)
+- 2026-11-25 – F36–F39 gebouwd: het materiaal is opgedeeld in een vast deel, inkortbare onderdelen (eerdere beoordelingen en feedback, elk met een korte vorm zonder tekst) en de inhoud van bewijsstukken; `ai_advice.prompt` meet met `max_tokens` (de ruimte van F30) in tokens en kort in de afgesproken volgorde in; een afbeelding die niet meegaat, krijgt in de tekst "niet meegestuurd, te weinig ruimte". Bij "exceeds the available context size" één nieuwe poging met de ruimte × beschikbaar/gevraagd × 0,9 (`too_large`), daarna de melding van F38 (`too_large_message`); voor Claude een eigen melding bij "prompt is too long". Het overzicht zegt hoeveel afbeeldingen en teksten zijn weggelaten. Nagekeken met `gemma4:12b-it-qat` en echte verzoeken: de schatting lag steeds iets boven wat Ollama telde (bijvoorbeeld 5.455 geschat, 5.324 echt bij Weinig) en Ollama accepteerde elke vraag; met afbeeldingen alleen in tests, met de gemeten tokens per afbeelding. Tests in `tests/test_ai_advice.py` (TestFitsTheModel, TestRetryWithLess)
+- 2026-11-30 – Microsoft 365 Copilot uit de spec gehaald op verzoek van de gebruiker (onderzoek en open vragen over licentie, app-registratie en preview-API vervallen); er was nog niets van gebouwd. Status klaar. Claude is nog niet met de echte API nagekeken
+- 2026-12-01 – F11 aangevuld door [spec 050](../050-instellingen-ai-apart-laden/spec.md): Instellingen wacht niet meer op Ollama; de sectie AI-advies wordt na de pagina geladen (`GET /instellingen/ollama`), met eerst "Ollama controleren…"

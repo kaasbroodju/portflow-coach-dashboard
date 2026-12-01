@@ -18,6 +18,7 @@ Controleer en meld de uitkomst kort:
 - `git status --short` is leeg (anders: stop en vraag of de wijzigingen eerst gecommit moeten worden);
 - de huidige branch is `main`, en `git fetch` gevolgd door `git status -sb` laat zien dat `main` niet achterloopt op `origin/main` (loopt hij voor, dan gaan die commits mee met de release: noem ze);
 - alle tests slagen: `.venv/bin/python -m unittest` (of `python -m unittest`). Faalt er een, stop dan.
+- de workflow **Tests** voor de laatste commit op `main` is geslaagd op macOS en Windows: `gh run list --workflow tests.yml --branch main --limit 1`. Loopt hij nog, wacht dan; is hij mislukt, stop dan en meld welke test op welk systeem faalde.
 
 ## 2. Wat is er veranderd, en welke versie?
 
@@ -43,9 +44,9 @@ Zeg dat de beheerder de tekst in `releases/vX.Y.Z.md` zelf mag aanpassen en een 
 ## 5. Publiceren, alleen na "ja"
 
 1. Zet het versienummer in `dashboard/version.py` (`VERSION`), `pyproject.toml` (`version`) en `uv.lock` (de regel `version = …` in het blok `name = "portflow-coach-dashboard"`; met uv kan dat met `uv lock`).
-2. Draai de tests nog een keer (een test controleert dat de drie nummers gelijk zijn).
-3. Laat zien wat er gaat gebeuren: de commit "Versie X.Y.Z" met de drie nummers en de releasenote, de tag `vX.Y.Z`, en `git push origin main vX.Y.Z`. Vraag dan met **AskUserQuestion**: "Versie X.Y.Z publiceren op GitHub?" met de opties "Ja, publiceren" en "Nee, nog niet".
-4. Alleen bij "Ja, publiceren": `git add dashboard/version.py pyproject.toml uv.lock releases/vX.Y.Z.md`, `git commit -m "Versie X.Y.Z"` (met de attributieregels die voor commits gelden), `git tag vX.Y.Z`, `git push origin main vX.Y.Z`.
+2. Bewaar de database van deze versie: `python tests/make_old_database.py vX.Y.Z HEAD` (maakt `tests/old_databases/vX.Y.Z.sql`, zie `docs/releases.md`). Draai daarna de tests nog een keer (een test controleert dat de drie nummers gelijk zijn).
+3. Laat zien wat er gaat gebeuren: de commit "Versie X.Y.Z" met de drie nummers, de releasenote en de database van deze versie, de tag `vX.Y.Z`, en `git push origin main vX.Y.Z`. Vraag dan met **AskUserQuestion**: "Versie X.Y.Z publiceren op GitHub?" met de opties "Ja, publiceren" en "Nee, nog niet".
+4. Alleen bij "Ja, publiceren": `git add dashboard/version.py pyproject.toml uv.lock releases/vX.Y.Z.md tests/old_databases/vX.Y.Z.sql`, `git commit -m "Versie X.Y.Z"` (met de attributieregels die voor commits gelden), `git tag vX.Y.Z`, `git push origin main vX.Y.Z`.
    Bij "Nee": laat de wijzigingen staan, commit niet, en zeg hoe de beheerder later verder kan (`/release` opnieuw, of de stappen in `docs/releases.md`).
 
 ## 6. Volgen

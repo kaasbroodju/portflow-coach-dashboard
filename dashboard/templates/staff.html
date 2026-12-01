@@ -1,5 +1,5 @@
-{% from "_guild_badge.html" import guild_badges %}
 {% extends "base.html" %}
+{% from "_guild_badge.html" import guild_badges %}
 {# Coaches (spec 007) and Gildemeesters (spec 006): one template, `role` decides. #}
 {% block page_actions %}
 <a class="button button-primary" href="{{ url_for('pages.staff_add', kind=words.plural) }}">+ {{ words.Single }} toevoegen</a>
@@ -57,7 +57,7 @@
         </h2>
         {% if role == "guild_master" %}
         <p class="staff-guilds">
-          {% if person.guilds %}{{ guild_badges(person.guilds) }}{% else %}<span class="muted">Nog geen gilde</span>{% endif %}
+          {{ guild_badges(person.guilds, "Nog geen gilde") }}
         </p>
         {% endif %}
       </div>

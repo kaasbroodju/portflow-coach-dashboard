@@ -21,7 +21,7 @@ Als **beheerder of ontwikkelaar** wil ik zien welk databestand het dashboard geb
 
 - [x] **F1 – Kopje "Data" in Instellingen.** Instellingen krijgt een kaart **"Data"** met de volledige paden van:
   - de **database** (het SQLite-bestand dat nu in gebruik is);
-  - het **Chrome-profiel** (de Portflow-login);
+  - de **browserprofielen** (de Portflow-login; één per inlogbrowser, [spec 045](../045-browserkeuze/spec.md), F12);
   - de map met **reservekopieën**;
   - het **logbestand** (`dashboard.log`), of "nog niet aangemaakt".
   
@@ -64,3 +64,4 @@ Geen eigen ontwerp: een kaart in Instellingen zoals de andere ([design-system.md
 
 - 2026-11-17 – spec aangemaakt op verzoek van de gebruiker; vragen beantwoord; status in bouw
 - 2026-11-17 – gebouwd: kaart Data in Instellingen (`routes.data_paths`), herkomst in `dashboard/paths.py`, knop Map openen, optie `--database` in `app.py`; het Chrome-profiel staat nu altijd naast de database (`create_app`). Tests in `tests/test_data_paths.py`; in de browser bekeken. Status klaar
+- 2026-11-30 – spec 045: "Chrome-profiel" heet in Instellingen › Data nu "Browserprofielen", met elk profiel dat er is

@@ -4,7 +4,7 @@
 
 ## Installeren of bijwerken
 
-Je hebt **Google Chrome** nodig; Python of andere programma's hoef je niet zelf te installeren. Heb je het dashboard al, dan werk je het bij met **Nu bijwerken** in het dashboard, of met dezelfde regel als hieronder.
+Je hebt **Chrome, Edge of Firefox** nodig; Python of andere programma's hoef je niet zelf te installeren. Heb je het dashboard al, dan werk je het bij met **Nu bijwerken** in het dashboard, of met dezelfde regel als hieronder.
 
 **macOS:** open *Terminal* (⌘-spatie, typ "Terminal"), plak deze regel en druk op Enter:
 

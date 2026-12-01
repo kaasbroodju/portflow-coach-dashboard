@@ -41,7 +41,7 @@ scripts in deze repo verkrijgen het bearer-token daarom door een echte browserse
 te starten en het token te onderscheppen:
 
 1. Open een (Chrome-)browser met een persistent profiel naar de LTI-tool in Canvas:
-   `https://canvas.hu.nl/courses/51659/external_tools/1134`
+   `https://canvas.hu.nl/accounts/1/external_tools/1134`
 2. De gebruiker logt in via de instellings-SSO (HU) als dat nog nodig is.
 3. Canvas laadt de Portflow-tool in een iframe (`*.drieam.app`). Die iframe-app doet
    zelf XHR/fetch-requests naar `https://portfolio.drieam.app/api/v1/...` met een
@@ -50,7 +50,9 @@ te starten en het token te onderscheppen:
    die eindigen op `portflow.io`, `hu.nl` of `drieam.app`, en pakt de eerste geldige
    `Bearer`-token uit de `authorization`-header.
 5. De token wordt gevalideerd door 'm te gebruiken in een live call naar
-   `GET /api/v1/dashboard`; status `200` = geldig.
+   `GET /api/v1/capabilities`; status `200` = geldig, `401` = ongeldig (zie [§4.12](#412-get-capabilities--tokencontrole-gevonden-2026-11-27)).
+   De console-app gebruikt hiervoor `GET /api/v1/dashboard`, maar dat endpoint heeft een
+   `section_id` nodig en geeft zonder die parameter `422`, ook bij een geldig token.
 6. De token (een JWT) wordt in de console-app opgeslagen in `.env` als `PORTFLOW_BEARER_TOKEN` (het dashboard bewaart hem in de database) en bij elk
    volgend scriptgebruik lokaal gevalideerd (zie hieronder) — pas als hij verlopen is,
    wordt opnieuw een browservenster geopend.
@@ -137,11 +139,13 @@ teruggeeft op basis van alleen het token. In plaats daarvan:
   lengte van de ontvangen pagina** als stop-conditie in plaats van een aangenomen
   constante, om deze quirk niet te hoeven kennen.
 
-  *Live nagekeken 2026-11-23 (alleen lezend):* `goals`, `feedback-items`, `invitations/received`,
-  `collections` en `progress-review/reviews` houden zich aan `per_page` (1, 2 en 50 gaven precies zoveel
-  items). Het dashboard stopt bij die endpoints bij een pagina korter dan 50, zonder extra aanroep voor een
-  lege pagina (`portflow_api.get_all_pages`, [spec 042](../features/042-sneller-verversen/spec.md)).
-  Alleen `shared-with-me` bladert door tot een lege pagina.
+  *Live nagekeken (alleen lezend):* `goals`, `feedback-items`, `invitations/received`,
+  `collections` en `progress-review/reviews` (Morris, 2026-11-23), en `progress-review/requests` en
+  `collections/{id}/evidence` (2026-12-01) houden zich aan `per_page`: 1, 2 en 50 gaven precies zoveel
+  items; zonder `per_page` 25. Het dashboard stopt bij deze endpoints bij een pagina korter dan 50,
+  zonder extra aanroep voor een lege pagina (`portflow_api.get_all_pages`,
+  [spec 047](../features/047-sneller-verversen/spec.md)). Alleen `shared-with-me` bladert door tot een
+  lege pagina.
 
 - **Foutafhandeling (zoals toegepast in deze scripts):**
   - `401 Unauthorized` → token is verlopen/ongeldig. Geen retry; gebruiker moet een
@@ -167,6 +171,9 @@ teruggeeft op basis van alleen het token. In plaats daarvan:
 
 Haalt de studenten op die horen bij een Canvas-`section_id` (zoals gezien vanuit het
 docenten-/coachaccount waarmee je bent ingelogd).
+
+Zonder `section_id` geeft dit endpoint `422`, ook bij een geldig token; het is dus niet
+geschikt om een token te controleren (gebruik daarvoor [§4.12](#412-get-capabilities--tokencontrole-gevonden-2026-11-27)).
 
 **Query parameters**
 
@@ -399,7 +406,7 @@ toelichting hieronder)**
 | `evaluation.level` | int \| null | Verwijst naar een `id` in `evaluation.level_set`. |
 | `evaluation.level_set` | array van `{id, label}` | Niveauschaal; `label == "Startniveau"` wordt in de UI als niveau `"0"` getoond, overige labels (bv. `"1"`, `"2"`) 1-op-1. |
 | `evaluation.review_request_id` | int | ID van het onderliggende beoordelingsverzoek; koppelt meerdere feedback-items (over meerdere goals/subcriteria) die bij **dezelfde** beoordelingsronde horen. |
-| `evaluation.review_request_scored` | bool \| null | `true` zodra het hele verzoek door de beoordelaar is afgerond/gescoord. |
+| `evaluation.review_request_scored` | bool \| null | **Niet** "is beoordeeld". Live nagekeken op 2026-11-30: in 25 portfolio's stond het op `true` bij alle 1623 zelfevaluaties, ook bij verzoeken die nog niet begonnen of in uitvoering zijn. Waarschijnlijk betekent het "verzoek met een niveau" (tegenover alleen feedback); hetzelfde veld heet `scored` op §4.12. Gebruik §4.12 om te weten of een verzoek nog openstaat. |
 | `evaluation.review_request_title` | string | Titel die de student aan het verzoek gaf. |
 | `evaluation.sub_criterion_name` | string \| null | Naam van het subcriterium (alleen bij `type == "sub_criterion_evaluation"`); hierin staan vaak beroepstaak-/beroepsproductnamen. |
 
@@ -596,30 +603,44 @@ Gebruikt door het dashboard voor de feedbackvragen op de studentpagina
 
 ---
 
-### 4.12 `GET /portfolios/{portfolio_id}/progress-review/reviews` — alle ingediende reviews op een portfolio (gevonden 2026-11-23)
+### 4.12 `GET /portfolios/{portfolio_id}/progress-review/requests` — evaluatieverzoeken van een portfolio (gevonden 2026-11-30)
 
-Gevonden in het zijproject P2M, live gecontroleerd op 2026-11-23 (alleen lezen, bij 3 studenten). Geeft
-per portfolio **alle ingediende reviews**: de zelfevaluaties van de student (`role: "self"`) én de
-beoordelingen van **alle** beoordelaars (`coach`, `teacher`, `assessor`, `supervisor`, …), niet alleen
-die van de ingelogde gebruiker. Elk `review_request_id` uit de feedback items (§4.5) kwam erin voor.
-Alleen ingediende reviews (`invitation.status: "submitted"`); concepten staan er niet in.
+Alle evaluatieverzoeken die de student vanuit dit portfolio heeft gestuurd, **ongeacht naar wie**. Gepagineerd met `page` en `per_page` (max. 50; zonder parameters 25); `order_by=created_at&order_direction=desc` werkt. Per verzoek:
 
-**Paginering:** `page` en `per_page` (max. 50; zonder `per_page` 25 per pagina). `order_by` en
-`order_direction` worden **genegeerd**; de volgorde is niet op datum. Haal dus alle pagina's op, tot een
-lege pagina.
+| Veld | Type | Omschrijving |
+|---|---|---|
+| `id` | int | = `review_request_id` op de feedback-items (§4.5) |
+| `title`, `note` | string | titel en toelichting van de student |
+| `scored` | bool | zie `review_request_scored` in §4.5 (altijd `true` gezien) |
+| `not_started_invitations_count` | int | uitnodigingen die nog niet zijn begonnen |
+| `in_progress_invitations_count` | int | uitnodigingen in uitvoering |
+| `submitted_invitations_count` | int | ingediende uitnodigingen; de zelfevaluatie van de student telt hier ook als één |
+| `denied_invitations_count` | int | geweigerde uitnodigingen |
+| `requester_id`, `portfolio_id`, `created_at`, `updated_at`, `suggested_due_date` | | |
 
-**Velden per review:** `id`, `invitation_id`, `role`, `scored`, `comment` (HTML), `created_at`,
-`updated_at`, `invitation` (`id`, `reviewer_id`, `review_request_id`, `review_request_note`,
-`portfolio_id`, `status`, `submitted_at`, `denied_at`, `created_at`, `updated_at`,
-`review_request_title`, `suggested_due_date`) en `reviewer` (`name`, `user_type`, `id`,
-`current_role`, `profile_picture_url`, …). `updated_at` verandert als een review na het indienen wordt
-aangepast (bij een groot deel van de reviews ligt `updated_at` na `invitation.submitted_at`).
+Een verzoek staat dus **open** zolang `not_started_invitations_count + in_progress_invitations_count > 0` (zo gebruikt door het dashboard, `portflow_fetch.request_status`). Een afgerond verzoek heeft meestal `submitted_invitations_count == 2` (student + beoordelaar). De ontvanger (naam of id) staat hier niet in.
 
-`GET /portfolios/{portfolio_id}/progress-review/reviews/{id}` geeft één review met daarnaast
-`criterion_evaluations` (per `criterion_id`: `level`, `score`, `comment`) en `criteria` (met `goal_id`).
+### 4.13 `GET /portfolios/{portfolio_id}/progress-review/requests/{review_request_id}/reviews` — beoordelingen binnen één verzoek (gevonden 2026-11-30)
 
-Gebruikt door het dashboard om te zien of er bij een student iets is veranderd sinds de vorige
-ophaalronde ([spec 042](../features/042-sneller-verversen/spec.md)).
+(Zie ook §4.14 voor de ontvangers.) Per gestarte beoordeling: `role` (`self`, `coach`, …), `scored`, `reviewer` (`id`, `user_type`, `current_role`, naam) en `invitation` (met `reviewer_id`, `status`, `submitted_at`, `denied_at`). Een uitnodiging die nog **niet is begonnen** staat er niet in, dus de collega bij wie een verzoek openstaat is hier niet te vinden. Niet gevonden (404): `…/requests/{id}`, `…/requests/{id}/invitations`, `…/invitations/sent`, `…/review-requests`.
+
+### 4.14 `GET /portfolios/{portfolio_id}/progress-review/requests/{review_request_id}/results` — verzoek met ontvangers en resultaten (gevonden 2026-11-30)
+
+Gevonden in de openbare JavaScript van de Portflow-webapp (de pagina "Samenvatting" van een verzoek). Velden: `id`, `title`, `note`, `scored`, `created_at`, `suggested_due_date`, `requester` (gebruiker), `criteria` (resultaten per doel met `aggregated_scores` per rol en `level_set`) en **`reviewers`**: per ontvanger `{reviewer: {id, name, user_type, current_role, …}, status}`, met `status` `not_started`, `in_progress`, `submitted` of `denied`. Hier staat dus ook de collega die nog **niet** is begonnen (op [§4.13](#413-get-portfoliosportfolio_idprogress-reviewrequestsreview_request_idreviews--beoordelingen-binnen-één-verzoek-gevonden-2026-11-30) niet). De student zelf staat er ook in (status van de zelfevaluatie). `current_role` gaf in de test ook voor een docent `student`; vertrouw daar niet op. Het dashboard gebruikt dit endpoint voor de namen bij een open verzoek (`portflow_fetch.open_reviewers`).
+
+Andere `progress-review`-paden uit dezelfde bundel (niet getest): `GET …/progress-review/reviews/{id}`, `GET …/progress-review/goals/{id}/results`, `GET …/progress-review/criteria/{id}/evaluations` en `…/results`. Schrijvende paden (niet gebruiken): `POST …/requests`, `DELETE …/requests/{id}`, `POST …/invitations/{id}/deny`, `PUT`/`POST …/reviews/{id}[/submit]`.
+
+### 4.15 `GET /portfolios/{portfolio_id}/progress-review/reviews` — alle ingediende reviews op een portfolio (gevonden 2026-11-23)
+
+Gevonden in het zijproject P2M en live gecontroleerd door Morris op 2026-11-23 (alleen lezen, bij 3 studenten). Geeft per portfolio **alle ingediende reviews**: de zelfevaluaties van de student (`role: "self"`) én de beoordelingen van **alle** beoordelaars (`coach`, `teacher`, `assessor`, `supervisor`, …), niet alleen die van de ingelogde gebruiker. Elk `review_request_id` uit de feedback items (§4.5) kwam erin voor. Alleen ingediende reviews (`invitation.status: "submitted"`); concepten en uitnodigingen die nog niet zijn begonnen staan er niet in.
+
+**Paginering:** `page` en `per_page` (max. 50; zonder `per_page` 25). `order_by` en `order_direction` worden **genegeerd**; de volgorde is niet op datum. Haal dus alle pagina's op.
+
+**Velden per review:** `id`, `invitation_id`, `role`, `scored`, `comment` (HTML), `created_at`, `updated_at`, `invitation` (`id`, `reviewer_id`, `review_request_id`, `review_request_note`, `portfolio_id`, `status`, `submitted_at`, `denied_at`, `created_at`, `updated_at`, `review_request_title`, `suggested_due_date`) en `reviewer` (`name`, `user_type`, `id`, `current_role`, `profile_picture_url`, …). `updated_at` verandert als een review na het indienen wordt aangepast.
+
+`GET /portfolios/{portfolio_id}/progress-review/reviews/{id}` geeft één review met daarnaast `criterion_evaluations` (per `criterion_id`: `level`, `score`, `comment`) en `criteria` (met `goal_id`).
+
+Het dashboard gebruikt dit endpoint, samen met §4.12, om te zien of er bij een student iets is veranderd sinds de vorige ophaalronde (`portflow_fetch.portfolio_signature`, [spec 047](../features/047-sneller-verversen/spec.md)).
 
 ---
 
@@ -673,6 +694,21 @@ curl -s "https://portfolio.drieam.app/api/v1/portfolios/20456/evidence/704899" \
 **Statuscodes:** `>= 400` → bewijsstuk niet beschikbaar/geen toegang; scripts schrijven
 dan een `.txt`-bestand met metadata in plaats van het bestand zelf, in plaats van hard
 te falen.
+
+---
+
+### 4.12 `GET /capabilities` — tokencontrole (gevonden 2026-11-27)
+
+Werkt zonder parameters en geeft `200` bij een geldig token en `401` bij een ongeldig
+token (dat laatste gecontroleerd op 2026-11-30). Het dashboard gebruikt alleen de
+statuscode, om een opgevangen of geplakt token te controleren. De inhoud van de respons
+(vermoedelijk wat het account mag) is niet uitgezocht.
+
+```bash
+curl -s -o /dev/null -w "%{http_code}" "https://portfolio.drieam.app/api/v1/capabilities" \
+  -H "Authorization: Bearer <token>" \
+  -H "Accept: */*"
+```
 
 ---
 

@@ -58,7 +58,7 @@ def refresh_data():
     """Spec 005, F6: start a fetch round (does nothing while one runs or when not connected).
     Spec 041: app.js sends the students on the screen and `scherm=1` on a page that shows
     students; then only those are fetched. Without `scherm`: everyone, these first (spec 019, F14).
-    Spec 042, F3: Shift+click (app.js sends full=1) fetches them fully, also when unchanged."""
+    Spec 047, F4: Shift+click (app.js sends full=1) fetches them fully, also when unchanged."""
     ids = [int(v) for v in request.form.getlist("student") if v.isdigit()]
     current_app.extensions["fetcher"].start(ids, screen=request.form.get("scherm") == "1",
                                             full=request.form.get("full") == "1")

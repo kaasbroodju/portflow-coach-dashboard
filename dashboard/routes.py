@@ -11,7 +11,7 @@ from flask import Blueprint, abort, current_app, redirect, render_template, requ
 
 from . import (choices, columns as column_data, demo, guilds, overview as overview_data, portflow_link, projects, reset,
                requests_to_review, semesters as semester_data, staff, student_edit, student_intake, summary, timeline)
-from . import ai_routes, db, evidence, evidence_files, feedback, hide_names, markdown_text, paths
+from . import ai_routes, browsers, db, evidence, evidence_files, feedback, hide_names, markdown_text, paths
 from . import evaluation_panel as evaluation_panel_data
 from . import evaluation_page as evaluation_page_data
 from .db import get_db
@@ -76,6 +76,7 @@ def initials_filter(name: str | None) -> str:
 
 @bp.app_template_filter("text_on")
 def text_on_filter(background: str | None) -> str:
+    """Spec 048, F4: white or dark text on a guild colour."""
     return guilds.text_color(background or "")
 
 
@@ -109,11 +110,14 @@ def shell_context():
         "skill_names": SKILL_NAMES,
         "skill_category": CATEGORY,
         "to_review_count": requests_to_review.open_count(get_db()),   # spec 030, F6
+        "level_scheme": overview_data.level_scheme(get_db()),          # spec 044, F1
+        "submitted_css": overview_data.submitted_css(overview_data.submitted_colours(get_db())),   # spec 046, F9
         "update_available": current_app.extensions["updater"].available(),   # spec 020, U2
         "can_update": current_app.extensions["updater"].can_update(),        # spec 020, U5
         "app_version": VERSION,                                              # spec 020, R1
         "beta": current_app.extensions["updater"].beta(),                    # spec 020, B7
         "hide_names": hide_names.is_on(),                                    # spec 033
+        "browser_missing": browsers.dashboard_choice(current_app.config["DATABASE"]).missing,   # spec 045, F10
     }
 
 
@@ -155,10 +159,12 @@ def _table_context() -> dict:
     rows = overview_data.apply_filters(all_rows, args, user)
     shown = rows
     mine = staff.user_guild_ids(conn, user)
+    codes = {g["id"]: g["code"] for g in guilds.options(conn)}
     for row in shown:   # spec 021: the "make me coach/guild master" buttons (F1-F3)
         row["can_make_me_coach"] = bool(user) and not row["coach_full"]
-        row["can_make_me_guild_master"] = bool(user) and staff.guild_master_targets(
-            row["guild_ids"], bool(row["guild_masters"]), mine) is not None
+        targets = staff.guild_master_targets([(g["guild_id"], g["guild_master_id"]) for g in row["guilds"]],
+                                             mine) if user else None
+        row["make_me_guild_master_title"] = staff.guild_master_title(targets, codes) if targets else None
     visible = overview_data.visible_columns(conn)
     custom = [c for c in overview_data.custom_columns(conn)]
     return {
@@ -257,8 +263,29 @@ def save_list_columns():
 @bp.post("/studenten/kleuren")
 def save_colours():
     """F23: which legend colours are shown; the choice is kept."""
-    overview_data.save_colours_on(get_db(), request.form.getlist("kleur"))
+    conn = get_db()
+    kinds = overview_data.SCHEMES[overview_data.level_scheme(conn)][1]   # spec 044, F3
+    overview_data.save_colours_on(conn, request.form.getlist("kleur"), kinds)
     return redirect(_back_to_table())
+
+
+@bp.post("/instellingen/kleuren")
+def save_level_scheme():
+    """Spec 044, F1: what the colours of the level labels mean."""
+    if not overview_data.save_level_scheme(get_db(), request.form.get("schema", "")):
+        abort(400)
+    return redirect(url_for("pages.settings", kleuren="ok") + "#kleuren")
+
+
+@bp.post("/instellingen/kleuren-ingediend")
+def save_submitted_colours():
+    """Spec 046, F9: the colours of an open evaluation, to me and to a colleague; or back to the defaults."""
+    conn = get_db()
+    if request.form.get("actie") == "standaard":
+        overview_data.reset_submitted_colours(conn)
+    else:
+        overview_data.save_submitted_colours(conn, request.form.to_dict())
+    return redirect(url_for("pages.settings", kleuren_ingediend="ok") + "#kleuren-ingediend")
 
 
 def _done_or_back(error: str | None = None):
@@ -380,6 +407,7 @@ def student_page(student_id: int):
         blocks=[[row]], weeks=weeks, tallest=max((len(w["blocks"]) for w in weeks), default=0),
         period=f"{timeline.long_date(start)} – {timeline.long_date(end)}", period_saved=period_saved,
         requests=timeline.student_open_requests(conn, row, date.today()),
+        assessed=timeline.student_assessed_requests(conn, student_id, start, end),   # F7
         edit_url=url_for("pages.student_edit_page", student_id=student_id, terug=request.full_path.rstrip("?")))
 
 
@@ -731,12 +759,63 @@ def data_paths() -> dict:
     log = database.parent / "dashboard.log"
     return {
         "database": str(database),
-        "profile": str(database.parent / "browser-profile"),
+        "profiles": browser_profiles(database.parent),                       # spec 045, F12
         "backups": str(database.parent / reset.BACKUP_DIR),
         "log": str(log) if log.exists() else None,
         "source": paths.SOURCES.get(current_app.config.get("DATA_SOURCE"), current_app.config.get("DATA_SOURCE")),
         "file_manager": "Verkenner" if os.name == "nt" else "Finder",
     }
+
+
+def browser_profiles(folder: Path) -> list[tuple[str, str]]:
+    """Spec 045, F12: (browser, path) of every login profile that exists."""
+    connection = current_app.extensions["portflow"]
+    found = []
+    for browser in browsers.LOGIN_ORDER:
+        profile = folder / connection.profile_for(browser).name
+        if profile.exists():
+            found.append((browsers.NAMES[browser], str(profile)))
+    return found
+
+
+def browser_settings() -> dict:
+    """Spec 045, F11: the two lists of Instellingen › Browsers, with the browsers found now."""
+    database = current_app.config["DATABASE"]
+    login, dashboard = browsers.login_setting(database), browsers.dashboard_setting(database)
+    installed_login = current_app.extensions["portflow"].login_browsers()
+    auto = browsers.resolve_login(browsers.AUTO, installed_login).browser
+    login_options = [(browsers.AUTO, f"Automatisch (nu: {browsers.NAMES[auto]})" if auto
+                      else "Automatisch (geen browser gevonden)")]
+    login_options += [(b, browsers.NAMES[b]) for b in installed_login]
+    if login not in dict(login_options):
+        login_options.append((login, f"{browsers.name_of(login)} (niet gevonden)"))
+
+    login_now = browsers.resolve_login(login, installed_login).browser
+    same = browsers.name_of(login_now) if login_now else "de standaardbrowser"
+    dashboard_options = [(browsers.OS_DEFAULT, "Standaardbrowser van het besturingssysteem", "de standaardbrowser"),
+                         (browsers.SAME_AS_LOGIN, "Zelfde als de inlogbrowser", same)]
+    dashboard_options += [(b.id, b.name, b.name) for b in current_app.config.get("INSTALLED_BROWSERS",
+                                                                               browsers.installed_browsers_cached)()]
+    if dashboard not in {option[0] for option in dashboard_options}:
+        name = browsers.name_of(dashboard)
+        dashboard_options.append((dashboard, f"{name} (niet gevonden)", "de standaardbrowser"))
+    open_in = next(option[2] for option in dashboard_options if option[0] == dashboard)
+    return {"login": login, "dashboard": dashboard, "login_options": login_options,
+            "dashboard_options": dashboard_options, "open_in": open_in}
+
+
+@bp.post("/instellingen/browsers")
+def save_browsers():
+    """Spec 045, F11: save both choices; "Nu openen in …" also opens the dashboard in that browser."""
+    database = current_app.config["DATABASE"]
+    if not browsers.save(database, request.form.get("login_browser", ""), request.form.get("dashboard_browser", "")):
+        abort(400)
+    result = "opgeslagen"
+    if request.form.get("openen"):
+        opener = current_app.config.get("OPEN_BROWSER") or browsers.open_url
+        opener(request.host_url.rstrip("/") + url_for("pages.settings"), browsers.dashboard_choice(database).browser)
+        result = "geopend"
+    return redirect(url_for("pages.settings", browsers=result, _anchor="browsers"))
 
 
 @bp.post("/instellingen/data/openen")
@@ -766,6 +845,10 @@ def settings():
         semester_error=request.args.get("fout", ""),
         reset_step=request.args.get("bevestig") if request.args.get("bevestig") in ("alles-verwijderen", "alles-verwijderen-2") else None,
         reset_summary=reset.summary(conn),
+        schemes=overview_data.SCHEMES, scheme_saved=request.args.get("kleuren") == "ok",   # spec 044, F1
+        submitted_colours=overview_data.submitted_colours(conn),                          # spec 046, F9
+        submitted_defaults=overview_data.SUBMITTED_DEFAULTS,
+        submitted_saved=request.args.get("kleuren_ingediend") == "ok",
         reset_busy=reset.is_busy(current_app._get_current_object()),
         reset_error=request.args.get("reset_fout", ""),
         confirm_word=reset.CONFIRM_WORD,
@@ -778,7 +861,9 @@ def settings():
         version_check=request.args.get("versie") if request.args.get("versie") in ("nieuw", "actueel", "mislukt") else None,
         latest_release=current_app.extensions["updater"].latest(),  # spec 020, U6
         always_visible=connection.always_visible,
-        # Spec 040, F11: the Ollama state comes from GET /instellingen/ollama (no 2 s wait here).
+        browser_choice=browser_settings(),                          # spec 045, F11
+        browsers_result=request.args.get("browsers") if request.args.get("browsers") in ("opgeslagen", "geopend") else None,
+        # Spec 040, F11 and spec 042: the section AI-advies comes from GET /instellingen/ollama (spec 050).
     )
 
 

@@ -21,6 +21,9 @@
   --text: #1d2723;
   --text-muted: #6b7570;
   --accent: #c17661;
+  /* Spec 046, F9: an open evaluation sent to me / to a colleague (base.html sets the chosen ones) */
+  --me-bg: #d6e2f5; --me-text: #2f4f86; --me-q: #1f4a9a; --me-bar: #849bc7;
+  --other-bg: #e4daf3; --other-text: #4f3a80; --other-q: #5b2fa0;
   --primary: #223b33;
   --primary-hover: #3b584e;
   --mint: #a7cbb1;
@@ -304,6 +307,12 @@ a { color: inherit; }
 .settings-form { max-width: 640px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
 .settings-form .checkbox { display: block; font-weight: 400; }
 .settings-form .button { justify-self: start; }
+/* Spec 045, F11: Instellingen › Browsers. */
+.browser-form { margin-top: 12px; padding-top: 0; border-top: 0; }
+.browser-form select { max-width: 360px; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: var(--radius-small); font: inherit; font-weight: 400; background: var(--card); }
+.browser-form .muted { font-weight: 400; }
+.browser-form .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .portflow-settings .panel-title { font-size: 15px; }
 
 /* Banners -------------------------------------------------------------------- */
@@ -387,9 +396,10 @@ a { color: inherit; }
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 .refresh-failed { color: #8e5a49; cursor: help; }
-/* Spins while a round runs; app.js only toggles aria-busy, so the icon is never replaced mid-turn. */
+/* Spec 047, F7: spins while a round runs; app.js only changes aria-busy and the text, so the icon
+   is never replaced mid-turn. Counter-clockwise, like the arrows of the icon. */
 .refresh-button[aria-busy="true"] .refresh-icon { animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(-360deg); } }  /* counter-clockwise, like the arrows of the icon */
+@keyframes spin { to { transform: rotate(-360deg); } }
 
 /* Student overview (spec 001) ------------------------------------------------------- */
 
@@ -484,8 +494,11 @@ thead .cat-product + .cat-social, thead .cat-social + .cat-personal { background
 .group-count { float: right; font-weight: 400; color: var(--text-muted); }
 
 .col-student { font-weight: 400; min-width: 260px; }
-th.col-student { display: flex; align-items: center; gap: 10px; }
-thead th.col-student { display: table-cell; }
+/* A real table cell, so it stretches with the row and its content sits in the middle like the other
+   cells (as a flex box it was only as high as its content: the name sat higher than the labels). */
+th.col-student { display: table-cell; vertical-align: middle; }
+tbody th.col-student > .avatar { display: inline-flex; vertical-align: middle; margin-right: 10px; }
+tbody th.col-student > .student-text { display: inline-flex; vertical-align: middle; }
 .avatar-small { width: 32px; height: 32px; font-size: 12px; flex: none; }
 /* One line per student: name, labels and semester side by side; guilds without wrapping. */
 .student-text { display: flex; align-items: baseline; gap: 8px; line-height: 1.3; white-space: nowrap; }
@@ -509,20 +522,21 @@ thead th.col-student { display: table-cell; }
   display: inline-block; min-width: 38px; padding: 3px 7px; border-radius: 6px;
   font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: center;
 }
-/* A guild in its colour, the same shape as a level (see _guild_badge.html). */
-.guild-badge {
-  display: inline-block; min-width: 38px; padding: 3px 7px; border-radius: 6px;
-  font-weight: 600; white-space: nowrap; text-align: center;
-}
-.guild-badge + .guild-badge { margin-left: 4px; }
+/* Spec 048, F3: a guild as a dot in its colour with the code (see _guild_badge.html). */
+.guild-dot-item { white-space: nowrap; }
+.guild-dot-item + .guild-dot-item { margin-left: 8px; }
+.guild-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
 .level-n0 { background: #ebd5cb; color: #8e5a49; }
 .level-n1 { background: #f2eac1; color: #837031; }
 .level-n2 { background: #dae9dd; color: #406b52; }
 .level-grey { background: #eceeea; min-height: 1.6em; vertical-align: middle; }
 .level-na { background: none; color: #9aa29e; font-weight: 400; }
-/* A cell with an open request is blue, whatever the number of evaluations (spec 001, F7). */
-.level.has-pending { background: #d6e2f5; color: #2f4f86; box-shadow: none; }
-.pending { color: #1f4a9a; font-weight: 800; }
+/* A cell with an open request is blue, whatever the number of evaluations (spec 001, F7);
+   purple when the request lies with a colleague (spec 046, F2). */
+.level.has-pending { background: var(--me-bg); color: var(--me-text); box-shadow: none; }
+.pending { color: var(--me-q); font-weight: 800; }
+.level.has-pending.pending-other { background: var(--other-bg); color: var(--other-text); }
+.pending-other .pending, .pending.pending-other { color: var(--other-q); }
 
 .col-skill { position: relative; }
 .level-details {
@@ -603,7 +617,7 @@ thead th.col-student { display: table-cell; }
   width: 52px; height: 44px; border-radius: var(--radius-small);
   color: #fff; font-weight: 700; letter-spacing: 0.04em; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
 }
-.code-block.on-light { text-shadow: none; }   /* dark text on a light guild colour */
+.code-block.on-light { text-shadow: none; }   /* spec 048, F4: dark text on a light guild colour */
 .names-form select { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-small); font: inherit; font-weight: 400; }
 .names-form input[name=code], .names-form input[name=naam] { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-small); font: inherit; font-weight: 400; }
 .names-form input[type=color] { width: 64px; height: 36px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-small); }
@@ -711,12 +725,17 @@ a.button-danger { color: #fff; }
 .colour-off-n0 .student-row .level-n0:not(.has-pending),
 .colour-off-n1 .student-row .level-n1:not(.has-pending),
 .colour-off-n2 .student-row .level-n2:not(.has-pending),
-.colour-off-pending .student-row .level.has-pending,
-.colour-off-pending .student-row .level.has-pending .pending { background: #fff; color: #000; }
+.colour-off-pending .student-row .level.has-pending:not(.pending-other),
+.colour-off-pending .student-row .level.has-pending:not(.pending-other) .pending,
+.colour-off-pending_other .student-row .level.pending-other,
+.colour-off-pending_other .student-row .level.pending-other .pending { background: #fff; color: #000; }
 .colour-off-n0 .legend-item input[value=n0]:not(:checked) + .legend-sample,
 .colour-off-n1 .legend-item input[value=n1]:not(:checked) + .legend-sample,
 .colour-off-n2 .legend-item input[value=n2]:not(:checked) + .legend-sample,
-.colour-off-pending .legend-item input[value=pending]:not(:checked) + .legend-sample { background: #fff; color: #000; box-shadow: inset 0 0 0 1px var(--border); }
+.colour-off-pending .legend-item input[value=pending]:not(:checked) + .legend-sample,
+.colour-off-pending_other .legend-item input[value=pending_other]:not(:checked) + .legend-sample { background: #fff; color: #000; box-shadow: inset 0 0 0 1px var(--border); }
+.colour-off-pending .legend-item input[value=pending]:not(:checked) + .legend-sample .pending,
+.colour-off-pending_other .legend-item input[value=pending_other]:not(:checked) + .legend-sample .pending { color: #000; }
 
 /* Gildes van een student (spec 016) ------------------------------------------------------- */
 
@@ -843,7 +862,8 @@ html.js .noscript-hint { display: none; }
 .timeline-bar > span:not(.timeline-total) { flex-basis: 0; min-height: 2px; }
 .timeline-total { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 3px; font-size: 12px; font-weight: 600; }
 .timeline-achieved { background: #8da47a; }
-.timeline-pending { background: #6f9fd8; border-radius: 3px 3px 0 0; }
+.timeline-pending { background: var(--me-bar); }
+.timeline-bar > span:nth-child(2) { border-radius: 3px 3px 0 0; }
 .timeline-bar > .timeline-achieved:first-of-type:nth-child(2) { border-radius: 3px 3px 0 0; }
 .timeline-tip { display: none; position: absolute; z-index: 5; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
   flex-direction: column; gap: 2px; padding: 8px 10px; white-space: nowrap; font-size: 13px;
@@ -959,7 +979,7 @@ html.js .noscript-hint { display: none; }
 .skill-product { background: #c3cbdc; }
 .skill-social { background: #cdd6bf; }
 .skill-personal { background: #e3c7b3; }
-.skill-pending { background: #6f9fd8; color: #fff; }
+.skill-pending { background: var(--me-bar); color: #fff; }
 .timeline-swatch.skill-product, .timeline-swatch.skill-social, .timeline-swatch.skill-personal, .timeline-swatch.skill-pending { height: 12px; }
 .timeline-card .compact-table-wrap + h3 { margin-top: 26px; }
 .student-open .to-review-item { grid-template-columns: minmax(200px, 1.4fr) minmax(160px, 1fr) 150px 90px; }
@@ -1236,3 +1256,102 @@ a.evidence-dot:hover { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25); }
 .ai-laptop-slider { display: flex; align-items: center; gap: 12px; }
 .ai-laptop-slider input { width: 260px; }
 .ai-laptop-choice { display: block; font-size: 14px; }
+
+/* Spec 042: the log of the AI advice */
+.ai-log { margin-top: 18px; font-size: 14px; }
+.ai-log summary { cursor: pointer; font-weight: 600; }
+.ai-log > p { margin: 8px 0; font-size: 13px; }
+.ai-log-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 10px; }
+.ai-log-actions form { margin: 0; }
+.ai-log-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ai-log-table th, .ai-log-table td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.ai-log-table th { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+.ai-log-table code { font-size: 12px; color: var(--text-muted); word-break: break-word; }
+.ai-log-time { white-space: nowrap; color: var(--text-muted); }
+.ai-log-table tr.is-error td:nth-child(3) { color: #b4572e; }
+.ai-wait { width: 80px; }
+
+/* Spec 040, F34, F35: progress of the advice */
+.ai-progress { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: var(--radius-small); background: var(--page); }
+.ai-progress-head { display: flex; align-items: center; gap: 10px; }
+.ai-progress-stop { margin: 0 0 0 auto; }
+.ai-progress progress { width: 100%; height: 10px; }
+.ai-progress-detail { margin: 0; font-size: 13px; }
+.ai-progress-estimate { white-space: nowrap; }
+.ai-progress-preview { font-size: 13px; }
+.ai-progress-preview pre { margin: 4px 0 0; padding: 8px 10px; max-height: 9.5em; overflow: hidden; white-space: pre-wrap; word-break: break-word;
+  font: inherit; font-size: 13px; border: 1px dashed #d6b98c; border-radius: var(--radius-small); background: #fdfaf3; }
+
+/* Spec 041, F10: why a request shows no skills */
+.no-skills { font-size: 12px; color: var(--text-muted); font-style: italic; cursor: help; border-bottom: 1px dotted var(--border); }
+
+/* Spec 043: remarks on evidence and the version they belong to */
+.version-label { display: inline-block; margin-left: 4px; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; font-size: 11px; line-height: 16px; color: var(--text-muted); }
+.feedback-remarks-title { margin: 14px 0 6px; font-size: 14px; }
+.feedback-msg-remark { background: var(--page); }
+
+/* Buttons and selects in a table row sit in the middle of the row, like the text next to them. */
+tbody td .icon-button, tbody td select { vertical-align: middle; }
+
+/* Spec 032, F7: the assessed requests on the student page */
+.assessed-skills { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.assessed-skill { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.assessed-skill .level { padding: 2px 7px; font-size: 13px; min-width: 0; }
+.assessed-none, .assessed-not-counted { font-size: 12px; font-style: italic; }
+.student-assessed .to-review-item { grid-template-columns: minmax(200px, 1.4fr) minmax(220px, 1.2fr) 150px; }
+.student-assessed .to-review-link:hover .to-review-student { text-decoration: underline; }
+/* The level given, neutral: in the tables the colour of a level label means the number of evaluations. */
+.assessed-level { background: #fff; color: var(--text); border: 1px solid var(--border); }
+
+/* Spec 044: colour schemes of the level labels (Instellingen › Kleuren in de tabellen). */
+.scheme-none .student-row .level:not(.level-na):not(.level-grey):not(.level-moments),
+.scheme-none .student-row .level .pending,
+.scheme-blue .student-row .level:not(.level-na):not(.level-grey):not(.has-pending):not(.level-moments) {
+  background: #fff; color: var(--text); box-shadow: inset 0 0 0 1px var(--border);
+}
+.scheme-none .student-row .level .pending { box-shadow: none; }
+/* HCAI: per peilmoment a place in its own colour (F4); always the same width, so columns line up */
+.level-moments { display: inline-flex; gap: 2px; min-width: 0; padding: 0; background: none; }
+.moment { display: inline-block; min-width: 18px; padding: 3px 4px; border-radius: 5px; font-weight: 600;
+  font-variant-numeric: tabular-nums; text-align: center; line-height: 1.25; }
+.moment-pm1 { background: #f6d9e6; color: #8a3b62; }
+.moment-pm2 { background: #f2eac1; color: #837031; }
+.moment-pm3 { background: #dae9dd; color: #406b52; }
+.moment-pm4 { background: #f8dfc8; color: #8a4f1c; }
+.moment-pending { background: var(--me-bg); color: var(--me-text); }
+.moment-pending.pending-other { background: var(--other-bg); color: var(--other-text); }
+.moment-empty { background: #eceeea; min-height: 1.25em; }
+.overview-table .moment { padding: 2px 4px; font-size: 13px; }
+.colour-off-pm1 .student-row .moment-pm1, .colour-off-pm2 .student-row .moment-pm2,
+.colour-off-pm3 .student-row .moment-pm3, .colour-off-pm4 .student-row .moment-pm4,
+.colour-off-pending .student-row .moment-pending:not(.pending-other),
+.colour-off-pending_other .student-row .moment-pending.pending-other { background: #fff; color: #000; box-shadow: inset 0 0 0 1px var(--border); }
+.colour-off-pm1 .legend-item input[value=pm1]:not(:checked) + .legend-sample,
+.colour-off-pm2 .legend-item input[value=pm2]:not(:checked) + .legend-sample,
+.colour-off-pm3 .legend-item input[value=pm3]:not(:checked) + .legend-sample,
+.colour-off-pm4 .legend-item input[value=pm4]:not(:checked) + .legend-sample { background: #fff; color: #000; box-shadow: inset 0 0 0 1px var(--border); }
+.legend .moment.legend-sample { min-width: 22px; }
+.legend-none { font-size: 13px; }
+/* The choice in Instellingen (F1) */
+.scheme-form { display: flex; flex-direction: column; gap: 8px; }
+.scheme-choice { display: grid; grid-template-columns: auto minmax(220px, auto) 1fr; align-items: center; gap: 4px 10px; font-size: 14px; }
+.scheme-samples { display: inline-flex; gap: 4px; }
+.scheme-note { grid-column: 2 / -1; font-size: 12px; }
+.scheme-sample { min-width: 30px; font-size: 13px; padding: 2px 6px; }
+.sample-plain { background: #fff; box-shadow: inset 0 0 0 1px var(--border); }
+.sample-pending { background: var(--me-bg); color: var(--me-text); }
+.sample-pending_other { background: var(--other-bg); color: var(--other-text); }
+.sample-n0 { background: #ebd5cb; color: #8e5a49; }
+.sample-n1 { background: #f2eac1; color: #837031; }
+.sample-n2 { background: #dae9dd; color: #406b52; }
+.sample-pm1 { background: #f6d9e6; color: #8a3b62; }
+.sample-pm2 { background: #f2eac1; color: #837031; }
+.sample-pm3 { background: #dae9dd; color: #406b52; }
+.sample-pm4 { background: #f8dfc8; color: #8a4f1c; }
+
+/* Spec 046, F9: Instellingen › Kleuren voor ingediend */
+.submitted-colours { display: flex; flex-direction: column; gap: 10px; }
+.submitted-table { border-collapse: collapse; font-size: 14px; }
+.submitted-table th, .submitted-table td { padding: 4px 12px 4px 0; text-align: left; }
+.submitted-table thead th { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.submitted-table input[type=color] { width: 44px; height: 30px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; }

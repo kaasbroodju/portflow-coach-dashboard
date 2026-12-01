@@ -14,7 +14,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Callable
 
-from . import db, portflow_api, portflow_login
+from . import browsers, db, portflow_api, portflow_login
 from .portflow_login import DEFAULT_CANVAS_URL, CaptureResult, LoginError
 from .portflow_token import TokenStore, decode_payload, expires_at
 
@@ -92,6 +92,7 @@ class PortflowConnection:
         api=portflow_api,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         spawn: Callable[[Callable[[], None]], None] = _spawn,
+        login_browsers: Callable[[], list[str]] = browsers.installed_login_ids,
     ):
         self.database = database
         self.store = store
@@ -100,6 +101,7 @@ class PortflowConnection:
         self.api = api
         self.now = now
         self.spawn = spawn
+        self.login_browsers = login_browsers   # spec 045, F1: which login browsers are installed
 
         self.state = State.DISCONNECTED
         self.message: str | None = None
@@ -178,7 +180,7 @@ class PortflowConnection:
     def refresh(self, visible_fallback: bool = True) -> None:
         """Automatic refresh: headless first, then a visible window (F7, F8).
 
-        Retries after a failure (F9) use visible_fallback=False, so no Chrome
+        Retries after a failure (F9) use visible_fallback=False, so no browser
         window pops up every 15 minutes while the user may be away.
         """
         if not self._begin():
@@ -282,7 +284,7 @@ class PortflowConnection:
         dot, label, pulse = DISPLAY[self.state]
         sub = ""
         if self.state == State.LOGGING_IN:
-            sub = "Log in in het Chrome-venster"
+            sub = f"Log in in het {self.browser_name()}-venster"
         elif self.expires and self.state == State.CONNECTED:
             sub = f"tot {local_time(self.expires, now)}"
         elif self.expires and self.state == State.NEEDS_LOGIN:
@@ -301,6 +303,7 @@ class PortflowConnection:
             "busy": self._busy,
             "message": self.message,
             "user_name": self.user_name,
+            "browser": self.browser_name(),                     # spec 045, F8
             "user_initials": initials(self.user_name),
             "portfolio_id": self.setting(S_PORTFOLIO_ID),
             "valid_until": local_time(self.expires, now) if valid else None,
@@ -323,17 +326,34 @@ class PortflowConnection:
         with self._lock:
             self._busy = False
 
+    def login_choice(self) -> browsers.LoginChoice:
+        """Spec 045, F1, F9: the browser that logs in, or why there is none."""
+        return browsers.resolve_login(browsers.login_setting(self.database), self.login_browsers())
+
+    def browser_name(self) -> str:
+        """For the texts (spec 045, F8): 'Firefox', or 'browser' if there is no login browser."""
+        browser = self.login_choice().browser
+        return browsers.name_of(browser) if browser else "browser"
+
+    def profile_for(self, browser: str) -> Path:
+        """Spec 045: every login browser has a profile of its own; Chrome keeps browser-profile."""
+        return self.profile_dir if browser == "chrome" else self.profile_dir.with_name(f"{self.profile_dir.name}-{browser}")
+
     def _capture(self, headless: bool) -> CaptureResult:
         def validate(token: str) -> bool:
             return self.api.check_token(token) == 200
 
+        choice = self.login_choice()
+        if choice.browser is None:
+            raise LoginError("browser_missing", choice.message)
         return self.capture(
             self.canvas_url,
-            self.profile_dir,
+            self.profile_for(choice.browser),
             headless=headless,
             timeout_s=HEADLESS_TIMEOUT_S if headless else VISIBLE_TIMEOUT_S,
             validate=validate,
             cancel=self._cancel,
+            browser=choice.browser,
         )
 
     def _set_token(self, token: str, expiry: datetime | None) -> None:

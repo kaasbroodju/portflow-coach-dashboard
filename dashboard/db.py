@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS students (
 CREATE TABLE IF NOT EXISTS student_portfolios (
     student_id   INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
     portfolio_id INTEGER NOT NULL,
-    reviews_signature TEXT,               -- spec 042: review list at the last full fetch
+    signature    TEXT,                     -- spec 047: fingerprint of reviews and requests at the last full fetch
     PRIMARY KEY (student_id, portfolio_id)
 );
 
@@ -153,9 +153,10 @@ CREATE TABLE IF NOT EXISTS evaluations (
     review_request_status TEXT,               -- not_started, in_progress, submitted, scored, denied,
                                               -- or 'not_scored' (Portflow: review_request_scored false)
     text                  TEXT,               -- the comment (HTML) of the student or assessor, spec 037
+    open_reviewers        TEXT,               -- spec 046, F11: JSON list of names still to review (self rows of open requests)
     is_demo               INTEGER NOT NULL DEFAULT 0
 );
--- Spec 042: without these, every lookup per student or per request read the whole table.
+-- Spec 047: without these, every lookup per student or per request reads the whole table.
 CREATE INDEX IF NOT EXISTS idx_evaluations_student ON evaluations (student_id);
 CREATE INDEX IF NOT EXISTS idx_evaluations_request ON evaluations (review_request_id);
 
@@ -185,7 +186,8 @@ CREATE TABLE IF NOT EXISTS evidence_comments (
     created_at   TEXT NOT NULL DEFAULT '',
     author_id    INTEGER,
     author_name  TEXT NOT NULL DEFAULT '',
-    author_role  TEXT NOT NULL DEFAULT ''      -- as Portflow gives it (student, coach, ...)
+    author_role  TEXT NOT NULL DEFAULT '',     -- as Portflow gives it (student, coach, ...)
+    version      INTEGER                       -- version of the evidence it belongs to (spec 043, F1)
 );
 
 -- When the evidence of a student was last fetched (spec 034, F1), and the last problem if any.
@@ -221,6 +223,17 @@ CREATE TABLE IF NOT EXISTS ai_advice (
     conversation       TEXT NOT NULL DEFAULT '[]', -- JSON: follow-up questions and answers (F21)
     names              TEXT NOT NULL DEFAULT '{}', -- JSON: the name replacement used, to restore the real names (F23)
     judgment           TEXT NOT NULL DEFAULT '{}'  -- JSON: the assessor's own judgment sent with it (F25)
+);
+
+-- Spec 042: what the dashboard did for the AI advice (no names, no content, no secrets).
+CREATE TABLE IF NOT EXISTS ai_log (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    at                 TEXT NOT NULL,             -- ISO timestamp (UTC) of the last occurrence
+    topic              TEXT NOT NULL,             -- Ollama, Downloaden, Proefvraag, Advies, Vervolgvraag, Instellingen
+    ok                 INTEGER NOT NULL,          -- 1: worked, 0: failed
+    text               TEXT NOT NULL,             -- what happened, in plain Dutch
+    detail             TEXT NOT NULL DEFAULT '',  -- the technical message of the system
+    times              INTEGER NOT NULL DEFAULT 1 -- the same check repeated (F1: not a line per page view)
 );
 
 -- Spec 040, F26: the assessor's own judgment per review request, kept when the advice is asked.
@@ -266,11 +279,16 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE students ADD COLUMN notes TEXT")
     if "is_hidden" not in columns:
         conn.execute("ALTER TABLE students ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 0")   # spec 019, F4
-    if "reviews_signature" not in {row["name"] for row in conn.execute("PRAGMA table_info(student_portfolios)")}:
-        conn.execute("ALTER TABLE student_portfolios ADD COLUMN reviews_signature TEXT")   # spec 042
+    if "signature" not in {row["name"] for row in conn.execute("PRAGMA table_info(student_portfolios)")}:
+        conn.execute("ALTER TABLE student_portfolios ADD COLUMN signature TEXT")   # spec 047
     evaluation_columns = {row["name"] for row in conn.execute("PRAGMA table_info(evaluations)")}
     if "text" not in evaluation_columns:
         conn.execute("ALTER TABLE evaluations ADD COLUMN text TEXT")   # spec 037, F1
+    if "open_reviewers" not in evaluation_columns:
+        conn.execute("ALTER TABLE evaluations ADD COLUMN open_reviewers TEXT")   # spec 046, F11
+    if _table_exists(conn, "evidence_comments") and "version" not in {
+            r["name"] for r in conn.execute("PRAGMA table_info(evidence_comments)")}:
+        conn.execute("ALTER TABLE evidence_comments ADD COLUMN version INTEGER")   # spec 043, F1
     if "note" not in {row["name"] for row in conn.execute("PRAGMA table_info(received_requests)")}:
         conn.execute("ALTER TABLE received_requests ADD COLUMN note TEXT")   # spec 039, F5
     if _table_exists(conn, "ai_advice") and "service" not in {r["name"] for r in conn.execute("PRAGMA table_info(ai_advice)")}:
@@ -283,8 +301,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE ai_advice ADD COLUMN names TEXT NOT NULL DEFAULT '{}'")           # spec 040, F23
     if _table_exists(conn, "ai_advice") and "judgment" not in {r["name"] for r in conn.execute("PRAGMA table_info(ai_advice)")}:
         conn.execute("ALTER TABLE ai_advice ADD COLUMN judgment TEXT NOT NULL DEFAULT '{}'")        # spec 040, F25
-    from .choices import ensure_lists, migrate_student_texts   # spec 024
+    from .choices import add_duaal_once, ensure_lists, migrate_student_texts   # spec 024
     ensure_lists(conn)
+    add_duaal_once(conn)   # spec 049, F2
     if "track" in columns:
         migrate_student_texts(conn)
     has_roles = _table_exists(conn, "professional_roles")   # before spec 018
@@ -339,11 +358,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_students_portflow_user "
         "ON students(portflow_user_id) WHERE portflow_user_id IS NOT NULL"
     )
-    if not conn.execute("SELECT 1 FROM settings WHERE key = 'guild_colors_lef'").fetchone():
-        # Spec 006, F14 (2026-11-23): once, Open-ICT guilds still in the default colour get their LEF colour.
-        from .guilds import apply_preset_colors
+    from .guilds import S_PRESET_COLORS_APPLIED, apply_preset_colors
+    if not conn.execute("SELECT 1 FROM settings WHERE key = ?", (S_PRESET_COLORS_APPLIED,)).fetchone():
+        # Spec 048, F2: once, Open-ICT guilds still in the default colour get their LEF colour.
         apply_preset_colors(conn)
-        conn.execute("INSERT INTO settings (key, value) VALUES ('guild_colors_lef', '1')")
+        conn.execute("INSERT INTO settings (key, value) VALUES (?, '1')", (S_PRESET_COLORS_APPLIED,))
 
 
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:

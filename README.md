@@ -6,7 +6,7 @@ Een dashboard voor coaches en gildemeesters van Open-ICT (Hogeschool Utrecht). H
 
 ## Installeren
 
-Je hebt **Google Chrome** nodig; Python of andere programma's hoef je niet zelf te installeren.
+Je hebt **Chrome, Edge of Firefox** nodig om in te loggen bij Portflow; Python of andere programma's hoef je niet zelf te installeren. Bij de eerste installatie vraagt het script met welke browser je inlogt en in welke browser het dashboard opent; daarna wijzig je dat in **Instellingen › Browsers**.
 
 **macOS:** open *Terminal* (via Spotlight: ⌘-spatie, typ "Terminal"), plak deze regel en druk op Enter:
 
@@ -56,14 +56,14 @@ source .venv/bin/activate      # Windows: .venv\Scripts\Activate.ps1
 python app.py
 ```
 
-**Let op: draait het geïnstalleerde dashboard ook?** Dat gebruikt zijn eigen kopie van de code (in `%LOCALAPPDATA%\Portflow coach dashboard\app\` of `~/Library/Application Support/Portflow coach dashboard/app/`) en poort 5050. Wijzigingen in deze map zie je daar dus **niet**. Sluit het geïnstalleerde dashboard af (je naam onderin de zijbalk › **Dashboard afsluiten**) of start de ontwikkelversie op een andere poort, bijvoorbeeld `python app.py --port 5051`, en open die poort in de browser. Wil je daarbij je echte gegevens gebruiken, start dan met `--database` en het pad naar `dashboard.sqlite3` in de datamap hieronder bij *Je gegevens*.
+**Let op: draait het geïnstalleerde dashboard ook?** Dat gebruikt zijn eigen kopie van de code (in `%LOCALAPPDATA%\Portflow coach dashboard\app\` of `~/Library/Application Support/Portflow coach dashboard/app/`) en poort 5050. Wijzigingen in deze map zie je daar dus **niet**. Sluit het geïnstalleerde dashboard af (je naam onderin de zijbalk › **Dashboard afsluiten**) of start de ontwikkelversie op een andere poort, bijvoorbeeld `python app.py --port 5051`, en open die poort in de browser. Wil je je echte gegevens gebruiken, werk dan met een kopie van `dashboard.sqlite3` uit de datamap hierboven bij *Je gegevens* en start met `--database` en het pad naar die kopie.
 
 - Andere poort: `python app.py --port 8000`. Poort 5000 is op macOS bezet door de AirPlay-ontvanger. Een geïnstalleerd dashboard gebruikt 5050; de preview in Claude Code draait op 5051.
-- Ander databestand: `python app.py --database ~/test/dashboard.sqlite3`. Het Chrome-profiel en de reservekopieën komen dan in dezelfde map. Welk bestand in gebruik is, staat in **Instellingen › Data**.
+- Ander databestand: `python app.py --database ~/test/dashboard.sqlite3`. De browserprofielen en de reservekopieën komen dan in dezelfde map. Welk bestand in gebruik is, staat in **Instellingen › Data**.
 - Zonder automatisch openen van de browser: `python app.py --no-browser`.
 - Stoppen: Ctrl+C.
 - Op Windows staat Python in de venv in `.venv\Scripts\python.exe` (niet in `.venv/bin/python`).
-- Bij de eerste start opent een Chrome-venster om in te loggen bij Portflow (via Canvas/HU). Het venster sluit vanzelf. Het token staat daarna in de database, het browserprofiel in `data/`; beide staan niet in git.
+- Bij de eerste start opent een browservenster om in te loggen bij Portflow (via Canvas/HU), standaard Chrome, anders Edge of Firefox (te kiezen in **Instellingen › Browsers**). Het venster sluit vanzelf. Het token staat daarna in de database, het browserprofiel in `data/`; beide staan niet in git.
 - Demodata laden of verwijderen: via **Instellingen**.
 - Gegevens staan lokaal in `data/dashboard.sqlite3` (niet in git).
 

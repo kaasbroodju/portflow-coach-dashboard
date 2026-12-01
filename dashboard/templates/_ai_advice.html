@@ -2,6 +2,22 @@
    an advice is being made (F4). #}
 {% set job = advice_job %}
 {% set busy = job and job.state == "running" %}
+{% macro progress_block(p, stop_label="Stoppen") %}{# spec 040, F34, F35 #}
+  <div class="ai-progress" role="status" aria-live="polite">
+    <div class="ai-progress-head">
+      <span class="ai-spinner" aria-hidden="true"></span>
+      <strong>{{ p.label }}</strong>
+      <span class="muted">· totaal {{ p.total }}</span>
+      <form method="post" action="{{ url_for('ai.advice_stop', request_id=advice_request_id) }}" data-advice-form class="ai-progress-stop">
+        <button class="button button-secondary" type="submit">{{ stop_label }}</button>
+      </form>
+    </div>
+    <progress max="100" value="{{ p.percent }}" aria-label="Ongeveer {{ p.percent }}% klaar">{{ p.percent }}%</progress>
+    <p class="muted ai-progress-detail">{{ job.step if job.step == "Stoppen…" else p.detail }} <span class="ai-progress-estimate">(ongeveer {{ p.percent }}%; een schatting)</span></p>
+    {% if p.preview %}<div class="ai-progress-preview" aria-label="Wat het model nu schrijft"><span class="muted">Wat het model nu schrijft:</span>
+      <pre>{{ p.preview }}</pre></div>{% endif %}
+  </div>
+{% endmacro %}
 <section class="card ai-advice" id="ai-advies" aria-labelledby="ai-advice-title"
          data-advice="{{ url_for('ai.advice_card', request_id=advice_request_id) }}"{% if busy %} data-advice-busy{% endif %}>
   <div class="ai-advice-head">
@@ -23,24 +39,21 @@
       <li>De toelichting en de zelfevaluatie van {{ advice_counts.skills }} vaardighe{{ "id" if advice_counts.skills == 1 else "den" }}, met het niveau dat de student vraagt.</li>
       <li>De LEF-teksten van alle niveaus van die vaardigheden.</li>
       <li>{{ advice_counts.evidence }} bewijsstuk{{ "ken" if advice_counts.evidence != 1 }} uit deze semesterperiode{% if advice_counts.files %}, waarvan {{ advice_counts.files }} met bestanden (de tekst, of een afbeelding als afbeelding){% endif %}.</li>
-      <li>{{ advice_counts.earlier }} eerdere beoordeling{{ "en" if advice_counts.earlier != 1 }} en {{ advice_counts.feedback }} feedbackbericht{{ "en" if advice_counts.feedback != 1 }}.</li>
+      <li>{{ advice_counts.earlier }} eerdere beoordeling{{ "en" if advice_counts.earlier != 1 }} en {{ advice_counts.feedback }} feedbackbericht{{ "en" if advice_counts.feedback != 1 }}{% if advice_counts.remarks %} en {{ advice_counts.remarks }} opmerking{{ "en" if advice_counts.remarks != 1 }}{% endif %}.</li>
     </ul>
     <p class="muted">Namen worden vervangen door "Student", "Coach 1", "Medestudent 1" enzovoort; in afbeeldingen kan dat niet. Met het lokale model blijft alles op deze laptop; met een AI "via internet" gaat het naar die dienst.</p>
     {% if advice and (advice.counts.names_only or advice.counts.cut) %}
     <p class="muted">Bij het vorige advies gingen {{ (advice.counts.names_only|length) + advice.counts.cut }} bewijsstuk(ken) mee met alleen de naam{% if advice.counts.names_only %}: {{ advice.counts.names_only|join(", ") }}{% endif %}.</p>
     {% endif %}
+    {% if advice and (advice.counts.images_dropped or advice.counts.shortened) %}{# F39 #}
+    <p class="muted">Om in het geheugen van het model te passen{% if advice.counts.images_dropped %} gingen {{ advice.counts.images_dropped }} afbeelding{{ "en" if advice.counts.images_dropped != 1 }} niet mee{% endif %}{% if advice.counts.images_dropped and advice.counts.shortened %}, en{% endif %}{% if advice.counts.shortened %} gingen {{ advice.counts.shortened }} eerdere beoordeling(en) of feedbackbericht(en) mee zonder tekst (de oudste){% endif %}.</p>
+    {% endif %}
   </details>
   {% endif %}
 
   {% if busy and job.kind == "advice" %}{# F4 #}
-  <div class="ai-advice-busy">
-    <span class="ai-spinner" aria-hidden="true"></span>
-    <span><strong>Advies wordt gemaakt</strong> <span class="muted">({{ job.service_label }})… {{ job.step }}</span><br>
-      <span class="muted">Dit kan een paar minuten duren. Je kunt intussen verder op de pagina; het advies verschijnt hier vanzelf.</span></span>
-    <form method="post" action="{{ url_for('ai.advice_stop', request_id=advice_request_id) }}" data-advice-form>
-      <button class="button button-secondary" type="submit">Stoppen</button>
-    </form>
-  </div>
+  <p class="muted">Advies wordt gemaakt met {{ job.service_label }}. Dit kan een paar minuten duren; je kunt intussen verder op de pagina en het advies verschijnt hier vanzelf.</p>
+  {{ progress_block(advice_progress) }}
   {% else %}
   {% if job and job.kind == "advice" and job.state in ("error", "stopped") %}<p class="panel-message" role="alert">{{ job.error }}</p>{% endif %}
   <form method="post" action="{{ url_for('ai.advice_start', request_id=advice_request_id) }}" data-advice-form data-judgment-form>
@@ -80,7 +93,7 @@
       <h3><span class="skill-code">{{ s.code }}</span> {{ s.name }}
         {% if s.own %}<span class="ai-advice-own" title="Jouw oordeel">jij: niveau {{ s.own.level }}</span>{% endif %}
         <span class="ai-advice-level{% if not s.own %} is-alone{% endif %}" title="Voorgesteld niveau (AI)">advies: niveau {{ s.level }}</span></h3>
-      <div class="ai-md">{{ s.reasoning|markdown }}</div>{# spec 043 #}
+      <div class="ai-md">{{ s.reasoning|markdown }}</div>{# spec 051 #}
       {% if s.difference %}<div class="ai-advice-difference ai-md ai-md-labelled"><strong>Vergeleken met jouw oordeel:</strong> {{ s.difference|markdown }}</div>{% endif %}
       {% if s.missing %}<div class="ai-advice-missing ai-md ai-md-labelled"><strong>Nog te laten zien:</strong> {{ s.missing|markdown }}</div>{% endif %}
     </article>
@@ -96,13 +109,7 @@
     {% endfor %}
     {% if busy and job.kind == "question" %}
     <div class="ai-chat-question"><p class="feedback-meta"><strong>Jij</strong></p><div class="feedback-text ai-md">{{ job.question|markdown }}</div></div>
-    <div class="ai-advice-busy">
-      <span class="ai-spinner" aria-hidden="true"></span>
-      <span class="muted">{{ job.step }}</span>
-      <form method="post" action="{{ url_for('ai.advice_stop', request_id=advice_request_id) }}" data-advice-form>
-        <button class="button button-secondary" type="submit">Stoppen</button>
-      </form>
-    </div>
+    {{ progress_block(advice_progress) }}
     {% else %}
     {% if job and job.kind == "question" and job.state in ("error", "stopped") %}<p class="panel-message" role="alert">{{ job.error }}</p>{% endif %}
     {% if advice.can_ask %}

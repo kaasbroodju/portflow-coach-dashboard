@@ -131,7 +131,51 @@ class TestChoiceLists(Case):
         self.client.post(f"/keuzelijsten/items/{open_projects}/bewerken", data={"code": "OP", "omschrijving": "Eigen"})
         self.client.post(f"/keuzelijsten/{tracks}/open-ict")
         codes = [r[0] for r in self.sql("SELECT code FROM choice_items WHERE list_id = ? ORDER BY position", (tracks,))]
-        self.assertEqual(codes, ["OP", "Open innovatieproject", "Stage", "Minor", "Open projecten", "Afstuderen"])
+        self.assertEqual(codes, ["OP", "Open innovatieproject", "Stage", "Minor", "Duaal", "Open projecten", "Afstuderen"])
+
+    def tracks(self, path=None):
+        conn = sqlite3.connect(path or self.db_path)
+        try:
+            return [r[0] for r in conn.execute("SELECT i.code FROM choice_items i JOIN choice_lists l ON l.id = i.list_id "
+                                               "WHERE l.kind = 'track' ORDER BY i.position, i.id")]
+        finally:
+            conn.close()
+
+    def test_duaal_in_the_standard(self):   # spec 049, F1
+        self.assertEqual(self.tracks(), ["Open projecten", "Open innovatieproject", "Stage", "Minor", "Afstuderen", "Duaal"])
+        self.client.post(f"/keuzelijsten/items/{self.item('Duaal')}/verwijderen")
+        self.client.post(f"/keuzelijsten/{self.list_of('track')}/open-ict")
+        self.assertEqual(self.tracks()[-1], "Duaal")
+
+    def without_duaal(self, *extra):
+        """A database of an earlier version: Invulling without Duaal, and the setting of F2 not yet there."""
+        old = str(Path(self.tmp.name) / "old.sqlite3")
+        db.init_db(old)
+        conn = sqlite3.connect(old)
+        with conn:
+            conn.execute("DELETE FROM choice_items WHERE code = 'Duaal'")
+            conn.execute("DELETE FROM settings WHERE key = 'track_duaal_added'")
+            for query in extra:
+                conn.execute(query)
+        conn.close()
+        return old
+
+    def test_existing_dashboard_gets_duaal_once(self):   # spec 049, F2
+        old = self.without_duaal()
+        db.init_db(old)
+        self.assertEqual(self.tracks(old), ["Open projecten", "Open innovatieproject", "Stage", "Minor", "Afstuderen", "Duaal"])
+        conn = sqlite3.connect(old)
+        with conn:
+            conn.execute("DELETE FROM choice_items WHERE code = 'Duaal'")
+        conn.close()
+        db.init_db(old)
+        self.assertNotIn("Duaal", self.tracks(old))
+
+    def test_existing_duaal_is_not_added_twice(self):   # spec 049, F2
+        old = self.without_duaal("INSERT INTO choice_items (list_id, code, description, position) "
+                                 "SELECT id, 'duaal', 'Eigen', 0 FROM choice_lists WHERE kind = 'track'")
+        db.init_db(old)
+        self.assertEqual([c for c in self.tracks(old) if c.casefold() == "duaal"], ["duaal"])
 
     def test_migration_of_text_values(self):   # L6
         old = str(Path(self.tmp.name) / "old.sqlite3")
@@ -162,6 +206,7 @@ class TestChoiceLists(Case):
         self.app.extensions["portflow"].profile_dir = Path(self.tmp.name) / "profile"
         self.client.post("/instellingen/alles-verwijderen", data={"bevestiging": "VERWIJDEREN"})
         self.assertEqual(self.sql("SELECT COUNT(*) FROM choice_items WHERE code = 'PO'")[0][0], 1)
+        self.assertEqual(self.tracks()[-1], "Duaal")   # spec 049, F1
 
 
 class TestTables(Case):

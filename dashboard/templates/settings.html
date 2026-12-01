@@ -23,9 +23,35 @@
     <label class="checkbox">
       <input type="checkbox" name="always_visible" value="1" {% if always_visible %}checked{% endif %}>
       Zichtbaar verversen
-      <span class="muted">(aanbevolen: een uur voor het verlopen opent een Chrome-venster waarin je je account kiest. Uitgezet probeert de app het eerst onzichtbaar; dat blijft nu hangen op de accountkeuze van SURFconext.)</span>
+      <span class="muted">(aanbevolen: een uur voor het verlopen opent een {{ 'browservenster' if portflow.browser == 'browser' else portflow.browser ~ '-venster' }} waarin je je account kiest. Uitgezet probeert de app het eerst onzichtbaar; dat blijft nu hangen op de accountkeuze van SURFconext.)</span>
     </label>
     <button class="button button-secondary" type="submit">Opslaan</button>
+  </form>
+</section>
+
+{# Spec 045, F11: after the installation the only place to change the browsers. #}
+{% set bc = browser_choice %}
+<section class="card" id="browsers">
+  <h2>Browsers</h2>
+  <form method="post" action="{{ url_for('pages.save_browsers') }}" class="settings-form browser-form">
+    <label>Inloggen bij Portflow met
+      <select name="login_browser">
+        {% for value, label in bc.login_options %}<option value="{{ value }}"{% if value == bc.login %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <span class="muted">Geldt vanaf de volgende keer inloggen. Elke browser heeft een eigen profiel; de eerste keer log je opnieuw in met je HU-account.</span>
+    </label>
+    <label>Dashboard openen in
+      <select name="dashboard_browser" data-open-label>
+        {% for value, label, open_in in bc.dashboard_options %}<option value="{{ value }}" data-open="{{ open_in }}"{% if value == bc.dashboard %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <span class="muted">Geldt vanaf de volgende keer dat je het dashboard start.</span>
+    </label>
+    <div class="actions">
+      <button class="button button-secondary" type="submit">Opslaan</button>
+      <button class="button button-secondary" type="submit" name="openen" value="1" data-open-button>Nu openen in {{ bc.open_in }}</button>
+      {% if browsers_result == "geopend" %}<span class="ai-ok" role="status">✓ Opgeslagen en geopend in {{ bc.open_in }}</span>
+      {% elif browsers_result == "opgeslagen" %}<span class="ai-ok" role="status">✓ Opgeslagen</span>{% endif %}
+    </div>
   </form>
 </section>
 
@@ -33,8 +59,57 @@
 <section class="card" id="ai-advies">
   <h2>AI-advies</h2>
   <p class="muted">Een AI-model op deze laptop (Ollama) kan bij een evaluatie een advies over het niveau geven. Er gaan geen gegevens van de laptop af.</p>
-  <div id="ai-status" data-load-fragment="{{ url_for('ai.settings_status', model=request.args.get('model'), laptop=request.args.get('laptop')) }}"><p class="muted">Ollama controleren…</p></div>
-  <a class="button button-secondary" href="{{ url_for('ai.setup') }}">AI-advies instellen</a>
+  {# Spec 050, F1: the state of Ollama follows after the page (GET /instellingen/ollama), so the page
+     does not wait for a stopped Ollama. #}
+  <div data-load-fragment="{{ url_for('ai.settings_status', model=request.args.get('model'), laptop=request.args.get('laptop')) }}">
+    <p class="muted">Ollama controleren…</p>
+  </div>
+</section>
+
+{# Spec 044, F1: what the colours of the level labels in the tables mean. #}
+<section class="card" id="kleuren">
+  <h2>Kleuren in de tabellen</h2>
+  <p class="muted">Geldt voor de tabellen met vaardigheden op Overzicht, Evaluaties, de pagina van een student en de pagina van een evaluatie.</p>
+  <form method="post" action="{{ url_for('pages.save_level_scheme') }}" class="scheme-form">
+    {% set samples = {"none": [("plain", "1/2"), ("plain", "1/?")], "blue": [("plain", "1/2"), ("pending", "1/?")],
+                      "openict": [("n0", "-/-"), ("n1", "2"), ("n2", "1/2"), ("pending", "1/?")],
+                      "hcai": [("pm1", "–"), ("pm2", "3"), ("pm3", "3"), ("pm4", "4"), ("pending", "?")]} %}
+    {% for key, (label, _) in schemes.items() %}
+    <label class="scheme-choice"><input type="radio" name="schema" value="{{ key }}" {% if key == level_scheme %}checked{% endif %}>
+      <span class="scheme-label">{{ label }}</span>
+      <span class="scheme-samples">{% for kind, text in samples[key] %}<span class="level scheme-sample sample-{{ kind }}">{{ text }}</span>{% endfor %}</span>
+      {% if key == "hcai" %}<span class="muted scheme-note">1e peilmoment roze, 2e geel, 3e groen, 4e oranje; een peilmoment zonder niveau als –</span>{% endif %}
+    </label>
+    {% endfor %}
+    <div><button class="button button-secondary" type="submit">Opslaan</button>
+      {% if scheme_saved %}<span class="ai-ok" role="status">✓ Opgeslagen</span>{% endif %}</div>
+  </form>
+
+  {# Spec 046, F9: the colours of an open evaluation, sent to me or to a colleague. #}
+  <h3 id="kleuren-ingediend">Kleuren voor ingediend</h3>
+  <p class="muted">Een evaluatie die is ingediend maar nog niet beoordeeld (<b>?</b>), bij jou of bij een collega. Geldt voor de tabellen, de legenda en de grafieken.</p>
+  <form method="post" action="{{ url_for('pages.save_submitted_colours') }}" class="submitted-colours" data-colour-preview>
+    <table class="submitted-table">
+      <thead><tr><th scope="col">Ingediend</th><th scope="col">Achtergrond</th><th scope="col">Tekst</th><th scope="col">Vette ?</th><th scope="col">Voorbeeld</th></tr></thead>
+      <tbody>
+        {% for who, label in [("me", "bij mij"), ("other", "bij collega")] %}
+        <tr>
+          <th scope="row">{{ label }}</th>
+          {% for part, part_label in [("bg", "achtergrond"), ("text", "tekst"), ("q", "vette ?")] %}
+          {% set key = who ~ "_" ~ part %}
+          <td><input type="color" name="{{ key }}" value="{{ submitted_colours[key] }}" data-var="--{{ who }}-{{ part }}"
+                     aria-label="{{ part_label|capitalize }} van ingediend {{ label }}"
+                     title="Standaard {{ submitted_defaults[key] }}"></td>
+          {% endfor %}
+          <td><span class="level has-pending scheme-sample{% if who == 'other' %} pending-other{% endif %}">1/<b class="pending">?</b></span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div><button class="button button-secondary" type="submit">Opslaan</button>
+      <button class="button button-secondary" type="submit" name="actie" value="standaard">Standaardkleuren</button>
+      {% if submitted_saved %}<span class="ai-ok" role="status">✓ Opgeslagen</span>{% endif %}</div>
+  </form>
 </section>
 
 <section class="card" id="semesterperiode">
@@ -139,7 +214,7 @@
   <h2>Data</h2>
   <dl class="data-paths">
     <dt>Database</dt><dd><code>{{ data.database }}</code><span class="muted">Herkomst: {{ data.source }}</span></dd>
-    <dt>Chrome-profiel</dt><dd><code>{{ data.profile }}</code><span class="muted">De Portflow-login</span></dd>
+    <dt>Browserprofielen</dt><dd>{% for name, path in data.profiles %}<code>{{ path }}</code><span class="muted">{{ name }}: de Portflow-login</span>{% else %}<span class="muted">nog niet aangemaakt</span>{% endfor %}</dd>
     <dt>Reservekopieën</dt><dd><code>{{ data.backups }}</code></dd>
     <dt>Logbestand</dt><dd>{% if data.log %}<code>{{ data.log }}</code>{% else %}<span class="muted">nog niet aangemaakt</span>{% endif %}</dd>
   </dl>

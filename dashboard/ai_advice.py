@@ -10,9 +10,10 @@ import json
 import re
 import sqlite3
 import threading
+import time
 from datetime import date, datetime, timezone
 
-from . import claude_ai, db, evaluation_page, evidence, evidence_files, file_text, lef, ollama
+from . import ai_log, claude_ai, db, evaluation_page, evidence, evidence_files, file_text, lef, ollama
 from .evidence import plain_text
 from .hide_names import anonymize, numbers
 from .overview import semester_period
@@ -119,7 +120,14 @@ def laptop(database: str) -> dict:
     context = db.get_setting(database, ollama.S_CONTEXT) or ollama.DEFAULT_CONTEXT
     if context not in ollama.CONTEXTS:
         context = ollama.DEFAULT_CONTEXT
-    return {"threads": threads, "context": context, "unload": db.get_setting(database, ollama.S_UNLOAD) == "1"}
+    try:
+        wait = int(db.get_setting(database, ollama.S_WAIT) or 0)
+    except ValueError:
+        wait = 0
+    low, high = ollama.WAIT_MINUTES
+    wait = wait if low <= wait <= high else ollama.DEFAULT_WAIT
+    return {"threads": threads, "context": context, "unload": db.get_setting(database, ollama.S_UNLOAD) == "1",
+            "wait": wait}
 
 
 def model_options(database: str) -> dict:
@@ -127,7 +135,7 @@ def model_options(database: str) -> dict:
     own = laptop(database)
     num_ctx, budget = ollama.CONTEXTS[own["context"]]
     return {"num_ctx": num_ctx, "budget": budget, "num_thread": own["threads"],
-            "keep_alive": 0 if own["unload"] else None}
+            "keep_alive": 0 if own["unload"] else None, "timeout": own["wait"] * 60}
 
 
 def settings(database: str) -> tuple[str, str]:
@@ -206,7 +214,8 @@ def overview(data: dict) -> dict:
     files = {e["id"] for s in skills for e in s["evidence"] if e["raw_kind"] == "file"}
     return {"skills": len(skills), "evidence": len(evidence_ids), "files": len(files),
             "earlier": sum(len(s["earlier"]) for s in skills),
-            "feedback": sum(1 + t["replies"] for s in skills for t in s["threads"])}
+            "feedback": sum(1 + t["replies"] for s in skills for t in s["threads"] if t.get("is_request", True)),
+            "remarks": sum(1 for s in skills for t in s["threads"] if not t.get("is_request", True))}   # spec 043, F5
 
 
 def collect(conn: sqlite3.Connection, database: str, token: str | None, request_id: int, today: date,
@@ -220,12 +229,13 @@ def collect(conn: sqlite3.Connection, database: str, token: str | None, request_
     r, student_id = data["request"], data["request"]["student_id"]
     note = conn.execute("SELECT note FROM received_requests WHERE review_request_id = ?", (request_id,)).fetchone()
     feedback_text = _feedback_texts(conn, student_id, start, end)
+    feedback_short = _feedback_texts(conn, student_id, start, end, short=True)   # F36
     extra = skill_prompts(database)   # F19
 
     head = [f'Evaluatieverzoek "{r["title"]}" van {r["student"]}, ingediend {r["submitted"]}.']
     if note and _plain(note["note"]):
         head.append("Toelichting van de student:\n" + _plain(note["note"]))
-    sections, contents, images, names_only = [], [], [], []
+    sections, parts, contents, images, names_only = [], [], [], [], []
     all_evidence = {}
     for s in data["skills"]:
         lines = [f"## Vaardigheid {s['code']} ({s['name']})",
@@ -236,21 +246,19 @@ def collect(conn: sqlite3.Connection, database: str, token: str | None, request_
                  "LEF-teksten (de maatstaf):\n" + _lef_plain(s["code"])]
         if s["code"] in extra:
             lines.append(f"Waar de beoordelaar bij {s['code']} in het bijzonder op wil letten:\n{extra[s['code']]}")
-        if s["earlier"]:
-            lines.append("Eerdere beoordelingen:\n" + "\n".join(
-                f"- niveau {e['level']} op {e['date']} door {e['author']} ({e['role']}): {_plain(e['text']) or '(geen tekst)'}"
-                for e in s["earlier"]))
-        else:
-            lines.append("Eerdere beoordelingen: geen.")
-        if s["evidence"]:
-            lines.append("Bewijsstukken bij deze vaardigheid (nieuwste eerst; de inhoud staat verderop):\n" + "\n".join(
-                f"- {e['name']} ({e['kind']}, toegevoegd {e['created']})" for e in s["evidence"]))
-        else:
-            lines.append("Bewijsstukken bij deze vaardigheid: geen.")
-        threads = [feedback_text[t["id"]] for t in s["threads"] if t["id"] in feedback_text]
-        if threads:
-            lines.append("Feedbackvragen en reacties op deze bewijsstukken:\n" + "\n".join(threads))
-        sections.append("\n\n".join(lines))
+        # F36: earlier assessments and feedback can be shortened (oldest first): a full and a short form.
+        earlier = [{"full": f"- niveau {e['level']} op {e['date']} door {e['author']} ({e['role']}): "
+                            f"{_plain(e['text']) or '(geen tekst)'}",
+                    "short": f"- niveau {e['level']} op {e['date']} door {e['author']} ({e['role']}): (tekst weggelaten)"}
+                   for e in s["earlier"]]
+        evidence_line = ("Bewijsstukken bij deze vaardigheid (nieuwste eerst; de inhoud staat verderop):\n" + "\n".join(
+            f"- {e['name']} ({e['kind']}, toegevoegd {e['created']})" for e in s["evidence"])) if s["evidence"] \
+            else "Bewijsstukken bij deze vaardigheid: geen."
+        feedback = [{"full": feedback_text[t["id"]], "short": feedback_short[t["id"]]}
+                    for t in s["threads"] if t["id"] in feedback_text]   # newest first
+        part = {"core": lines, "earlier": earlier, "evidence": evidence_line, "feedback": feedback}
+        parts.append(part)
+        sections.append(_section(part, set()))
         for e in s["evidence"]:
             all_evidence.setdefault(e["id"], dict(e, skills=[]))["skills"].append(s["code"])
 
@@ -258,7 +266,7 @@ def collect(conn: sqlite3.Connection, database: str, token: str | None, request_
     total = len(all_evidence)
     for number, (evidence_id, e) in enumerate(all_evidence.items(), start=1):
         if progress:
-            progress(f"Bewijsstukken lezen ({number} van {total})")
+            progress(f"Bewijsstukken lezen ({number} van {total})", number, total)
         details, _ = detail(conn, student_id, evidence_id, token)
         if not details:
             names_only.append(e["name"])
@@ -274,9 +282,11 @@ def collect(conn: sqlite3.Connection, database: str, token: str | None, request_
                     path, mime = files.shown_file(database, conn, token, student_id, details["portfolio_id"], f["id"])
                     data_bytes = path.read_bytes()
                     if len(data_bytes) <= MAX_IMAGE_BYTES and mime in ("image/png", "image/jpeg", "image/gif", "image/webp"):
+                        placeholder = f"[afbeelding {f['name']}: meegestuurd als afbeelding {len(images) + 1}]"
                         images.append({"name": f"{e['name']} – {f['name']}", "mime": mime,
-                                       "data": base64.b64encode(data_bytes).decode()})
-                        texts.append(f"[afbeelding {f['name']}: meegestuurd als afbeelding {len(images)}]")
+                                       "data": base64.b64encode(data_bytes).decode(), "placeholder": placeholder,
+                                       "dropped": f"[afbeelding {f['name']}: niet meegestuurd, te weinig ruimte]"})
+                        texts.append(placeholder)
                         continue
                 elif file_text.readable(f["mime"]):
                     raw = files.original_bytes(conn, token, student_id, details["portfolio_id"], f["id"])
@@ -294,20 +304,46 @@ def collect(conn: sqlite3.Connection, database: str, token: str | None, request_
 
     counts = overview(data)
     return {"codes": data["codes"], "student": r["student"], "head": "\n".join(head), "sections": sections,
-            "contents": contents, "images": images, "names_only": names_only, "counts": counts}
+            "parts": parts, "contents": contents, "images": images, "names_only": names_only, "counts": counts}
 
 
-def _feedback_texts(conn, student_id: int, start: date, end: date) -> dict[int, str]:
-    from .feedback import _requests
+def _section(part: dict, shortened: set) -> str:
+    """One skill as text; the earlier assessments and feedback in `shortened` ((kind, index)) only
+    with who, role and date (F36)."""
+    lines = list(part["core"])
+    if part["earlier"]:
+        lines.append("Eerdere beoordelingen:\n" + "\n".join(
+            e["short"] if ("earlier", i) in shortened else e["full"] for i, e in enumerate(part["earlier"])))
+    else:
+        lines.append("Eerdere beoordelingen: geen.")
+    lines.append(part["evidence"])
+    if part["feedback"]:
+        lines.append("Feedbackvragen, opmerkingen en reacties op deze bewijsstukken:\n" + "\n".join(
+            t["short"] if ("feedback", i) in shortened else t["full"] for i, t in enumerate(part["feedback"])))
+    return "\n\n".join(lines)
+
+
+def _feedback_texts(conn, student_id: int, start: date, end: date, short: bool = False) -> dict[int, str]:
+    """F2: the feedback requests and (spec 043, F5) the remarks on the evidence, with their replies,
+    per top-level comment id; names are replaced later (F3). With `short` (F36) without the texts."""
+    plain_text = (lambda _text: "(tekst weggelaten)") if short else globals()["plain_text"]
+    from .feedback import ROLES, _remarks, _requests
     result = {}
     names = {r["evidence_id"]: r["name"] for r in conn.execute(
         "SELECT evidence_id, name FROM evidence_items WHERE student_id = ?", (student_id,))}
+    version = lambda c: f", bij versie {c['version']}" if c.get("version") else ""
     for request in _requests(conn, student_id, start, end):
-        lines = [f"- Feedbackvraag bij {names.get(request['evidence_id'], 'een bewijsstuk')} van {request['author_name']}: "
-                 f"{plain_text(request['text'])}"]
+        lines = [f"- Feedbackvraag bij {names.get(request['evidence_id'], 'een bewijsstuk')} van {request['author_name']}"
+                 f"{version(request)}: {plain_text(request['text'])}"]
         lines += [f"  - Reactie van {reply['author_name']} ({reply['role']}): {plain_text(reply['text'])}"
                   for reply in request["replies"]]
         result[request["comment_id"]] = "\n".join(lines)
+    for remark in _remarks(conn, student_id, start, end):
+        lines = [f"- Opmerking bij {names.get(remark['evidence_id'], 'een bewijsstuk')} van {remark['author_name']} "
+                 f"({ROLES[remark['role']]}){version(remark)}: {plain_text(remark['text'])}"]
+        lines += [f"  - Reactie van {reply['author_name']} ({ROLES[reply['role']]}): {plain_text(reply['text'])}"
+                  for reply in remark["replies"]]
+        result[remark["comment_id"]] = "\n".join(lines)
     return result
 
 
@@ -359,13 +395,66 @@ def save_judgment(database: str, request_id: int, judgment: dict) -> None:
         conn.close()
 
 
+CHARS_PER_TOKEN = 3          # F36: careful; plain Dutch text is about 4, text from files less
+IMAGE_TOKENS = 850           # F36: measured: 800x600 about 220, 1600x1200 about 830
+ANSWER_TOKENS = 1000         # F36: room for the answer: this plus ANSWER_TOKENS_PER_SKILL per skill
+ANSWER_TOKENS_PER_SKILL = 700
+
+
 def prompt(material: dict, names: dict[str, str], judgment: dict | None = None,
-           budget: int | None = None) -> tuple[str, list[dict], dict]:
-    """F3, F8, F25: the question for the model with the names replaced, within the budget, with the
-    assessor's own judgment. Returns (text, images as {'data', 'mime'}, counts)."""
-    fixed = anonymize(material["head"] + "\n\n" + "\n\n".join(material["sections"]), names)
-    room = max(0, (budget or BUDGET_CHARS) - len(fixed) - 2000)   # F8, F30
+           budget: int | None = None, max_tokens: int | None = None,
+           system_chars: int = 0) -> tuple[str, list[dict], dict]:
+    """F3, F8, F25: the question for the model with the names replaced, with the assessor's own
+    judgment. Returns (text, images as {'data', 'mime'}, counts).
+
+    With `max_tokens` (F36, a local model) everything is measured in tokens: the instruction
+    (`system_chars`), the fixed part, the contents of the evidence, the images and room for the
+    answer. What does not fit is left out in this order: images (the last first), the contents of
+    the evidence (F8), then the text of the oldest earlier assessments and feedback. Without it
+    (Claude) only the contents are limited, to `budget` characters (F8)."""
+    parts = material.get("parts") or []
+    images = list(material["images"])
+    tail = []
+    if judgment:
+        tail.append(anonymize(judgment_text(material["codes"], judgment), names))
+    tail.append("Geef nu per vaardigheid (" + ", ".join(material["codes"]) + ") het advies.")
+
+    def fixed_text(shortened: set) -> str:
+        sections = [_section(p, {(kind, rank) for (j, kind, rank) in shortened if j == i})
+                    for i, p in enumerate(parts)] if parts else material["sections"]
+        return anonymize(material["head"] + "\n\n" + "\n\n".join(sections), names)
+
+    shortened: set = set()
+    fixed = fixed_text(shortened)
+    tail_chars = sum(len(t) + 2 for t in tail)
     contents = [dict(c, text=anonymize(c["text"], names), name=anonymize(c["name"], names)) for c in material["contents"]]
+    dropped_images: list[str] = []
+    if max_tokens is None:
+        room = max(0, (budget or BUDGET_CHARS) - len(fixed) - 2000)   # F8, F30
+    else:
+        answer = ANSWER_TOKENS + ANSWER_TOKENS_PER_SKILL * len(material["codes"])
+        limit = max(0, (max_tokens - answer) * CHARS_PER_TOKEN - system_chars - tail_chars)   # characters for the rest
+        content_chars = sum(len(c["text"]) + len(c["name"]) + 20 for c in contents) + 100
+        image_chars = IMAGE_TOKENS * CHARS_PER_TOKEN
+        # 1. images, the last first (they keep their numbers)
+        while images and len(fixed) + content_chars + len(images) * image_chars > limit:
+            dropped = images.pop()
+            dropped_images.append(anonymize(dropped["name"], names))
+            for c in contents:
+                c["text"] = c["text"].replace(anonymize(dropped.get("placeholder", ""), names) or "\0",
+                                              anonymize(dropped.get("dropped", ""), names))
+        # 2. the contents of the evidence (F8), within what is left
+        room = limit - len(fixed) - len(images) * image_chars - 2000
+        # 3. the text of the oldest earlier assessments and feedback, until the fixed part fits
+        if room < 0:
+            ranked = sorted(((rank, i, kind) for i, p in enumerate(parts) for kind in ("earlier", "feedback")
+                             for rank in range(len(p[kind]))), reverse=True)   # newest is rank 0: oldest first
+            for rank, i, kind in ranked:
+                if len(fixed) + 2000 <= limit:
+                    break
+                shortened.add((i, kind, rank))
+                fixed = fixed_text(shortened)
+            room = max(0, limit - len(fixed) - 2000)
     # F8: per skill the same room, newest first; what does not fit goes with its name only.
     per_item = room // max(1, len(contents))
     shown, cut = [], []
@@ -380,17 +469,22 @@ def prompt(material: dict, names: dict[str, str], judgment: dict | None = None,
         text = text[:room - used]
         used += len(text)
         shown.append(f"### {c['name']} (bij {', '.join(c['skills'])})\n{text}")
-    parts = [fixed]
+    result = [fixed]
     if shown:
-        parts.append("# Inhoud van de bewijsstukken\n\n" + "\n\n".join(shown))
+        result.append("# Inhoud van de bewijsstukken\n\n" + "\n\n".join(shown))
     if cut:
-        parts.append("Van deze bewijsstukken past de inhoud niet; alleen de naam: " + ", ".join(cut))
-    if judgment:
-        parts.append(anonymize(judgment_text(material["codes"], judgment), names))
-    parts.append("Geef nu per vaardigheid (" + ", ".join(material["codes"]) + ") het advies.")
+        result.append("Van deze bewijsstukken past de inhoud niet; alleen de naam: " + ", ".join(cut))
+    if dropped_images:
+        result.append("Deze afbeeldingen zijn niet meegestuurd (te weinig ruimte): " + ", ".join(dropped_images))
+    result += tail
     counts = dict(material["counts"], cut=len(cut), names_only=[anonymize(n, names) for n in material["names_only"]],
-                  images=len(material["images"]))
-    return "\n\n".join(parts), [{"data": i["data"], "mime": i["mime"]} for i in material["images"]], counts
+                  images=len(images), images_dropped=len(dropped_images), shortened=len(shortened))   # F39
+    return "\n\n".join(result), [{"data": i["data"], "mime": i["mime"]} for i in images], counts
+
+
+def estimated_tokens(text: str, images: list, system_chars: int = 0) -> int:
+    """F36: the estimate used above, for the log and the tests."""
+    return (len(text) + system_chars) // CHARS_PER_TOKEN + len(images) * IMAGE_TOKENS
 
 
 def check(answer: dict, codes: list[str]) -> list[dict]:
@@ -500,6 +594,84 @@ def _history(row, question: str) -> list[dict]:
     return messages
 
 
+# Too much material for the model (F37, F38) ----------------------------------------------------------
+
+_TOO_LARGE = re.compile(r"request \((\d+) tokens\) exceeds the available context size \((\d+) tokens\)")
+CONTEXT_LABELS = {"weinig": "Weinig", "normaal": "Normaal", "veel": "Veel"}
+
+
+def too_large(error: "ollama.OllamaError") -> tuple[int, int] | None:
+    """F37: (asked, available) tokens when Ollama says the question does not fit, else None."""
+    found = _TOO_LARGE.search(f"{error.message} {error.detail}")
+    return (int(found.group(1)), int(found.group(2))) if found else None
+
+
+def too_large_message(options: dict) -> str:
+    """F38: the message when it still does not fit, with the chosen setting."""
+    chosen = next((CONTEXT_LABELS[k] for k, (num_ctx, _) in ollama.CONTEXTS.items() if num_ctx == options.get("num_ctx")),
+                  "deze")
+    advice = ("Kies Veel bij Instellingen › AI-advies › De laptop ontlasten, of probeer een ander model."
+              if chosen != "Veel" else "Probeer een ander model.")
+    return f"Het materiaal van dit verzoek past niet bij de instelling {chosen}. {advice}"
+
+
+# Progress (F34, F35) ------------------------------------------------------------------------------------
+
+CHARS_PER_SKILL = 1800      # F34: about the length of the advice per skill (seen in the trials)
+ANSWER_CHARS = 800          # F34: about the length of an answer to a follow-up question
+PREVIEW_LINES = 6
+PREVIEW_CHARS = 420          # F35: about five lines in the box
+_KEY = {"onderbouwing": "", "ontbreekt": "Nog te laten zien: ", "verschil": "Vergeleken met jouw oordeel: "}
+
+
+def readable(raw: str, names: dict[str, str] | None = None, lines: int = PREVIEW_LINES) -> str:
+    """F35: the last lines of what the model is writing, as plain text: the JSON of the answer left
+    out, the names put back (F23)."""
+    text = raw or ""
+    if text.lstrip().startswith("{"):
+        text = re.sub(r'^\s*\{\s*"vaardigheden"\s*:\s*\[\s*', "", text)
+        text = re.sub(r'\{\s*"code"\s*:\s*"(\w*)"?\s*,?\s*', lambda m: f"\n{m.group(1)}: ", text)
+        text = re.sub(r'"niveau"\s*:\s*(\d)\s*,?\s*', r"niveau \1. ", text)
+        text = re.sub(r'"?\s*,?\s*"(onderbouwing|ontbreekt|verschil)"\s*:\s*"?',
+                      lambda m: "\n" + _KEY[m.group(1)], text)
+        text = re.sub(r'"?\s*\}\s*,?\s*', "\n", text)
+        text = re.sub(r"\]\s*\}?\s*$", "", text)
+        text = text.replace("\\n", "\n").replace('\\"', '"').replace("\\\\", "\\")
+    shown = restore("\n".join([line.strip() for line in text.splitlines() if line.strip()][-lines:]), names or {})
+    if len(shown) > PREVIEW_CHARS:   # the newest part, from a word on
+        tail = shown[-PREVIEW_CHARS:]
+        shown = "…" + tail[tail.find(" ") + 1:] if " " in tail else "…" + tail
+    return shown
+
+
+def progress_view(job: dict, now: float) -> dict:
+    """F34: where the model is, as a phase, an estimated percentage and words; F35: the text."""
+    phase = job.get("phase", "collect")
+    total = duration(round(now - job.get("started_at", now)))
+    claude = job.get("service") == "claude"
+    if phase == "collect":
+        done, count = job.get("collect_done", 0), job.get("collect_total", 0)
+        percent = 2 + 8 * (done / count if count else 0)
+        label, detail = "Materiaal verzamelen", job.get("step", "")
+    elif phase == "read":
+        waited = now - job.get("phase_at", now)
+        percent = 10 + 30 * (1 - 2.718281828 ** (-waited / 90))
+        label = "Claude leest het materiaal" if claude else "Het model leest het materiaal"
+        detail = (job["note"] + " " if job.get("note") else "") + f"bezig sinds {duration(round(waited))}"   # F37
+        if not claude and job.get("timeout"):
+            detail += f"; het dashboard wacht hoogstens {round(job['timeout'] / 60)} min op een teken van leven"
+    else:
+        chars = job.get("chars", 0)
+        expected = max(1, job.get("expected_chars", ANSWER_CHARS))
+        percent = 40 + 58 * min(1.0, chars / expected)
+        label = "Antwoord schrijven" if job.get("kind") == "question" else "Advies schrijven"
+        silent = round(now - job.get("last_at", now))
+        detail = (f"ongeveer {chars:,} tekens geschreven".replace(",", ".")
+                  + (f", laatste woord {duration(silent)} geleden" if silent >= 2 else ", schrijft nu"))
+    return {"percent": round(min(percent, 98)), "label": label, "detail": detail, "total": total,
+            "preview": readable(job.get("raw", ""), job.get("names")) if phase == "write" else ""}
+
+
 # Running in the background (F4) ------------------------------------------------------------------------
 
 class Jobs:
@@ -526,7 +698,8 @@ class Jobs:
             if job and job["state"] == "running":
                 return False
             self.jobs[request_id] = {"state": "running", "kind": "question", "step": "Antwoord wordt gemaakt…", "error": "",
-                                     "question": question, "cancel": threading.Event()}
+                                     "question": question, "cancel": threading.Event(), "phase": "read",
+                                     "started_at": time.time(), "phase_at": time.time()}
         threading.Thread(target=self._ask, args=(request_id, question), daemon=True).start()
         return True
 
@@ -534,6 +707,7 @@ class Jobs:
         import time
         cancel = self.jobs[request_id]["cancel"]
         conn = db.connect(self.database)
+        what, phase, started, failure = "vervolgvraag", "voorbereiden", None, None
         try:
             row = conn.execute("SELECT * FROM ai_advice WHERE review_request_id = ?", (request_id,)).fetchone()
             if row is None or not row["prompt"]:
@@ -545,10 +719,15 @@ class Jobs:
             history = _history(row, question_anon)
             started = time.monotonic()
 
-            def written(*_):
-                self._set(request_id, step=f"Antwoord wordt gemaakt… ({int(time.monotonic() - started)} s)")
+            self._set(request_id, names=names, expected_chars=ANSWER_CHARS, service=row["service"],
+                      timeout=model_options(self.database)["timeout"])
 
+            def written(text=""):   # F34, F35
+                self._wrote(request_id, text)
+
+            phase = "het antwoord"
             if row["service"] == "claude":
+                what = f"vervolgvraag aan Claude ({claude_ai.MODEL})"
                 if not claude_ai.ready(self.database):
                     raise ollama.OllamaError("Claude is niet meer ingesteld. Open AI-advies instellen.")
                 answer = claude_ai.chat(claude_ai.key(self.database), system_prompt(self.database), row["prompt"], None,
@@ -556,21 +735,29 @@ class Jobs:
             else:
                 url, _model = settings(self.database)
                 options = model_options(self.database)   # F29-F31
+                what = (f"vervolgvraag aan {row['model']} op {url} ({options['num_thread']} kernen, "
+                        f"{options['num_ctx']} tokens{', daarna uit het geheugen' if options['keep_alive'] == 0 else ''})")
                 answer = ollama.chat(url, row["model"], system_prompt(self.database), row["prompt"], None, history=history,
                                      num_ctx=options["num_ctx"], num_thread=options["num_thread"],
-                                     keep_alive=options["keep_alive"], cancel=cancel, progress=written)
+                                     keep_alive=options["keep_alive"], timeout=options["timeout"], cancel=cancel,
+                                     progress=written)
             if not answer:
                 raise ollama.OllamaError("Het model gaf geen antwoord. Probeer het opnieuw.")
             add_turn(self.database, request_id, question, question_anon, answer, round(time.monotonic() - started))
-            self._set(request_id, state="done", step="Klaar")
+            end = {"state": "done", "step": "Klaar"}
         except ollama.OllamaError as error:
-            self._set(request_id, state="stopped" if cancel.is_set() else "error", error=error.message)
-        except Exception:
+            failure = error
+            end = {"state": "stopped" if cancel.is_set() else "error", "error": error.message}
+        except Exception as error:
             import logging
             logging.getLogger(__name__).exception("AI follow-up failed")
-            self._set(request_id, state="error", error="Er ging iets mis bij het beantwoorden van de vraag.")
+            failure = ollama.OllamaError("onverwachte fout in het dashboard", type(error).__name__)
+            end = {"state": "error", "error": "Er ging iets mis bij het beantwoorden van de vraag."}
         finally:
             conn.close()
+        # Spec 042: the log line first, then the end state, so nothing is written after "done"/"stopped".
+        self._log_end("Vervolgvraag", request_id, what, failure, cancel, started, phase)
+        self._set(request_id, **end)
 
     def start(self, request_id: int, service: str = "lokaal", model: str | None = None,
               judgment: dict | None = None) -> bool:
@@ -586,7 +773,7 @@ class Jobs:
             label = f"{SERVICES[service]} · {model}" if service == "lokaal" else SERVICES[service]
             self.jobs[request_id] = {"state": "running", "kind": "advice", "step": "Materiaal verzamelen…", "error": "",
                                      "service": service, "choice": choice_key(service, model), "service_label": label,
-                                     "cancel": threading.Event()}
+                                     "cancel": threading.Event(), "phase": "collect", "started_at": time.time()}
         threading.Thread(target=self._run, args=(request_id, service, model, judgment), daemon=True).start()
         return True
 
@@ -601,11 +788,36 @@ class Jobs:
         with self.lock:
             self.jobs[request_id].update(values)
 
+    def _wrote(self, request_id: int, text: str) -> None:
+        """F34, F35: the model wrote more; remember how much, when, and the text so far."""
+        now = time.time()
+        with self.lock:
+            job = self.jobs[request_id]
+            if job.get("phase") != "write":
+                job.update(phase="write", phase_at=now)
+            job.update(chars=len(text), last_at=now, raw=text[-20000:])
+
+    def _log_end(self, topic: str, request_id: int, what: str, error: "ollama.OllamaError | None", cancel,
+                 started: float | None, phase: str) -> None:
+        """Spec 042: one line when an advice or a follow-up question ends: done, stopped or failed, with
+        the request number (no names or content, F6) and the duration."""
+        import time
+        took = f" na {round(time.monotonic() - started)} s" if started else ""
+        if error is None:
+            ai_log.add(self.database, topic, True, f"Verzoek {request_id}: {what}; klaar{took}")
+        elif cancel.is_set():
+            ai_log.add(self.database, topic, False, f"Verzoek {request_id}: {what}; gestopt door de gebruiker{took}")
+        else:
+            ai_log.add(self.database, topic, False, f"Verzoek {request_id}: {what}; mislukt bij {phase}{took}: {error.message}",
+                       error.detail)
+
     def _run(self, request_id: int, service: str, model: str | None = None, judgment: dict | None = None) -> None:
         cancel = self.jobs[request_id]["cancel"]
         url, default = settings(self.database)
         model = model or default
         conn = db.connect(self.database)
+        what = f"advies met {model} op {url}" if service != "claude" else f"advies met Claude ({claude_ai.MODEL})"
+        phase, started, failure = "de controle van het model", None, None
         try:
             if service == "claude":
                 api_key, model, vision = claude_ai.key(self.database), claude_ai.MODEL, True
@@ -616,40 +828,79 @@ class Jobs:
                     raise ollama.OllamaError(f"Het model {model} staat niet in Ollama. Open de wizard AI-advies instellen.")
                 vision = "vision" in ollama.capabilities(url, model)
 
-            def step(text):
+            def step(text, done=None, total=None):
                 if cancel.is_set():
                     raise ollama.OllamaError("Gestopt.")
-                self._set(request_id, step=text)
+                self._set(request_id, step=text, **({"collect_done": done, "collect_total": total} if total else {}))
 
+            phase = "het verzamelen van het materiaal"
             material = collect(conn, self.database, self.token_source(), request_id, date.today(), step, vision=vision)
             names = replacements(conn, material["student"])
             options = model_options(self.database)   # F29-F31, fixed at the start of this advice (F32)
-            text, images, counts = prompt(material, names, judgment, options["budget"] if service != "claude" else None)
+            system = system_prompt(self.database)
+            local = service != "claude"
+            max_tokens = options["num_ctx"] if local else None   # F36: measured in tokens for a local model
+            text, images, counts = prompt(material, names, judgment, max_tokens=max_tokens, system_chars=len(system))
+            # Spec 042: numbers only (F6)
+            what += (f" ({len(material['codes'])} vaardighe{'id' if len(material['codes']) == 1 else 'den'}, "
+                     f"{len(material['contents'])} bewijsstukken, {len(images)} afbeeldingen, {len(text)} tekens"
+                     + (f", {counts['cut']} alleen met naam" if counts.get("cut") else "")
+                     + ("" if service == "claude" else f"; {options['num_thread']} kernen, {options['num_ctx']} tokens"
+                        + (", daarna uit het geheugen" if options["keep_alive"] == 0 else "")) + ")")
             step("Advies schrijven…")
-            import time
+            phase = "het schrijven van het advies"
             started = time.monotonic()
+            self._set(request_id, phase="read", phase_at=time.time(), names=names, timeout=options["timeout"],
+                      expected_chars=CHARS_PER_SKILL * len(material["codes"]))   # F34
 
-            def written(*_):
-                self._set(request_id, step=f"Advies schrijven… ({int(time.monotonic() - started)} s)")
+            def written(text=""):   # F34, F35
+                self._wrote(request_id, text)
 
             if service == "claude":
-                answer = claude_ai.chat(api_key, system_prompt(self.database), text, schema(material["codes"], bool(judgment)), images=images,
+                answer = claude_ai.chat(api_key, system, text, schema(material["codes"], bool(judgment)), images=images,
                                         cancel=cancel, progress=written)
             else:
-                answer = ollama.chat(url, model, system_prompt(self.database), text, schema(material["codes"], bool(judgment)), images=[i["data"] for i in images],
-                                     num_ctx=options["num_ctx"], num_thread=options["num_thread"],
-                                     keep_alive=options["keep_alive"], cancel=cancel, progress=written)
+                def ask_local(text, images):
+                    return ollama.chat(url, model, system, text, schema(material["codes"], bool(judgment)),
+                                       images=[i["data"] for i in images], num_ctx=options["num_ctx"],
+                                       num_thread=options["num_thread"], keep_alive=options["keep_alive"],
+                                       timeout=options["timeout"], cancel=cancel, progress=written)
+                try:
+                    answer = ask_local(text, images)
+                except ollama.OllamaError as error:
+                    sizes = too_large(error)
+                    if sizes is None or cancel.is_set():
+                        raise
+                    # F37: once more with less material, in proportion to how much too large it was
+                    asked, room = sizes
+                    max_tokens = int(max_tokens * room / asked * 0.9)
+                    ai_log.add(self.database, "Advies", False, f"Verzoek {request_id}: te veel materiaal voor het model "
+                               f"({asked} van {room} tokens); opnieuw met minder", error.detail or error.message)
+                    text, images, counts = prompt(material, names, judgment, max_tokens=max_tokens, system_chars=len(system))
+                    self._set(request_id, phase="read", phase_at=time.time(), note="Te veel materiaal; opnieuw met minder…")
+                    try:
+                        answer = ask_local(text, images)
+                    except ollama.OllamaError as again:
+                        if too_large(again) is None:
+                            raise
+                        raise ollama.OllamaError(too_large_message(options), again.message) from None   # F38
+            phase = "het controleren van het antwoord"
             save(self.database, request_id, model, check(answer, material["codes"]), counts, service,
                  round(time.monotonic() - started), text, names, judgment)
-            self._set(request_id, state="done", step="Klaar")
+            end = {"state": "done", "step": "Klaar"}
         except ollama.OllamaError as error:
-            self._set(request_id, state="stopped" if cancel.is_set() else "error", error=error.message)
-        except Exception:
+            failure = error
+            end = {"state": "stopped" if cancel.is_set() else "error", "error": error.message}
+        except Exception as error:
             import logging
             logging.getLogger(__name__).exception("AI advice failed")
-            self._set(request_id, state="error", error="Er ging iets mis bij het maken van het advies.")
+            failure = ollama.OllamaError("onverwachte fout in het dashboard", type(error).__name__)
+            end = {"state": "error", "error": "Er ging iets mis bij het maken van het advies."}
         finally:
             conn.close()
+        # Spec 042: the log line first, then the end state, so nothing is written after "done"/"stopped".
+        self._log_end("Advies", request_id, what, failure, cancel, started, phase)
+        self._set(request_id, **end)
 
 
 # The trial question of the wizard (F12, step 4) ------------------------------------------------------------
@@ -665,7 +916,8 @@ def trial(url: str, model: str, system: str = SYSTEM, options: dict | None = Non
     import time
     options = options or {}
     started = time.monotonic()
-    answer = ollama.chat(url, model, system, TRIAL, schema(["PL"], difference=False), num_ctx=4096, timeout=600,
-                         num_thread=options.get("num_thread"), keep_alive=options.get("keep_alive"))
+    answer = ollama.chat(url, model, system, TRIAL, schema(["PL"], difference=False), num_ctx=4096,
+                         timeout=options.get("timeout", 600), num_thread=options.get("num_thread"),
+                         keep_alive=options.get("keep_alive"))
     advice = check(answer, ["PL"])
     return {"seconds": round(time.monotonic() - started), "level": advice[0]["level"]}

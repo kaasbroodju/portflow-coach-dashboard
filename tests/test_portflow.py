@@ -48,9 +48,11 @@ class FakeBrowser:
     def __init__(self):
         self.script = []
         self.calls = []
+        self.browsers = []
 
-    def __call__(self, canvas_url, profile_dir, *, headless, timeout_s, validate, cancel):
+    def __call__(self, canvas_url, profile_dir, *, headless, timeout_s, validate, cancel, browser="chrome"):
         self.calls.append("headless" if headless else "visible")
+        self.browsers.append((browser, Path(profile_dir).name))
         outcome = self.script.pop(0)
         if isinstance(outcome, LoginError):
             raise outcome
@@ -71,6 +73,7 @@ class ConnectionTestCase(unittest.TestCase):
         self.conn = PortflowConnection(
             self.database, self.store, self.dir / "profile",
             capture=self.browser, api=self.api, now=lambda: self.clock[0], spawn=lambda work: work(),
+            login_browsers=lambda: ["chrome"],
         )
 
     def tearDown(self):
@@ -273,6 +276,7 @@ class TestRefresh(ConnectionTestCase):
         self.assertIsNone(self.conn.token)
 
         other = PortflowConnection(self.database, self.store, self.dir / "p", capture=self.browser,
+                                   login_browsers=lambda: ["chrome"],
                                    api=self.api, now=lambda: self.clock[0], spawn=lambda w: w())
         other.store.save(self.fresh_token())
         other.start_up()
