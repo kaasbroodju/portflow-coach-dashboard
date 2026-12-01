@@ -78,6 +78,21 @@
     });
   }
 
+  // Spec 047, F7: "Verversen" is updated in place (attributes and text), so the spinning icon
+  // (CSS, driven by aria-busy) keeps turning instead of restarting at every update.
+  function updateRefresh(html) {
+    const button = document.querySelector("#refresh button.refresh-button");
+    const template = document.createElement("template");
+    template.innerHTML = html.trim();
+    const fresh = template.content.querySelector("button.refresh-button");
+    if (!button || !fresh) return replace("refresh", html);
+    for (const name of ["aria-busy", "title", "disabled"]) {
+      if (fresh.hasAttribute(name)) button.setAttribute(name, fresh.getAttribute(name));
+      else button.removeAttribute(name);
+    }
+    button.querySelector(".status-text").innerHTML = fresh.querySelector(".status-text").innerHTML;
+  }
+
   function replace(id, html, keepOpen) {
     const old = document.getElementById(id);
     if (!old) return;
@@ -150,7 +165,7 @@
         replace("portflow-banner", status.banner_html);
         replace("sidebar-user", status.user_html);
         replace("topbar-avatar", status.avatar_html);
-        replace("refresh", status.refresh_html);
+        updateRefresh(status.refresh_html);
       }
       if (!typing) fingerprint = status.fingerprint;
     } catch {
@@ -170,11 +185,22 @@
   // on Overzicht and Beheer › Studenten (after filters and search), the table on Evaluaties, the
   // student of a student page or an evaluation page. A page without students sends none and no
   // "scherm": then everyone is fetched (F4).
+  // Spec 047, F4: Shift+click fetches these students fully instead of only the changed ones.
+  let refreshFull = false;
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("form.refresh button")) refreshFull = event.shiftKey;
+  }, true);
   document.addEventListener("submit", (event) => {
     const form = event.target;
     if (!form.matches("form.refresh")) return;
     sessionStorage.setItem(REFRESH_KEY, String(Date.now()));
-    form.querySelectorAll("input[name=student], input[name=scherm]").forEach((el) => el.remove());
+    form.querySelectorAll("input[name=student], input[name=scherm], input[name=full]").forEach((el) => el.remove());
+    if (refreshFull) {
+      const full = document.createElement("input");
+      full.type = "hidden"; full.name = "full"; full.value = "1";
+      form.appendChild(full);
+      refreshFull = false;
+    }
     const add = (value) => {
       const input = document.createElement("input");
       input.type = "hidden"; input.name = "student"; input.value = value;

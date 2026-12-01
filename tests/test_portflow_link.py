@@ -56,6 +56,9 @@ class FakeApi:
     def portfolio_requests(self, token, portfolio_id, **retry):   # spec 046, F10
         return 200, []
 
+    def reviews(self, token, portfolio_id, **retry):   # spec 047
+        return 200, []
+
     def received_invitations(self, token, own, **retry):
         return 200, []
 

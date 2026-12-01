@@ -43,6 +43,7 @@ class FakeApi:
         self.calls = []
         self.invitations = []
         self.requests_by_portfolio = {}
+        self.reviews_by_portfolio = {}   # spec 047
         self.results = {}
         self.shares = []
         self.shares_status = 200
@@ -60,7 +61,12 @@ class FakeApi:
         return self.results.get(request_id, (404, None))
 
     def portfolio_requests(self, token, portfolio_id, **retry):   # spec 046, F10
+        self.calls.append(("requests", portfolio_id))
         return self.requests_by_portfolio.get(portfolio_id, (200, []))
+
+    def reviews(self, token, portfolio_id, **retry):   # spec 047
+        self.calls.append(("reviews", portfolio_id))
+        return self.reviews_by_portfolio.get(portfolio_id, (200, []))
 
     def received_invitations(self, token, own, **retry):
         return 200, self.invitations
@@ -194,8 +200,10 @@ class TestFetchRound(FetchTestCase):
         student = self.add_student("Sem Bakker", [101], 11)
         self.skill_goals(101)
         self.api.items[(101, 1)] = (200, [item("teacher", "b", "2026-10-01")])
+        self.api.reviews_by_portfolio[101] = (200, [{"id": 1, "updated_at": "2026-10-01T10:00:00Z"}])
         self.fetcher.start()
         self.api.items[(101, 1)] = (200, [])
+        self.api.reviews_by_portfolio[101] = (200, [])   # spec 047, F1: the review was removed
         self.fetcher.start()
         self.assertEqual(self.sql("SELECT COUNT(*) FROM evaluations WHERE student_id = ?", (student,)), [(0,)])
 
@@ -215,7 +223,7 @@ class TestFetchRound(FetchTestCase):
         self.fetcher.start()
         self.api.goals_by_portfolio[101] = (401, None)
         self.connection.token = "token"
-        self.fetcher.start()
+        self.fetcher.start(full=True)   # spec 047, F4: unchanged, so only a full round asks for the goals
         self.assertTrue(self.connection.unauthorized)
         self.assertEqual(self.sql("SELECT COUNT(*) FROM evaluations WHERE student_id = ?", (student,)), [(1,)])
 
@@ -227,7 +235,7 @@ class TestFetchRound(FetchTestCase):
         self.api.items[(102, 1)] = (200, [item("teacher", "b", "2026-10-01")])
         self.fetcher.start()
         self.api.goals_by_portfolio[102] = (500, None)
-        self.fetcher.start()
+        self.fetcher.start(full=True)   # spec 047, F4
         self.assertEqual(json.loads(db.get_setting(self.database, S_LAST_FETCH_FAILED)), ["Noor Peters"])
         self.assertEqual(self.sql("SELECT COUNT(*) FROM evaluations WHERE student_id = ?", (bad,)), [(1,)])
         self.assertIsNotNone(self.sql("SELECT fetched_at FROM students WHERE id = ?", (ok,))[0][0])

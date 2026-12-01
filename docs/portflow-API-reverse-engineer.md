@@ -139,6 +139,14 @@ teruggeeft op basis van alleen het token. In plaats daarvan:
   lengte van de ontvangen pagina** als stop-conditie in plaats van een aangenomen
   constante, om deze quirk niet te hoeven kennen.
 
+  *Live nagekeken (alleen lezend):* `goals`, `feedback-items`, `invitations/received`,
+  `collections` en `progress-review/reviews` (Morris, 2026-11-23), en `progress-review/requests` en
+  `collections/{id}/evidence` (2026-12-01) houden zich aan `per_page`: 1, 2 en 50 gaven precies zoveel
+  items; zonder `per_page` 25. Het dashboard stopt bij deze endpoints bij een pagina korter dan 50,
+  zonder extra aanroep voor een lege pagina (`portflow_api.get_all_pages`,
+  [spec 047](../features/047-sneller-verversen/spec.md)). Alleen `shared-with-me` bladert door tot een
+  lege pagina.
+
 - **Foutafhandeling (zoals toegepast in deze scripts):**
   - `401 Unauthorized` → token is verlopen/ongeldig. Geen retry; gebruiker moet een
     nieuw token ophalen (opnieuw inloggen via browser).
@@ -620,7 +628,21 @@ Een verzoek staat dus **open** zolang `not_started_invitations_count + in_progre
 
 Gevonden in de openbare JavaScript van de Portflow-webapp (de pagina "Samenvatting" van een verzoek). Velden: `id`, `title`, `note`, `scored`, `created_at`, `suggested_due_date`, `requester` (gebruiker), `criteria` (resultaten per doel met `aggregated_scores` per rol en `level_set`) en **`reviewers`**: per ontvanger `{reviewer: {id, name, user_type, current_role, …}, status}`, met `status` `not_started`, `in_progress`, `submitted` of `denied`. Hier staat dus ook de collega die nog **niet** is begonnen (op [§4.13](#413-get-portfoliosportfolio_idprogress-reviewrequestsreview_request_idreviews--beoordelingen-binnen-één-verzoek-gevonden-2026-11-30) niet). De student zelf staat er ook in (status van de zelfevaluatie). `current_role` gaf in de test ook voor een docent `student`; vertrouw daar niet op. Het dashboard gebruikt dit endpoint voor de namen bij een open verzoek (`portflow_fetch.open_reviewers`).
 
-Andere `progress-review`-paden uit dezelfde bundel (niet getest): `GET …/progress-review/reviews`, `GET …/progress-review/reviews/{id}`, `GET …/progress-review/goals/{id}/results`, `GET …/progress-review/criteria/{id}/evaluations` en `…/results`. Schrijvende paden (niet gebruiken): `POST …/requests`, `DELETE …/requests/{id}`, `POST …/invitations/{id}/deny`, `PUT`/`POST …/reviews/{id}[/submit]`.
+Andere `progress-review`-paden uit dezelfde bundel (niet getest): `GET …/progress-review/reviews/{id}`, `GET …/progress-review/goals/{id}/results`, `GET …/progress-review/criteria/{id}/evaluations` en `…/results`. Schrijvende paden (niet gebruiken): `POST …/requests`, `DELETE …/requests/{id}`, `POST …/invitations/{id}/deny`, `PUT`/`POST …/reviews/{id}[/submit]`.
+
+### 4.15 `GET /portfolios/{portfolio_id}/progress-review/reviews` — alle ingediende reviews op een portfolio (gevonden 2026-11-23)
+
+Gevonden in het zijproject P2M en live gecontroleerd door Morris op 2026-11-23 (alleen lezen, bij 3 studenten). Geeft per portfolio **alle ingediende reviews**: de zelfevaluaties van de student (`role: "self"`) én de beoordelingen van **alle** beoordelaars (`coach`, `teacher`, `assessor`, `supervisor`, …), niet alleen die van de ingelogde gebruiker. Elk `review_request_id` uit de feedback items (§4.5) kwam erin voor. Alleen ingediende reviews (`invitation.status: "submitted"`); concepten en uitnodigingen die nog niet zijn begonnen staan er niet in.
+
+**Paginering:** `page` en `per_page` (max. 50; zonder `per_page` 25). `order_by` en `order_direction` worden **genegeerd**; de volgorde is niet op datum. Haal dus alle pagina's op.
+
+**Velden per review:** `id`, `invitation_id`, `role`, `scored`, `comment` (HTML), `created_at`, `updated_at`, `invitation` (`id`, `reviewer_id`, `review_request_id`, `review_request_note`, `portfolio_id`, `status`, `submitted_at`, `denied_at`, `created_at`, `updated_at`, `review_request_title`, `suggested_due_date`) en `reviewer` (`name`, `user_type`, `id`, `current_role`, `profile_picture_url`, …). `updated_at` verandert als een review na het indienen wordt aangepast.
+
+`GET /portfolios/{portfolio_id}/progress-review/reviews/{id}` geeft één review met daarnaast `criterion_evaluations` (per `criterion_id`: `level`, `score`, `comment`) en `criteria` (met `goal_id`).
+
+Het dashboard gebruikt dit endpoint, samen met §4.12, om te zien of er bij een student iets is veranderd sinds de vorige ophaalronde (`portflow_fetch.portfolio_signature`, [spec 047](../features/047-sneller-verversen/spec.md)).
+
+---
 
 ### 4.7 `GET /portfolios/{portfolio_id}/evidence/{evidence_id}` — bewijsstuk (details)
 

@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS students (
 CREATE TABLE IF NOT EXISTS student_portfolios (
     student_id   INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
     portfolio_id INTEGER NOT NULL,
+    signature    TEXT,                     -- spec 047: fingerprint of reviews and requests at the last full fetch
     PRIMARY KEY (student_id, portfolio_id)
 );
 
@@ -155,6 +156,9 @@ CREATE TABLE IF NOT EXISTS evaluations (
     open_reviewers        TEXT,               -- spec 046, F11: JSON list of names still to review (self rows of open requests)
     is_demo               INTEGER NOT NULL DEFAULT 0
 );
+-- Spec 047: without these, every lookup per student or per request reads the whole table.
+CREATE INDEX IF NOT EXISTS idx_evaluations_student ON evaluations (student_id);
+CREATE INDEX IF NOT EXISTS idx_evaluations_request ON evaluations (review_request_id);
 
 -- Evidence of a student (spec 034), fetched when his page is opened; replaced per student.
 -- skills: the codes OC ... RE it is linked to, comma separated; other = 1 when linked to no skill.
@@ -275,6 +279,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE students ADD COLUMN notes TEXT")
     if "is_hidden" not in columns:
         conn.execute("ALTER TABLE students ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 0")   # spec 019, F4
+    if "signature" not in {row["name"] for row in conn.execute("PRAGMA table_info(student_portfolios)")}:
+        conn.execute("ALTER TABLE student_portfolios ADD COLUMN signature TEXT")   # spec 047
     evaluation_columns = {row["name"] for row in conn.execute("PRAGMA table_info(evaluations)")}
     if "text" not in evaluation_columns:
         conn.execute("ALTER TABLE evaluations ADD COLUMN text TEXT")   # spec 037, F1

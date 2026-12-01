@@ -183,7 +183,8 @@ class TestStudentsWithANewRequest(FetchTestCase):   # spec 041, F9
         self.assertEqual(self.goals_fetched(), [101, 102])            # the screen first, then the request
         self.api.calls.clear()
         self.fetcher.start([self.on_screen], screen=True)              # now fetched after the request: up to date
-        self.assertEqual(self.goals_fetched(), [101])
+        self.assertEqual([c[1] for c in self.api.calls if c[0] == "reviews"], [101])   # only the screen
+        self.assertEqual(self.goals_fetched(), [])                     # spec 047: and unchanged
 
     def test_older_requests_and_other_statuses_do_not_add_a_student(self):   # F9
         self.api.invitations = [invitation(7, user_id=12, created="2026-11-01T09:00:00.000Z"),         # before the fetch

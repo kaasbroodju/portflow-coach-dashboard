@@ -396,8 +396,10 @@ a { color: inherit; }
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 .refresh-failed { color: #8e5a49; cursor: help; }
-.is-spinning { animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
+/* Spec 047, F7: spins while a round runs; app.js only changes aria-busy and the text, so the icon
+   is never replaced mid-turn. Counter-clockwise, like the arrows of the icon. */
+.refresh-button[aria-busy="true"] .refresh-icon { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(-360deg); } }
 
 /* Student overview (spec 001) ------------------------------------------------------- */
 
