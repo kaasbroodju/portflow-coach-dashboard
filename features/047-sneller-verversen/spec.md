@@ -1,6 +1,6 @@
 # 047 – Sneller verversen: alleen ophalen wat veranderd is
 
-**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
+**Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-12-01
 
 ## Doel
@@ -106,3 +106,4 @@ Geen nieuw scherm en geen nieuwe knop. Alleen de knop Verversen in de bovenbalk 
 - 2026-12-01 – live nagekeken (alleen lezen): `progress-review/requests` en `collections/{id}/evidence` houden zich aan `per_page` (1, 2 en 50 gaven precies zoveel items), dus stoppen bij een korte pagina geldt voor alle endpoints van `get_all_pages`
 - 2026-12-01 – gebouwd: `portflow_api.reviews` en stoppen bij een korte pagina; vingerafdruk in `student_portfolios.signature` (`portflow_fetch.portfolio_signature`), besluit in `portflow_fetch.is_unchanged`; controle van alle portfolio's tegelijk in `Fetcher._check`, die de verzoekenlijst doorgeeft aan het volledig ophalen; `_mark_checked` (F5); Shift+klik in `app.js` en `full=1` in de route; teksten in `Fetcher.status`; icoon via `aria-busy` (`updateRefresh` in `app.js`). Indexen op `evaluations`. Tests in `tests/test_faster_refresh.py` (nagebootste Portflow die aanroepen telt); bestaande tests die twee rondes zonder wijziging deden, gebruiken nu Shift+klik of controleren de reviewlijst. Hele suite groen (766 tests)
 - 2026-12-01 – in de ontwikkelversie geprobeerd met een kopie van de database (30 studenten, verder niets gewijzigd): de eerste ronde haalde iedereen volledig op ("· 30 nieuw", ruim 40 s), de tweede ronde duurde 11 s ("· niets nieuw"), Shift+klik haalde weer alles op en toonde geen aantal. Het icoon draait tijdens de ronde en wordt niet vervangen. Van die 11 s gaat ongeveer 6 s op aan het ophalen van de gedeelde portfolio's en de verzoeken aan jou (spec 015, 030); dat valt buiten deze spec. F2 alleen met tests nagekeken, niet met een echt verzoek aan een collega. Door de gebruiker nog niet bekeken
+- 2026-12-01 – door de gebruiker bekeken in de ontwikkelversie: werkt. Status klaar
