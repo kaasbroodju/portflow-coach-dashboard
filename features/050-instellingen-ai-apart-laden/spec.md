@@ -1,6 +1,6 @@
 # 050 – Instellingen opent meteen, ook als Ollama niet draait
 
-**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
+**Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-12-01
 
 ## Doel
@@ -63,3 +63,4 @@ Geen nieuw ontwerp. De sectie AI-advies in Instellingen ziet er na het laden uit
 - 2026-12-01 – spec aangemaakt op basis van het voorstel van Morris in pull request #2 (apart laden van de Ollama-status in Instellingen). Nummer 050, omdat 049 inmiddels bezet is (Duaal als invulling)
 - 2026-12-01 – akkoord van de gebruiker; gebouwd op branch `feature/050-instellingen-ai-apart`: de inhoud van de sectie in `_ai_status.html`, route `ai.settings_status` (`GET /instellingen/ollama`, met het logboek van spec 042 en de wachttijd van spec 040, F33), de route van Instellingen vraagt Ollama niets meer; `app.js` laadt `[data-load-fragment]` na de pagina en koppelt daarna het downloaden, de schuifregelaar en Kopiëren (`initAi`). Tests in `tests/test_settings_ai_section.py`; de tests van spec 040 en 042 die de sectie lazen, lezen nu `/instellingen/ollama`. Hele suite groen (788 tests)
 - 2026-12-01 – in de ontwikkelversie nagekeken: Instellingen in 6 ms, de sectie apart in 25 ms (Ollama draait) of 7 ms (Ollama niet bereikbaar, verbinding meteen geweigerd; de 2 s van Morris ontstaan als de verbinding blijft hangen). Na `?laptop=ok#ai-laptop`: sectie geladen, "✓ Opgeslagen" bij de laptopinstellingen, de pagina springt naar de laptopinstellingen, de schuifregelaar werkt. Met een adres dat niet bestaat: "De status kon niet worden opgehaald." Door de gebruiker nog niet bekeken
+- 2026-12-01 – door de gebruiker bekeken: werkt. Status klaar
