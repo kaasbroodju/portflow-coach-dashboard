@@ -17,13 +17,18 @@ STANDARD = {
             ("Open innovatieproject", "Open Innovatieproject (semester 5, 6 of 7)"),
             ("Stage", "Stage (semester 5, 6 of 7)"),
             ("Minor", "Minor (semester 6)"),
-            ("Afstuderen", "Afstuderen (semester 8)")],
+            ("Afstuderen", "Afstuderen (semester 8)"),
+            ("Duaal", "Duaal")],   # spec 049, F1
     SQUAD_ROLE: [("PO", "product owner"), ("SM", "scrum master"),
                  ("2ePO", "tweede product owner"), ("2eSM", "tweede scrum master")],
 }
 # Spec 025, F1: an empty invulling follows from these semesters (docs/gegevensmodel.md#student).
 SEMESTER_TRACKS = {3: "Open projecten", 4: "Open projecten", 8: "Afstuderen"}
 STAGE = "Stage"   # spec 025, F4: shown as "(Stage)" at Project
+
+# Spec 049, F2: existing dashboards get Duaal once; this setting remembers that it was done.
+S_DUAAL_ADDED = "track_duaal_added"
+DUAAL = "Duaal"
 
 # Spec 013, F7 and spec 024, E1: the Excel import may add these to Invulling.
 IMPORT_TRACKS = {"stage": "Stage", "minor": "Minor"}
@@ -37,6 +42,16 @@ def ensure_lists(conn: sqlite3.Connection) -> None:
         if conn.execute("SELECT 1 FROM choice_lists WHERE kind = ?", (kind,)).fetchone() is None:
             list_id = conn.execute("INSERT INTO choice_lists (kind) VALUES (?)", (kind,)).lastrowid
             add_standard(conn, list_id)
+
+
+def add_duaal_once(conn: sqlite3.Connection) -> None:
+    """Spec 049, F2: an existing Invulling list gets Duaal at the end, once, if that code is missing."""
+    if conn.execute("SELECT 1 FROM settings WHERE key = ?", (S_DUAAL_ADDED,)).fetchone():
+        return
+    lid = list_id(conn, TRACK)
+    if not any(i["code"].casefold() == DUAAL.casefold() for i in items(conn, lid)):
+        add_item(conn, lid, *next(item for item in STANDARD[TRACK] if item[0] == DUAAL))
+    conn.execute("INSERT INTO settings (key, value) VALUES (?, '1')", (S_DUAAL_ADDED,))
 
 
 def list_id(conn: sqlite3.Connection, kind: str) -> int:

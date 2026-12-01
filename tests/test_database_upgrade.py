@@ -113,6 +113,19 @@ class TestUpgrade(unittest.TestCase):
                     conn.close()
                 self.assertEqual(colors, guilds.preset_colors())
 
+    def test_invulling_gets_duaal(self):   # spec 049, F2
+        for dump in OLD_DATABASES:
+            with self.subTest(version=dump.stem):
+                conn = sqlite3.connect(self.upgraded(dump))
+                try:
+                    codes = [r[0] for r in conn.execute(
+                        "SELECT i.code FROM choice_items i JOIN choice_lists l ON l.id = i.list_id "
+                        "WHERE l.kind = 'track' ORDER BY i.position, i.id")]
+                finally:
+                    conn.close()
+                self.assertEqual(codes.count("Duaal"), 1)
+                self.assertEqual(codes[-1], "Duaal")
+
     def test_pages_open(self):
         for dump in OLD_DATABASES:
             client = create_app(self.upgraded(dump)).test_client()

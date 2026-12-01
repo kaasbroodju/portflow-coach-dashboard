@@ -116,6 +116,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 046 | [Ingediend bij mij of bij een collega](046-ingediend-bij-collega/spec.md) | `klaar` |
 | 047 | [Sneller verversen: alleen ophalen wat veranderd is](047-sneller-verversen/spec.md) | `klaar` (op basis van pull request #2 van Morris) |
 | 048 | [Gildekleuren van LEF en gildebadges](048-gildekleuren-lef/spec.md) | `klaar` (op basis van pull request #2 van Morris) |
+| 049 | [Duaal als invulling](049-invulling-duaal/spec.md) | `klaar` (issue 8) |
 
 ## Kandidaten
 

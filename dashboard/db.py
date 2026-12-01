@@ -301,8 +301,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE ai_advice ADD COLUMN names TEXT NOT NULL DEFAULT '{}'")           # spec 040, F23
     if _table_exists(conn, "ai_advice") and "judgment" not in {r["name"] for r in conn.execute("PRAGMA table_info(ai_advice)")}:
         conn.execute("ALTER TABLE ai_advice ADD COLUMN judgment TEXT NOT NULL DEFAULT '{}'")        # spec 040, F25
-    from .choices import ensure_lists, migrate_student_texts   # spec 024
+    from .choices import add_duaal_once, ensure_lists, migrate_student_texts   # spec 024
     ensure_lists(conn)
+    add_duaal_once(conn)   # spec 049, F2
     if "track" in columns:
         migrate_student_texts(conn)
     has_roles = _table_exists(conn, "professional_roles")   # before spec 018
