@@ -115,7 +115,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 045 | [Browserkeuze voor inloggen en dashboard](045-browserkeuze/spec.md) | `in bouw` (gebouwd; F14 en Windows nog niet echt getest) |
 | 046 | [Ingediend bij mij of bij een collega](046-ingediend-bij-collega/spec.md) | `klaar` |
 | 047 | [Sneller verversen: alleen ophalen wat veranderd is](047-sneller-verversen/spec.md) | `klaar` (op basis van pull request #2 van Morris) |
-| 048 | [Gildekleuren van LEF en gildebadges](048-gildekleuren-lef/spec.md) | `in bouw` (gebouwd op basis van pull request #2 van Morris; door de gebruiker nog niet bekeken) |
+| 048 | [Gildekleuren van LEF en gildebadges](048-gildekleuren-lef/spec.md) | `klaar` (op basis van pull request #2 van Morris) |
 
 ## Kandidaten
 

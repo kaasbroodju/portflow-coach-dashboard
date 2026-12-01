@@ -1,6 +1,6 @@
 # 048 – Gildekleuren van LEF en gildebadges
 
-**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
+**Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-12-01
 
 ## Doel
@@ -117,3 +117,4 @@ De kleuren komen van [LEF](https://lef.hu.nl/beroepsproducten). Voorbeelden van 
 - 2026-12-01 – gebouwd op branch `feature/048-gildekleuren-lef`: kolom Kleur in `docs/gildes-openict.md`; `guilds.preset_colors`, `apply_preset_colors` en `text_color` (best leesbare tekstkleur), gebaseerd op Morris' code; eenmalige omzetting in `db._migrate` met de vlag `guild_colors_lef`; macro `_guild_badge.html` (bolletje + code) op Overzicht, compacte tabel (Evaluaties, studentpagina), Studentenlijst en Gildemeesters; filter `text_on` voor de kaarten van Gildes. Tests in `tests/test_guild_colors.py`; drie bestaande tests aangepast aan het bolletje. Hele suite groen (775 tests)
 - 2026-12-01 – nagekeken met de demodata (verzonnen namen): gildes in de standaardkleur kregen bij het starten hun LEF-kleur; bolletjes op Overzicht, Evaluaties, Studentenlijst en Gildemeesters. De demo zelf geeft zijn gildes zijn eigen kleuren. Door de gebruiker nog niet bekeken
 - 2026-12-01 – gekozen door de gebruiker: de demogildes houden hun eigen kleuren (open vraag Demodata gesloten)
+- 2026-12-01 – door de gebruiker bekeken: werkt. Status klaar
