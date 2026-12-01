@@ -357,6 +357,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_students_portflow_user "
         "ON students(portflow_user_id) WHERE portflow_user_id IS NOT NULL"
     )
+    from .guilds import S_PRESET_COLORS_APPLIED, apply_preset_colors
+    if not conn.execute("SELECT 1 FROM settings WHERE key = ?", (S_PRESET_COLORS_APPLIED,)).fetchone():
+        # Spec 048, F2: once, Open-ICT guilds still in the default colour get their LEF colour.
+        apply_preset_colors(conn)
+        conn.execute("INSERT INTO settings (key, value) VALUES (?, '1')", (S_PRESET_COLORS_APPLIED,))
 
 
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:

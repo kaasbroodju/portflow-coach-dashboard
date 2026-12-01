@@ -9,10 +9,49 @@ import sqlite3
 from pathlib import Path
 
 PRESET_FILE = Path(__file__).resolve().parent.parent / "docs" / "gildes-openict.md"
-_PRESET_LINE = re.compile(r"^\|\s*\*\*([A-Za-z]{2,3})\*\*\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*$")
+# '| **CODE** | Gilde | Beroepsrol | Kleur |'; the colour column is optional (spec 048, F1).
+_PRESET_LINE = re.compile(
+    r"^\|\s*\*\*([A-Za-z]{2,3})\*\*\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|(?:\s*`?(#[0-9A-Fa-f]{6})`?\s*\|)?\s*$")
 DEFAULT_COLOR = "#909DB9"
 _CODE = re.compile(r"^[A-Za-z]{2,3}$")
 _COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+
+
+DARK_TEXT = "#1f1f1f"
+S_PRESET_COLORS_APPLIED = "guild_colors_lef"   # spec 048, F2: the LEF colours were set once
+
+
+def _luminance(color: str) -> float:
+    channels = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def text_color(background: str) -> str:
+    """Spec 048, F4: white or dark text on a guild colour, whichever has the most contrast
+    (dark on the light green of CI and on the default colour, white on the other LEF colours)."""
+    if not _COLOR.match(background or ""):
+        return "#fff"
+    luminance = _luminance(background)
+    on_white = 1.05 / (luminance + 0.05)
+    on_dark = (luminance + 0.05) / (_luminance(DARK_TEXT) + 0.05)
+    return "#fff" if on_white >= on_dark else DARK_TEXT
+
+
+def preset_colors(path: Path = PRESET_FILE) -> dict[str, str]:
+    """Spec 048, F1: the LEF colour per code from docs/gildes-openict.md; a row without one is left out."""
+    if not path.exists():
+        return {}
+    return {m.group(1).upper(): m.group(4).upper()
+            for m in map(_PRESET_LINE.match, path.read_text(encoding="utf-8").splitlines()) if m and m.group(4)}
+
+
+def apply_preset_colors(conn: sqlite3.Connection) -> None:
+    """Spec 048, F2: Open-ICT guilds that still have the default colour get their LEF colour;
+    a colour the user chose is kept. The caller makes sure this happens once."""
+    for code, color in preset_colors().items():
+        conn.execute("UPDATE guilds SET color = ? WHERE upper(code) = ? AND upper(color) = ?",
+                     (color, code, DEFAULT_COLOR.upper()))
 
 
 def read_preset(path: Path = PRESET_FILE) -> list[tuple[str, str, str]]:
@@ -91,6 +130,7 @@ def add_preset(conn: sqlite3.Connection, codes: set[str] | None = None, *, is_de
     """F14, spec 018 F4: add the Open-ICT guilds (or only `codes`) with their professional role.
     A code that exists already is skipped. Returns the number added."""
     added = 0
+    colors = preset_colors()   # spec 048, F1
     with conn:
         for code, name, role_name in read_preset():
             if codes is not None and code not in codes:
@@ -98,6 +138,6 @@ def add_preset(conn: sqlite3.Connection, codes: set[str] | None = None, *, is_de
             if conn.execute("SELECT 1 FROM guilds WHERE code = ?", (code,)).fetchone():
                 continue
             conn.execute("INSERT INTO guilds (code, name, role_name, color, is_demo) VALUES (?, ?, ?, ?, ?)",
-                         (code, name, role_name, DEFAULT_COLOR, int(is_demo)))
+                         (code, name, role_name, colors.get(code, DEFAULT_COLOR), int(is_demo)))
             added += 1
     return added

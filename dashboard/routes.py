@@ -74,6 +74,12 @@ def initials_filter(name: str | None) -> str:
     return initials(name)
 
 
+@bp.app_template_filter("text_on")
+def text_on_filter(background: str | None) -> str:
+    """Spec 048, F4: white or dark text on a guild colour."""
+    return guilds.text_color(background or "")
+
+
 @bp.app_template_filter("nl_date")
 def nl_date(value: str | None) -> str:
     """'2026-10-27' -> '27-10-2026'; an unknown date shows as 'datum onbekend'."""
