@@ -5,6 +5,7 @@ Which evaluations count is decided by progress.py (via overview.student_rows); t
 only puts them in weeks. Labels are Dutch: they are shown to the user.
 """
 
+import json
 import math
 import sqlite3
 from datetime import date, timedelta
@@ -15,6 +16,9 @@ from .requests_to_review import OPEN_STATUSES, waiting_text
 from .skills import CATEGORY, NAMES, SKILLS
 
 S_WHO = "evaluations_who"   # F2: the choice of Evaluaties, apart from Overzicht
+# Spec 051: the kinds in the week charts that can be switched off, one choice for every chart.
+S_HIDDEN_KINDS = "week_chart_hidden"
+WEEK_KINDS = [("achieved", "behaald"), ("pending_other", "ingediend bij collega (?)"), ("pending", "ingediend bij mij (?)")]
 MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli",
           "augustus", "september", "oktober", "november", "december"]
 
@@ -31,13 +35,15 @@ def _day(value: str) -> date | None:
         return None
 
 
-def week_counts(rows: list[dict], start: date, end: date) -> list[dict]:
+def week_counts(rows: list[dict], start: date, end: date, hidden: list[str] | tuple = ()) -> list[dict]:
     """F1, F3, F3a: one entry per week (Monday to Sunday) from the week of `start` to the week of
     `end`. An evaluation counts in the week it was handed in; one without a date is left out.
-    Spec 046, F6: 'pending' counts only the open evaluations sent to the user; those sent to a
-    colleague are left out."""
+    Spec 046, F6: 'pending' counts the open evaluations sent to the user, 'pending_other' those
+    sent to a colleague (purple again since 2026-12-02).
+    Spec 051, F2: a hidden kind counts 0 and is left out of the total; 'all' counts everything, so
+    the page can tell "nothing at all" from "everything switched off" (F3)."""
     first = start - timedelta(days=start.weekday())
-    weeks = [{"number": i + 1, "monday": first + timedelta(weeks=i), "achieved": 0, "pending": 0}
+    weeks = [{"number": i + 1, "monday": first + timedelta(weeks=i), "achieved": 0, "pending": 0, "pending_other": 0}
              for i in range((end - first).days // 7 + 1)]
 
     def add(value: str, kind: str) -> None:
@@ -50,11 +56,14 @@ def week_counts(rows: list[dict], start: date, end: date) -> list[dict]:
             for evaluation in cell.evaluations:
                 add(evaluation.submitted or evaluation.date, "achieved")
             # a full assessment has no pending cells (voortgangsregels.md#openstaand)
-            if cell.pending and cell.pending.to_me:
-                add(cell.pending.date, "pending")
+            if cell.pending:
+                add(cell.pending.date, "pending" if cell.pending.to_me else "pending_other")
     for week in weeks:
         week["sunday"] = week["monday"] + timedelta(days=6)
-        week["total"] = week["achieved"] + week["pending"]
+        week["all"] = week["achieved"] + week["pending"] + week["pending_other"]
+        for kind in hidden:
+            week[kind] = 0
+        week["total"] = week["achieved"] + week["pending"] + week["pending_other"]
     return weeks
 
 
@@ -70,7 +79,28 @@ def scale(weeks: list[dict]) -> dict:
     for week in weeks:
         week["achieved_pct"] = round(100 * week["achieved"] / top, 2)
         week["pending_pct"] = round(100 * week["pending"] / top, 2)
+        week["pending_other_pct"] = round(100 * week.get("pending_other", 0) / top, 2)
     return {"top": top, "ticks": [{"value": v, "pct": round(100 * v / top, 2)} for v in range(0, top + 1, step)]}
+
+
+# Spec 051: which kinds the week charts show ----------------------------------------------------
+
+def hidden_kinds(conn: sqlite3.Connection) -> list[str]:
+    """F4: the kinds switched off, the same for every week chart."""
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (S_HIDDEN_KINDS,)).fetchone()
+    try:
+        saved = json.loads(row["value"]) if row and row["value"] else []
+    except ValueError:
+        saved = []
+    return [kind for kind, _ in WEEK_KINDS if isinstance(saved, list) and kind in saved]
+
+
+def save_shown_kinds(conn: sqlite3.Connection, shown: list[str]) -> None:
+    """F4, F5: keep the kinds that are not ticked."""
+    with conn:
+        conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
+                     "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                     (S_HIDDEN_KINDS, json.dumps([kind for kind, _ in WEEK_KINDS if kind not in shown])))
 
 
 # The choice "wie" (F2), remembered apart from Overzicht -----------------------------------------
@@ -106,11 +136,13 @@ def _nl_date(day: date | None) -> str:
     return f"{day.day}-{day.month}-{day.year}" if day else "datum onbekend"
 
 
-def student_weeks(row: dict, start: date, end: date) -> list[dict]:
+def student_weeks(row: dict, start: date, end: date, hidden: list[str] | tuple = ()) -> list[dict]:
     """F3: the weeks of the period with a block per evaluation: achieved first (in skill order),
-    then handed in and not yet assessed. The same rules as week_counts (week of handing in)."""
+    then handed in and not yet assessed, sent to a colleague (purple) below those sent to me.
+    The same rules as week_counts (week of handing in). Spec 051: hidden kinds have no blocks;
+    'all' counts every block."""
     first = start - timedelta(days=start.weekday())
-    weeks = [{"number": i + 1, "monday": first + timedelta(weeks=i), "achieved": [], "pending": []}
+    weeks = [{"number": i + 1, "monday": first + timedelta(weeks=i), "achieved": [], "pending_other": [], "pending": []}
              for i in range((end - first).days // 7 + 1)]
 
     def week_of(value: str):
@@ -132,16 +164,20 @@ def student_weeks(row: dict, start: date, end: date) -> list[dict]:
                                          "category": CATEGORY[code], "tip": tip,
                                          "panel": panel_args([evaluation])})   # spec 037, F3
         pending = cells[code].pending
-        if pending and pending.to_me:   # spec 046, F7: not the ones sent to a colleague
+        if pending:   # spec 046, F7: sent to a colleague is purple again (2026-12-02)
             week = week_of(pending.date)
             if week is not None:
-                week["pending"].append({"code": code, "label": f"{code} ?", "category": "pending",   # spec 046, F11
+                kind = "pending" if pending.to_me else "pending_other"
+                week[kind].append({"code": code, "label": f"{code} ?", "category": kind,   # spec 046, F11
                                         "tip": f"{NAMES[code]}: {pending.submitted_to} {_nl_date(_day(pending.date))}, nog niet beoordeeld"
                                                + (f" ({pending.title})" if pending.title else ""),
                                         "panel": panel_args([], pending)})
     for week in weeks:
         week["sunday"] = week["monday"] + timedelta(days=6)
-        week["blocks"] = week["achieved"] + week["pending"]
+        week["all"] = len(week["achieved"]) + len(week["pending_other"]) + len(week["pending"])
+        for kind in hidden:
+            week[kind] = []
+        week["blocks"] = week["achieved"] + week["pending_other"] + week["pending"]   # bottom to top
     return weeks
 
 

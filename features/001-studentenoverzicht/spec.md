@@ -1,7 +1,7 @@
 # 001 – Studentenoverzicht
 
 **Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
-**Laatst bijgewerkt:** 2026-11-23
+**Laatst bijgewerkt:** 2026-12-02
 
 > **Bouwvolgorde:** deze functie wordt gebouwd **na** [spec 003 – Portflow verbinden](../003-portflow-verbinden/spec.md) en [spec 004 – Studenten toevoegen](../004-studenten-toevoegen/spec.md), en samen met of na [spec 005 – Gegevens ophalen](../005-gegevens-ophalen/spec.md), die de evaluaties ophaalt. Zonder [spec 006 – Gildemeesters](../006-gildemeesters/spec.md) en [spec 007 – Coaches](../007-coaches/spec.md) tellen alleen de evaluaties van de gebruiker zelf mee.
 
@@ -32,12 +32,16 @@ Dit is de kern van het dashboard en de opvolger van de tabel in de console-app (
 
 ### Tabel
 
-- [x] **F2 – Rijen en kolommen.** Eén rij per gevolgde student. Kolommen in deze volgorde: Student (naam, subregel "Sem N"; het project staat al in de groepskop; *sinds 2026-11-23 zonder avatar met initialen, op verzoek van de gebruiker: die voegde niets toe*), Profiel (primaire beroepsrol), de tien vaardigheden OC … RE, de eigen kolommen (F8), en daarna de extra kolommen (F3). Zonder pijl naar een detailpagina; die komt met de spec *Detailpagina*.
+- [x] **F2 – Rijen en kolommen.** Eén rij per gevolgde student. Kolommen in deze volgorde: Student (naam, subregel "Sem N"; het project staat al in de groepskop; *sinds 2026-11-23 zonder avatar met initialen, op verzoek van de gebruiker: die voegde niets toe*), de tien vaardigheden OC … RE, de eigen kolommen (F8), en daarna de extra kolommen (F3), waaronder **Gilde**. Zonder pijl naar een detailpagina; die komt met de spec *Detailpagina*.
+  - *Gewijzigd 2026-12-02 op verzoek van de gebruiker:* de kolom **Gilde** (eerst "Profiel", sinds [spec 016](../016-gildes-van-een-student/spec.md) "Gilde") stond vast direct na Student. Hij is nu een extra kolom (F3) en staat daarmee achter RE en de eigen kolommen.
   - *Toegevoegd 2026-11-23 op verzoek van de gebruiker:* de rijen zijn **compact**, zodat er meer studenten op een scherm passen: een rij is ongeveer 34 px hoog (was 49 px), zonder avatar (eerst een kleinere avatar van 24 px), minder ruimte boven en onder de cellen en iets kleinere niveaulabels en icoonknoppen ([design-system.md](../../docs/design-system.md#componenten)). Alleen op Overzicht; Beheer › Studenten en de tabel op Evaluaties veranderen niet.
   - *Acceptatie:* op een scherm van 1280×800 passen op Overzicht ongeveer 40% meer rijen dan voorheen; naam, labels en het oog zijn nog goed leesbaar en aanklikbaar.
   - *Acceptatie:* gegeven 7 gevolgde studenten en het filter "Alle gevolgde studenten", dan toont de tabel 7 rijen met de kolommen in deze volgorde.
-- [x] **F3 – Extra kolommen, aan en uit te zetten.** Extra kolommen zijn Coach, Gildemeester en Invulling. Standaard staat alleen **Gildemeester** aan. De gebruiker zet kolommen aan of uit, en die keuze blijft bewaard. Eigen kolommen zijn op dezelfde manier te verbergen.
+- [x] **F3 – Extra kolommen, aan en uit te zetten.** Extra kolommen zijn, in deze volgorde, **Gilde**, Coach, Gildemeester en Invulling (met de kolommen met de volledige naam van [spec 006](../006-gildemeesters/spec.md), F21). Standaard staan **Gilde** en **Gildemeester** aan; zoals bij elke extra kolom alleen als hij voor minstens één student is ingevuld ([spec 019](../019-eenvoudige-start/spec.md), F9). De gebruiker zet kolommen aan of uit met de knop **Kolommen**, en die keuze blijft bewaard. Eigen kolommen zijn op dezelfde manier te verbergen.
+  - *Gewijzigd 2026-12-02 op verzoek van de gebruiker:* Gilde is een extra kolom geworden, standaard aan. De kolom toont en sorteert zoals voorheen (alle codes, elk met een bolletje in de gildekleur; [spec 016](../016-gildes-van-een-student/spec.md), [spec 048](../048-gildekleuren-lef/spec.md)). Zoeken op gilde (F17) werkt ook als de kolom uit staat. Alleen op Overzicht; Beheer › Studenten heeft een eigen kolomkeuze ([spec 010](../010-studentenlijst/spec.md), F5).
   - *Acceptatie:* bij de eerste keer zijn Coach en Invulling verborgen; na het aanzetten van Coach en het herstarten van de app is Coach nog steeds zichtbaar.
+  - *Acceptatie:* bij de eerste keer staat Gilde aan, achter RE en de eigen kolommen; in het menu Kolommen staat "Gilde" als eerste onder Extra kolommen. Gilde uitzetten → de kolom is weg, ook na herstart; zoeken op "FE" toont nog steeds de studenten met gilde FE.
+  - *Acceptatie:* een gebruiker die vóór deze wijziging zijn kolommen al had gekozen, ziet Gilde (zijn keuze voor de andere kolommen blijft staan).
 - [x] **F4 – Kolomkoppen per categorie.** De koppen OC … KPM, PL … SW en FO … RE krijgen de LEF-categoriekleur ([design-system.md](../../docs/design-system.md#vaardigheidscategorieën-uit-lef)).
   - *Acceptatie:* de kop van KPM heeft de productkleur, die van SW de sociale kleur en die van RE de persoonsvormende kleur.
 - [x] **F5 – Rol in de squad.** Heeft een student een rol (PO, SM, 2ePO, 2eSM), dan staat die als klein label bij de naam.
@@ -83,6 +87,21 @@ Dit is de kern van het dashboard en de opvolger van de tabel in de console-app (
 - [x] **F16 – Groeperen.** Standaard per squad; ook per invulling, semester, gilde of beroepsrol. De groepskop toont een gekleurde streep, de naam, de volledige naam en het aantal studenten. "Nog in te delen" en "Zonder project" komen als laatste. De keuze **"Niet groeperen"** toont alle studenten in één lijst zonder groepskoppen, gesorteerd op naam (toegevoegd 2026-11-10).
   - In de keuzelijst staat "Niet groeperen" als eerste keuze (de standaard blijft per squad).
   - *Acceptatie:* een student zonder squad staat onder "Zonder project"; een student zonder semester onder "Nog in te delen". Bij "Niet groeperen" staan er geen groepskoppen en alle studenten op naam.
+  - **Nog in te delen, maar wel gegroepeerd** *(gewijzigd 2026-12-02 op verzoek van de gebruiker)*. Een student zonder semester of zonder gilde ([spec 016](../016-gildes-van-een-student/spec.md), F2) stond tot nu toe altijd onder "Nog in te delen", welke groepering ook gekozen was. Nu komt hij, net als ieder ander, in de groep waarvoor hij een **waarde heeft bij de gekozen groepering**; alleen als die waarde ontbreekt, staat hij onder "Nog in te delen" (en dus niet onder "Zonder project", "Zonder invulling" of "Niet ingevuld"). Per groepering:
+
+    | Groepering | Heeft de waarde | Mist de waarde |
+    |---|---|---|
+    | Project | zijn project, of "(Stage)" ([spec 025](../025-invulling-en-stage/spec.md), F5) | Nog in te delen |
+    | Invulling | zijn invulling | Nog in te delen |
+    | Semester | zijn semester | Nog in te delen |
+    | Gilde | elk van zijn gildes | Nog in te delen |
+    | Een keuzelijstkolom ([spec 024](../024-keuzelijsten/spec.md), G3) | zijn keuze | Nog in te delen |
+
+    Een student die wél is ingedeeld, valt zoals voorheen onder "Zonder project", "Zonder invulling" of "Niet ingevuld". Wat "Nog in te delen" betekent, verandert niet ([begrippen](../../docs/begrippen.md)). Dit geldt ook voor Beheer › Studenten, die dezelfde groepering gebruikt ([spec 010](../010-studentenlijst/spec.md)).
+    - *Acceptatie:* student "Tess Verhoef" (verzonnen) heeft semester 3, geen gilde en project "(Gestopt)". Groeperen: Project → ze staat in de groep "(Gestopt)". Groeperen: Semester → in "Semester 3". Groeperen: Gilde → onder "Nog in te delen".
+    - *Acceptatie:* een student zonder semester, zonder gilde, met invulling Stage en zonder project staat bij Groeperen: Project in "(Stage)"; zonder invulling en zonder project staat hij onder "Nog in te delen", niet onder "Zonder project".
+  - **Projecten tussen haakjes achteraan** *(toegevoegd 2026-12-02 op verzoek van de gebruiker)*. Bij Groeperen: Project komen projecten waarvan de **projectnaam** tussen haakjes staat (bijvoorbeeld "(Gestopt)", met nummer 00), **na** de gewone projecten, net als "(Stage)". De volgorde is: gewone projecten (op nummer), projecten tussen haakjes (op nummer), "(Stage)", "Zonder project", "Nog in te delen". Het gaat om de projectnaam, niet om de weergavenaam (die eindigt altijd op het nummer tussen haakjes, [spec 012](../012-projecten/spec.md), F12). Het projectfilter en de pagina Projecten veranderen niet.
+    - *Acceptatie:* projecten "00 (Gestopt)", "01 Life Sciences" en "02 Condor" → bij Groeperen: Project komen eerst 01 en 02, dan "(Gestopt)", dan "(Stage)".
 - [x] **F17 – Zoeken.** Zoekveld op naam, squad en profiel, met sneltoets ⌘K. Het zoeken filtert terwijl je typt.
   - *Acceptatie:* zoeken op "cond" toont alleen studenten van squad "02 Condor".
 - [x] **F18 – Sorteren.** Binnen een groep standaard op naam. Een klik op een kolomkop sorteert op die kolom; een tweede klik draait de volgorde om. Een vaardigheidskolom sorteert op aantal behaalde evaluaties en daarna op het hoogste niveau.
@@ -135,6 +154,8 @@ Er is nog geen ontwerp met de afwijkingen (meerdere niveaus per cel, `?`, signaa
 
 - De regels uit voortgangsregels.md (welke evaluaties tellen, celinhoud, `?`, kleur, eindassessment, signalen, sorteersleutel) staan op **één plek** in de code, los van de weergave. Ze hebben **tests** met ten minste de voorbeelden uit F6, F7, F10, F12 en F18.
 - De zichtbare kolommen (F3) worden per gebruiker lokaal bewaard.
+- Groeperen (F16) staat op één plek in de code (`group_rows`), met tests voor elke regel uit de tabel bij F16 en voor de volgorde van projecten tussen haakjes.
+- Tests voor F3: Gilde standaard aan, uit te zetten, bewaard; een al bewaarde kolomkeuze zonder Gilde toont Gilde.
 - Testdata alleen met verzonnen namen.
 
 ## Open vragen
@@ -152,6 +173,9 @@ Er is nog geen ontwerp met de afwijkingen (meerdere niveaus per cel, `?`, signaa
 - [x] "Mijn gildestudenten": de eigen gildes van de gebruiker komen uit de kandidaat-spec *Eerste start en instellingen*. Tot die er is, toont het filter alleen studenten bij wie de gebruiker als gildemeester is ingevuld.
 - [x] Semester onbekend: een lege cel is grijs, zoals bij semester 1 en 2 ([voortgangsregels.md](../../docs/voortgangsregels.md#weergave-per-vaardigheid)).
 - [x] Kleur van het `?`-accent en van de signaallabels: gekozen tijdens het bouwen en vastgelegd in [design-system.md](../../docs/design-system.md#niveaulabels).
+- [x] Kolom Gilde aan en uit (2026-12-02): wordt een extra kolom, achter RE en de eigen kolommen, standaard aan (F2, F3).
+- [x] Nog in te delen bij groeperen (2026-12-02): bij elke groepering in de groep waarvoor de student een waarde heeft; alleen zonder die waarde onder "Nog in te delen" (F16).
+- [x] (Gestopt) (2026-12-02): projecten waarvan de naam tussen haakjes staat, komen achteraan, net als (Stage) (F16).
 
 ## Logboek
 
@@ -184,3 +208,5 @@ Er is nog geen ontwerp met de afwijkingen (meerdere niveaus per cel, `?`, signaa
 - 2026-11-23 – F2 aangevuld op verzoek van de gebruiker: compactere rijen op Overzicht (avatar 24 px, minder ruimte, kleinere labels en icoonknoppen), zodat er meer studenten op een scherm passen
 - 2026-11-23 – F2 op verzoek van de gebruiker: de avatar met initialen is weg uit de rijen van Overzicht (alle avatars hadden dezelfde kleur en herhaalden de naam); elders blijven avatars staan
 - 2026-11-25 – fout in de opmaak hersteld, gevonden door de gebruiker: na het weghalen van de avatar stond de naam in de rij ongeveer 4 px hoger dan de niveaulabels, omdat de naamcel als flex-blok niet meerekte met de rij. Nu een gewone tabelcel, in het midden uitgelijnd; ook de icoonknoppen en keuzelijsten in tabelrijen staan in het midden. Nagemeten op Overzicht, Evaluaties, de studentpagina en Beheer › Studenten
+- 2026-12-02 – op verzoek van de gebruiker, na drie vragen: de kolom Gilde is een extra kolom (standaard aan, achter RE en de eigen kolommen) en dus via Kolommen uit te zetten (F2, F3); een student uit "Nog in te delen" komt bij groeperen in de groep waarvoor hij een waarde heeft, bijvoorbeeld zijn project "(Gestopt)" (F16); projecten tussen haakjes komen bij Groeperen: Project na de gewone projecten (F16). Status uitgewerkt
+- 2026-12-02 – F2, F3 en F16 gebouwd: `guild` is de eerste extra kolom (standaard aan; een kolomkeuze die als lijst was bewaard, toont Gilde); `group_rows` zet een student uit "Nog in te delen" in de groep waarvoor hij een waarde heeft, en projecten tussen haakjes (`is_bracketed`) na de gewone projecten. Tests in `tests/test_overview_pages.py`; alle 795 tests slagen. In de browser met je gegevens bekeken: Gilde staat achter de eigen kolom en is de eerste keuze onder Kolommen; bij Groeperen: Project staat de gestopte student in "(Gestopt) (00)", na de projecten en vóór "(Stage)". Status klaar

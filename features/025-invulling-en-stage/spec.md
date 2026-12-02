@@ -60,3 +60,4 @@ Geen eigen ontwerp. Volgt het Overzicht ([spec 001](../001-studentenoverzicht/sp
 
 - 2026-11-11 – spec aangemaakt op verzoek van de gebruiker; vragen beantwoord; status in bouw
 - 2026-11-11 – gebouwd: `choices.track_for_semester` en `fill_track` (F1, F3), aangeroepen vanuit het semesterlijstje in Overzicht en Studentenlijst, Student bewerken, handmatig toevoegen en de Excel-import; een gevulde invulling geeft in de tabel een herlaadsignaal (205). Groep "(Stage)" bij Groeperen: Project. 8 nieuwe tests; alle tests slagen. In de browser met je gegevens bekeken: 11 stagestudenten zonder project tonen "(Stage)" en staan in die groep. Status klaar
+- 2026-12-02 – aangepast door [spec 001](../001-studentenoverzicht/spec.md), F16: projecten waarvan de naam tussen haakjes staat (zoals "(Gestopt)") komen ook na de gewone projecten, vóór "(Stage)"; een stagestudent zonder project staat in "(Stage)", ook als hij nog in te delen is

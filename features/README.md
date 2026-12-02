@@ -118,6 +118,8 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 048 | [Gildekleuren van LEF en gildebadges](048-gildekleuren-lef/spec.md) | `klaar` (op basis van pull request #2 van Morris) |
 | 049 | [Duaal als invulling](049-invulling-duaal/spec.md) | `klaar` (issue 8) |
 | 050 | [Instellingen opent meteen, ook als Ollama niet draait](050-instellingen-ai-apart-laden/spec.md) | `klaar` (op basis van pull request #2 van Morris) |
+| 051 | [Vinkjes in Evaluaties per week](051-weekgrafiek-vinkjes/spec.md) | `klaar` |
+| 052 | [Te beoordelen door collega](052-te-beoordelen-door-collega/spec.md) | `klaar` |
 
 ## Kandidaten
 

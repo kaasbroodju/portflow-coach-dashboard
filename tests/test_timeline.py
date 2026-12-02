@@ -148,9 +148,10 @@ class TestPage(TimelineCase):
         html = self.html()
         self.assertEqual(html.count('class="timeline-week"'), 22)
         self.assertIn('<span class="timeline-total">2</span>', html)
-        self.assertIn("W4, 21/9 – 27/9: 1 behaald, 1 ingediend bij mij", html)   # spec 046, F6
+        self.assertIn("W4, 21/9 – 27/9: 1 behaald, 0 ingediend bij collega, 1 ingediend bij mij", html)   # spec 046, F6
         self.assertIn("ingediend bij mij (?)", html)
-        self.assertNotIn("ingediend bij collega", html)
+        self.assertIn("ingediend bij collega (?)", html)                    # spec 046, F6: purple again (2026-12-02)
+        self.assertNotIn('class="timeline-pending-other"', html)         # no part when nothing lies with a colleague
 
     def test_who_is_remembered_apart_from_overview(self):   # F2
         self.add(2, "OC", "assessed", "2026-09-10", level="1")

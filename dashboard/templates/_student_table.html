@@ -66,7 +66,6 @@
     <thead>
       <tr>
         <th scope="col" class="col-student" data-sort="name" aria-sort="ascending"><button type="button">Student</button></th>
-        <th scope="col" data-sort="profile"><button type="button">Gilde</button></th>
         {% for code in skills %}
         <th scope="col" class="col-skill cat-{{ skill_category[code] }}" data-sort="{{ code }}" title="{{ skill_names[code] }}"><button type="button">{{ code }}</button></th>
         {% endfor %}
@@ -83,7 +82,7 @@
     <tbody class="table-group">
       {% if group.title %}
       <tr class="group-header">
-        <th colspan="{{ 12 + t.custom_columns|length + t.extra_columns|length + (1 if t.can_hide else 0) }}" scope="rowgroup">
+        <th colspan="{{ 11 + t.custom_columns|length + t.extra_columns|length + (1 if t.can_hide else 0) }}" scope="rowgroup">
           <span class="group-stripe" style="background: {{ group.colour }}"></span>
           <span class="group-title">{{ group.title }}</span>
           {% if group.full_name %}<span class="muted">{{ group.full_name }}</span>{% endif %}
@@ -96,7 +95,7 @@
       <tr class="student-row{% if not row.has_access %} is-no-access{% endif %}{% if t.can_hide and row.hidden %} is-hidden-student{% endif %}"
           data-student-id="{{ row.id }}"
           data-search="{{ (row.name ~ ' ' ~ (row.squad or '') ~ ' ' ~ (row.squad_full_name or '') ~ ' ' ~ row.guild_codes ~ ' ' ~ row.guild_names)|lower }}"
-          data-sort-name="{{ row.name|lower }}" data-sort-profile="{{ (row.guild_codes or '~')|lower }}"
+          data-sort-name="{{ row.name|lower }}" data-sort-guild="{{ (row.guild_codes or '~')|lower }}"
           data-sort-coach="{{ (row.coach or '~')|lower }}" data-sort-guild-master="{{ (row.guild_master or '~')|lower }}"
           data-sort-coach-full="{{ (row.coach_full or '~')|lower }}" data-sort-guild-master-full="{{ (row.guild_master_full or '~')|lower }}"
           data-sort-track="{{ (row.track or '~')|lower }}">
@@ -113,13 +112,14 @@
             </span>
           </span>
         </th>
-        <td class="col-profile">{{ guild_badges(row.guilds) }}</td>
         {% for code in skills %}
         {{ level_cell(code, p.cells[code], row.id) }}
         {% endfor %}
         {% for c in t.custom_columns %}{% include "_custom_cell.html" %}{% endfor %}
         {% for key, label in t.extra_columns %}
-        {% if key in ("guild_master", "guild_master_full") and row.make_me_guild_master_title %}
+        {% if key == "guild" %}
+        <td class="col-profile">{{ guild_badges(row.guilds) }}</td>{# spec 001, F3: an extra column since 2026-12-02 #}
+        {% elif key in ("guild_master", "guild_master_full") and row.make_me_guild_master_title %}
         {# Spec 021, F2: in place of "–", or after the names of other guilds' guild masters #}
         <td class="col-extra{{ ' col-names' if row[key] }}">{% if row[key] %}{% for n in row[key].split(", ") %}<span class="name">{{ n }}</span>{{ ", " if not loop.last }}{% endfor %} {% endif %}<form method="post" action="{{ url_for('pages.make_me_guild_master', student_id=row.id) }}" class="make-me-form">
           <input type="hidden" name="next" value="{{ request.full_path }}">

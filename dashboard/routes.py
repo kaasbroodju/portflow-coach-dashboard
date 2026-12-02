@@ -365,14 +365,25 @@ def evaluations():
     start, end, period_saved = overview_data.semester_period(conn, date.today())
     rows = overview_data.apply_filters(overview_data.student_rows(conn, date.today()), {"wie": who},
                                        current_app.extensions["portflow"].user_name)
-    weeks = timeline.week_counts(rows, start, end)
+    hidden = timeline.hidden_kinds(conn)   # spec 051
+    weeks = timeline.week_counts(rows, start, end, hidden)
     return render_page("evaluations", who=who, who_options=overview_data.who_options(conn, me), weeks=weeks,
+                       week_kinds=timeline.WEEK_KINDS, week_hidden=hidden,
                        scale=timeline.scale(weeks), period=f"{timeline.long_date(start)} – {timeline.long_date(end)}",
                        period_saved=period_saved,
                        blocks=timeline.project_blocks(rows),
                        requests=requests_to_review.open_requests(conn, date.today()),   # spec 030
+                       colleague_requests=requests_to_review.colleague_requests(rows, date.today()),   # spec 052
                        fetched=bool(db.get_setting(current_app.config["DATABASE"], S_REQUESTS_FETCHED)),
                        student_count=len(rows))
+
+
+@bp.post("/evaluaties/grafiek")
+def save_week_kinds():
+    """Spec 051, F4, F5: which kinds the week charts show; one choice for every chart, kept."""
+    timeline.save_shown_kinds(get_db(), request.form.getlist("soort"))
+    target = request.form.get("next") or ""
+    return redirect(target if target.startswith("/") and not target.startswith("//") else url_for("pages.evaluations"))
 
 
 @bp.post("/namen-verbergen")
@@ -394,9 +405,10 @@ def student_page(student_id: int):
                                active=came_from, row=None), 404
     row = rows[0]
     start, end, period_saved = overview_data.semester_period(conn, date.today())
-    weeks = timeline.student_weeks(row, start, end)
+    hidden = timeline.hidden_kinds(conn)   # spec 051
+    weeks = timeline.student_weeks(row, start, end, hidden)
     return render_template(
-        "student.html", page={"title": row["name"], "label": row["name"]}, active=came_from, row=row,
+        "student.html", week_kinds=timeline.WEEK_KINDS, week_hidden=hidden, page={"title": row["name"], "label": row["name"]}, active=came_from, row=row,
         **_evidence_context(conn, student_id, weeks, start, end),   # spec 034
         blocks=[[row]], weeks=weeks, tallest=max((len(w["blocks"]) for w in weeks), default=0),
         period=f"{timeline.long_date(start)} – {timeline.long_date(end)}", period_saved=period_saved,
@@ -460,8 +472,10 @@ def evaluation_page(request_id: int):
     context = {}
     row = next((r for r in overview_data.student_rows(conn, today) if r["id"] == student_id), None) if student_id else None
     if row:
-        weeks = timeline.student_weeks(row, start, end)
+        hidden = timeline.hidden_kinds(conn)   # spec 051
+        weeks = timeline.student_weeks(row, start, end, hidden)
         context = dict(_evidence_context(conn, student_id, weeks, start, end, skills=data["codes"]),
+                       week_kinds=timeline.WEEK_KINDS, week_hidden=hidden,
                        row=row, blocks=[[row]], weeks=weeks, tallest=max((len(w["blocks"]) for w in weeks), default=0))
     if data["skills"]:
         context.update(ai_routes.card_context(conn, request_id))   # spec 040

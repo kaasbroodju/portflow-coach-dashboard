@@ -23,7 +23,7 @@ Het blok "Hier komen de evaluatieverzoeken die op jouw beoordeling wachten." ond
 
 ## Functionele eisen
 
-- [x] **F1 – Lijst "Te beoordelen".** Op de pagina Evaluaties staat, op de plek van de huidige plaatshouder onder de tijdlijn, een kaart **"Te beoordelen"** met de openstaande verzoeken die **aan de gebruiker** gericht zijn: status *niet begonnen* of *in uitvoering*. Verzoeken die zijn ingediend, beoordeeld of geweigerd staan er niet in. Per verzoek staat er:
+- [x] **F1 – Lijst "Te beoordelen".** Op de pagina Evaluaties staat, op de plek van de huidige plaatshouder onder de tijdlijn, een kaart **"Te beoordelen"** (*sinds 2026-12-02 "Te beoordelen door mij", [spec 052](../052-te-beoordelen-door-collega/spec.md), F1*) met de openstaande verzoeken die **aan de gebruiker** gericht zijn: status *niet begonnen* of *in uitvoering*. Verzoeken die zijn ingediend, beoordeeld of geweigerd staan er niet in. Per verzoek staat er:
   - de student (initialen-avatar en naam);
   - de titel van het verzoek (door de student gekozen);
   - de vaardigheden, als codes in de volgorde OC … RE;
@@ -44,7 +44,7 @@ Het blok "Hier komen de evaluatieverzoeken die op jouw beoordeling wachten." ond
 - Beoordelen in het dashboard; dat blijft in Portflow.
 - Een link naar het verzoek in Portflow (gekozen 2026-11-17: geen link).
 - De gewenste datum van de student en de toelichting bij het verzoek (niet gekozen; de toelichting wordt niet bewaard).
-- Verzoeken aan andere beoordelaars (daarvan is de status niet op te halen; [spec 005](../005-gegevens-ophalen/spec.md), F3). Die blijven als `?` zichtbaar in de voortgangstabel.
+- Verzoeken aan andere beoordelaars (daarvan is de status niet op te halen; [spec 005](../005-gegevens-ophalen/spec.md), F3). Die blijven als `?` zichtbaar in de voortgangstabel. *Sinds [spec 046](../046-ingediend-bij-collega/spec.md), F10, is die status wel bekend; ze staan in een eigen kaart "Te beoordelen door collega" ([spec 052](../052-te-beoordelen-door-collega/spec.md)).*
 
 ## Schermen
 
@@ -77,3 +77,4 @@ Geen eigen ontwerp. Het zijpaneel "Te beoordelen" uit het Kompas-ontwerp ([desig
 - 2026-11-17 – open vragen beantwoord door de gebruiker; status uitgewerkt
 - 2026-11-17 – gebouwd: tabel `received_requests` (gevuld in de ophaalronde, `portflow_fetch.Fetcher._save_requests`; een mislukte aanroep houdt de vorige lijst), lijst in `dashboard/requests_to_review.py`, kaart op `evaluations.html`, teller in de zijbalk; "Alles verwijderen" telt en wist de tabel. F5: "nog niet opgehaald" volgt een eigen instelling (`requests_last_fetched`), zodat de lijst ook na een eerdere ophaalronde zonder verzoeken eerlijk is. Tests in `tests/test_to_review.py`; in de browser bekeken met echte gegevens na Verversen (21 openstaande verzoeken). Status klaar
 - 2026-11-22 – gewijzigd op verzoek van de gebruiker: de toelichting bij een verzoek wordt bewaard, voor spec 039; een verzoek in de lijst opent nu de evaluatiepagina (spec 039, F1)
+- 2026-12-02 – aangepast door [spec 052](../052-te-beoordelen-door-collega/spec.md): de kaart heet "Te beoordelen door mij"; eronder komt "Te beoordelen door collega"

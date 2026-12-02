@@ -81,3 +81,4 @@ Geen eigen ontwerp. Het blok "Gildes" volgt de formulieren van de beheerpagina's
 - 2026-11-10 – spec aangemaakt na de vraag van de gebruiker over het scherm Student bewerken; antwoorden verwerkt; status uitgewerkt
 - 2026-11-10 – gebouwd en getest (unit tests, ook de migratie); docs en de logboeken van specs 001, 006, 008, 010, 011 en 013 bijgewerkt; status klaar
 - 2026-11-10 – aangepast door [spec 018](../018-beroepsrol-in-gilde/spec.md): per regel kies je een gilde (niet meer een beroepsrol); de koppeltabel verwijst naar het gilde; F7 over de pagina Beroepsrollen vervalt
+- 2026-12-02 – aangepast door [spec 001](../001-studentenoverzicht/spec.md), F16: bij groeperen staat een student uit "Nog in te delen" in de groep waarvoor hij een waarde heeft (bijvoorbeeld zijn project); alleen zonder die waarde onder "Nog in te delen". De betekenis van F2 verandert niet

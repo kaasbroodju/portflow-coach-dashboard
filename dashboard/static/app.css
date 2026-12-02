@@ -23,7 +23,7 @@
   --accent: #c17661;
   /* Spec 046, F9: an open evaluation sent to me / to a colleague (base.html sets the chosen ones) */
   --me-bg: #d6e2f5; --me-text: #2f4f86; --me-q: #1f4a9a; --me-bar: #849bc7;
-  --other-bg: #e4daf3; --other-text: #4f3a80; --other-q: #5b2fa0;
+  --other-bg: #e4daf3; --other-text: #4f3a80; --other-q: #5b2fa0; --other-bar: #a58dcb;
   --primary: #223b33;
   --primary-hover: #3b584e;
   --mint: #a7cbb1;
@@ -863,6 +863,7 @@ html.js .noscript-hint { display: none; }
 .timeline-total { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 3px; font-size: 12px; font-weight: 600; }
 .timeline-achieved { background: #8da47a; }
 .timeline-pending { background: var(--me-bar); }
+.timeline-pending-other { background: var(--other-bar); }   /* spec 046, F6 */
 .timeline-bar > span:nth-child(2) { border-radius: 3px 3px 0 0; }
 .timeline-bar > .timeline-achieved:first-of-type:nth-child(2) { border-radius: 3px 3px 0 0; }
 .timeline-tip { display: none; position: absolute; z-index: 5; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
@@ -876,6 +877,10 @@ html.js .noscript-hint { display: none; }
 .timeline-legend { display: flex; gap: 18px; margin: 18px 0 0 36px; font-size: 13px; color: var(--text-muted); }
 .timeline-legend span, .timeline-tip span { display: inline-flex; align-items: center; gap: 6px; }
 .timeline-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+/* Spec 051: a small tick before each kind; the kinds of the student page sit after "behaald:". */
+.week-legend { flex-wrap: wrap; align-items: center; }
+.week-legend .legend-item input { width: 13px; height: 13px; }
+.week-legend .legend-item > span { display: inline-flex; align-items: center; gap: 4px; }
 
 /* Compact progress table on Evaluaties (spec 029, F7-F11): read only, small rows, a line per project. */
 .compact-table-wrap { margin: 0 -32px; }
@@ -907,6 +912,9 @@ html.js .noscript-hint { display: none; }
 .skill-code { padding: 1px 7px; border-radius: 6px; background: #d6e2f5; color: #2f4f86; font-size: 12px; font-weight: 600; }
 .to-review-date { color: var(--text-muted); font-size: 13px; }
 .to-review-waiting { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Spec 052, F4: Te beoordelen door collega has a column "bij …" */
+.to-review-item.to-review-with-grid { grid-template-columns: 32px minmax(200px, 1.4fr) minmax(160px, 1fr) minmax(140px, 1fr) 150px 90px; }
+.to-review-with { color: var(--other-text); font-size: 13px; }
 .nav-count { margin-left: auto; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--accent);
   color: #fff; font-size: 12px; font-weight: 600; text-align: center; }
 
@@ -980,7 +988,8 @@ html.js .noscript-hint { display: none; }
 .skill-social { background: #cdd6bf; }
 .skill-personal { background: #e3c7b3; }
 .skill-pending { background: var(--me-bar); color: #fff; }
-.timeline-swatch.skill-product, .timeline-swatch.skill-social, .timeline-swatch.skill-personal, .timeline-swatch.skill-pending { height: 12px; }
+.skill-pending_other { background: var(--other-bar); color: #fff; }   /* spec 046, F7 */
+.timeline-swatch.skill-product, .timeline-swatch.skill-social, .timeline-swatch.skill-personal, .timeline-swatch.skill-pending, .timeline-swatch.skill-pending_other { height: 12px; }
 .timeline-card .compact-table-wrap + h3 { margin-top: 26px; }
 .student-open .to-review-item { grid-template-columns: minmax(200px, 1.4fr) minmax(160px, 1fr) 150px 90px; }
 

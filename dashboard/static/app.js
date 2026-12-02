@@ -311,6 +311,13 @@
     });
   });
 
+  // Spec 051, F5: a tick in a week chart legend saves at once. Delegated, because the live update
+  // (spec 041) replaces the chart and its legend.
+  document.addEventListener("change", (event) => {
+    const form = event.target.closest(".week-legend");
+    if (form) form.submit();
+  });
+
   // Timeline of evaluations (spec 029, F2): show the chosen students at once; the button is for no-JS.
   const who = document.getElementById("timeline-who");
   if (!who) return;
@@ -481,7 +488,7 @@
       table.querySelectorAll("thead th").forEach((other) => other.removeAttribute("aria-sort"));
       th.setAttribute("aria-sort", ascending ? "ascending" : "descending");
       const key = th.dataset.sort.replace(/[-_]([a-z])/g, (_, c) => c.toUpperCase());
-      const byData = ["name", "profile", "coach", "coachFull", "guildMaster", "guildMasterFull", "track"].includes(key);
+      const byData = ["name", "guild", "coach", "coachFull", "guildMaster", "guildMasterFull", "track"].includes(key);
       table.querySelectorAll(".table-group").forEach((group) => {
         const rows = Array.from(group.querySelectorAll(".student-row"));
         rows.sort((a, b) => {
