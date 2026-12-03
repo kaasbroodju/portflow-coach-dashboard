@@ -111,6 +111,37 @@ def open_reviewers(results: object) -> list[str]:
     return list(dict.fromkeys(names))
 
 
+def request_skills(results: object) -> list[str]:
+    """The skills an open request asks about, from its `criteria` (API §4.14). Also known when the
+    student chose no level or has not finished the self-evaluation; then Portflow gives no
+    self-evaluation per skill (voortgangsregels.md#openstaand)."""
+    if not isinstance(results, dict):
+        return []
+    skills = []
+    for criterion in results.get("criteria") or []:
+        if not isinstance(criterion, dict) or criterion.get("excluded") is True:
+            continue
+        if criterion.get("type") not in (None, "goal"):
+            continue
+        skill = skill_for_goal_name(criterion.get("name"))
+        if skill:
+            skills.append(skill)
+    return list(dict.fromkeys(skills))
+
+
+def missing_self_rows(rows: list[dict], request_id: int, results: dict, status: str | None) -> list[dict]:
+    """Open self-evaluations without a level for the skills of an open request that have no
+    self-evaluation in the feedback items (voortgangsregels.md#openstaand)."""
+    present = {row["skill"] for row in rows if row["kind"] == "self" and row["review_request_id"] == request_id}
+    created = results.get("created_at")
+    day = created[:10] if isinstance(created, str) and len(created) >= 10 else ""
+    title = results.get("title") if isinstance(results.get("title"), str) else None
+    return [{"skill": skill, "kind": "self", "level": None, "date": day, "assessor": None,
+             "review_request_id": request_id, "review_request_title": title,
+             "review_request_status": status, "text": None}
+            for skill in request_skills(results) if skill not in present]
+
+
 def parse_feedback_item(item: dict, skill: str, request_statuses: dict[int, str]) -> dict | None:
     """One feedback item -> one row for the evaluations table (F2), or None if not relevant.
 
@@ -427,12 +458,15 @@ class Fetcher:
             open_ids = [r["id"] for r in requests or [] if isinstance(r.get("id"), int)
                         and portfolio_statuses.get(r["id"]) in OPEN_REQUEST_STATUSES]
             reviewers_of: dict[int, list[str]] = {}
+            results_of: dict[int, dict] = {}
             for request_id, (results_status, results) in zip(open_ids, pool.map(
                     lambda rid: self.api.request_results(token, portfolio_id, rid), open_ids)):
                 if results_status == 401:
                     raise Unauthorized
                 if results_status == 200:
                     reviewers_of[request_id] = open_reviewers(results)
+                    if isinstance(results, dict):
+                        results_of[request_id] = results
             skill_goals = [(g["id"], skill_for_goal_name(g.get("name"))) for g in goal_list or []]
             skill_goals = [(goal_id, skill) for goal_id, skill in skill_goals if skill]
             results = pool.map(
@@ -453,6 +487,13 @@ class Fetcher:
                         if row["kind"] == "self" and reviewers_of.get(row["review_request_id"]):
                             row["open_reviewers"] = json.dumps(reviewers_of[row["review_request_id"]])
                         rows.append(row)
+            # A skill of an open request without a self-evaluation (no level chosen, or the
+            # self-evaluation not finished) still waits for an assessment (voortgangsregels.md#openstaand).
+            for request_id, results in results_of.items():
+                for row in missing_self_rows(rows, request_id, results, portfolio_statuses.get(request_id)):
+                    if reviewers_of.get(request_id):
+                        row["open_reviewers"] = json.dumps(reviewers_of[request_id])
+                    rows.append(row)
         if failed:
             return "failed", []
         if not_found == len(student["portfolios"]):
