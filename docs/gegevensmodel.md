@@ -65,7 +65,7 @@ Nieuwe studenten krijgen **niet** automatisch de naam van de gebruiker als coach
 | Naam | ja | |
 | Studentnummer | nee | Het **OV-nummer** (onderwijsovereenkomstnummer) |
 | Semester | ja, maar mag tijdelijk ontbreken | Precies één semester (1–8) per student |
-| Squad | nee | In de interface "project"; zonder squad valt de student onder "Zonder project". Een student met invulling Stage en zonder project toont bij Project "(Stage)" en staat bij groeperen in een eigen groep "(Stage)" ([spec 025](../features/025-invulling-en-stage/spec.md)) |
+| Squad | nee | In de interface "project"; zonder squad valt de student onder "Zonder project". Een student met invulling Stage en zonder project toont bij Project "(Stage)" en staat bij groeperen in een eigen groep "(Stage)" ([spec 025](../features/025-invulling-en-stage/spec.md)). Een project waarvan de naam tussen haakjes staat, zoals "(Gestopt)", komt bij groeperen na de gewone projecten ([spec 001](../features/001-studentenoverzicht/spec.md), F16) |
 | Invulling | nee | Een keuze uit de keuzelijst Invulling ([spec 024](../features/024-keuzelijsten/spec.md)). Open-ICT-standaard: Open projecten, Open innovatieproject, Stage, Minor, Afstuderen of Duaal, met de omschrijving "Open Projecten (jaar 2)", "Open Innovatieproject (semester 5, 6 of 7)", "Stage (semester 5, 6 of 7)", "Minor (semester 6)", "Afstuderen (semester 8)", "Duaal". Bestaande dashboards krijgen Duaal één keer achteraan erbij ([spec 049](../features/049-invulling-duaal/spec.md)). De gebruiker kan de lijst wijzigen. **Uit het semester:** is de invulling leeg en kiest de gebruiker semester 3 of 4, dan wordt het Open projecten; bij semester 8 Afstuderen. Een ingevulde invulling verandert niet ([spec 025](../features/025-invulling-en-stage/spec.md)) |
 | Rol in de squad | nee | Een keuze uit de keuzelijst Rol in de squad ([spec 024](../features/024-keuzelijsten/spec.md)). Open-ICT-standaard: PO, SM, 2ePO of 2eSM (product owner, scrum master, tweede product owner, tweede scrum master) |
 | Startdatum | nee | Eigen begin van de semesterperiode voor deze student (bijvoorbeeld bij een latere instroom); anders geldt het begin uit Instellingen |
@@ -78,7 +78,7 @@ Nieuwe studenten krijgen **niet** automatisch de naam van de gebruiker als coach
 
 - Een tribe (bijvoorbeeld "Tribe Peter/David") wordt **niet** bijgehouden.
 - Een student blijft bestaan als zijn squad wordt verwijderd; hij komt dan onder "Zonder project".
-- Een student zonder semester of zonder gilde (bijvoorbeeld na toevoegen op naam, of nadat zijn laatste gilde is verwijderd) komt in de groep **Nog in te delen**, tot de gegevens zijn ingevuld.
+- Een student zonder semester of zonder gilde (bijvoorbeeld na toevoegen op naam, of nadat zijn laatste gilde is verwijderd) komt in de groep **Nog in te delen**, tot de gegevens zijn ingevuld. Bij groeperen staat hij alleen daar als hij de waarde van de gekozen groepering mist; heeft hij bijvoorbeeld wel een project, dan staat hij bij Groeperen: Project in dat project ([spec 001](../features/001-studentenoverzicht/spec.md), F16).
 
 ## Studenten toevoegen
 

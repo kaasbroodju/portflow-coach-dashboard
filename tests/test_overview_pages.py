@@ -9,6 +9,7 @@ from pathlib import Path
 
 from dashboard import create_app, db
 from dashboard import staff
+from dashboard import overview
 
 
 class PagesTestCase(unittest.TestCase):
@@ -60,7 +61,8 @@ class TestStudentTable(PagesTestCase):
         html = self.html("/")
         self.assertEqual(len(self.rows(html)), 14)
         heads = re.findall(r'data-sort="([^"]+)"', html.split("</thead>")[0])
-        self.assertEqual(heads[:12], ["name", "profile", "OC", "KO", "JKO", "KPM", "PL", "BD", "SW", "FO", "PH", "RE"])
+        self.assertEqual(heads[:11], ["name", "OC", "KO", "JKO", "KPM", "PL", "BD", "SW", "FO", "PH", "RE"])
+        self.assertLess(heads.index("RE"), heads.index("guild"))   # F2, F3: Gilde is an extra column
         self.assertIn('cat-product" data-sort="KPM"', html)
         self.assertIn('cat-social" data-sort="SW"', html)
         self.assertIn('cat-personal" data-sort="RE"', html)
@@ -74,6 +76,28 @@ class TestStudentTable(PagesTestCase):
         fresh = create_app(self.db_path).test_client()  # as after a restart
         head = fresh.get("/").get_data(as_text=True).split("</thead>")[0]
         self.assertIn('data-sort="coach"', head)
+
+    def test_guild_column_on_and_off(self):  # F3 (2026-12-02)
+        self.load_demo()
+        html = self.html("/")
+        head = html.split("</thead>")[0]
+        self.assertIn('data-sort="guild"', head)
+        menu = html.split("Extra kolommen")[1]
+        self.assertEqual(re.findall(r'name="kolom" value="([^"]+)"', menu)[0], "guild")   # first in the menu
+        self.client.post("/studenten/kolommen", data={"kolom": ["guild_master"], "next": "/"})
+        fresh = create_app(self.db_path).test_client()  # as after a restart
+        html = fresh.get("/", query_string={"groep": "none"}).get_data(as_text=True)
+        self.assertNotIn('data-sort="guild"', html.split("</thead>")[0])
+        self.assertNotIn('class="col-profile"', html)
+        self.assertRegex(html, r'data-search="[^"]* ux ')   # searching on a guild still works (F17)
+
+    def test_guild_column_after_old_saved_choice(self):  # F3: a list saved before 2026-12-02
+        self.load_demo()
+        db.set_setting(str(self.db_path), "overview_visible_columns", '["coach"]')
+        head = self.html("/").split("</thead>")[0]
+        self.assertIn('data-sort="guild"', head)
+        self.assertIn('data-sort="coach"', head)
+        self.assertNotIn('data-sort="guild_master"', head)
 
     def test_cells_labels_and_markers(self):  # F5, F6, F10, F11, F12
         self.load_demo()
@@ -802,3 +826,55 @@ class TestProjects(PagesTestCase):  # spec 012
         with self.db() as conn:
             rows = [tuple(r) for r in conn.execute("SELECT number, name, client FROM squads ORDER BY id")]
         self.assertEqual(rows, [("04", "Horizon", ""), (None, "Stage", "")])
+
+
+class TestGroupingUnassigned(unittest.TestCase):
+    """Spec 001, F16 (2026-12-02): a student in "Nog in te delen" goes to the group he has a value
+    for. Invented names."""
+
+    @staticmethod
+    def row(name, semester=None, guilds=(), squad=None, track=None, stage=False, custom=None):
+        number, squad_name = squad if squad else (None, None)
+        return {
+            "name": name, "semester": semester, "unassigned": semester is None or not guilds,
+            "guilds": [{"code": g, "guild_name": g, "guild_color": None} for g in guilds],
+            "squad_id": int(number) + 1 if squad else None, "squad_name": squad_name,
+            "squad": f"{squad_name} ({number})" if squad else None,
+            "squad_sort": f"{number} {squad_name}" if squad else "",
+            "track": track, "track_position": 1, "stage_without_project": stage, "custom": custom or {},
+        }
+
+    def titles(self, rows, grouping, items=None):
+        return {g["title"]: [r["name"] for r in g["rows"]] for g in overview.group_rows(rows, grouping, items)}
+
+    def test_each_grouping(self):
+        tess = self.row("Tess Verhoef", semester=3, squad=("00", "(Gestopt)"), track="OP", custom={7: "1"})
+        noor = self.row("Noor Jansen", guilds=["FE"])
+        items = {"1": {"id": 1, "code": "A", "description": "", "position": 1}}
+        self.assertEqual(self.titles([tess], "squad"), {"(Gestopt) (00)": ["Tess Verhoef"]})
+        self.assertEqual(self.titles([tess], "semester"), {"Semester 3": ["Tess Verhoef"]})
+        self.assertEqual(self.titles([tess], "guild"), {"Nog in te delen": ["Tess Verhoef"]})
+        self.assertEqual(self.titles([tess], "track"), {"OP": ["Tess Verhoef"]})
+        self.assertEqual(self.titles([tess], "kolom7", items), {"A": ["Tess Verhoef"]})
+        self.assertEqual(self.titles([noor], "guild"), {"FE": ["Noor Jansen"]})
+        for grouping in ("squad", "semester", "track", "kolom7"):
+            self.assertEqual(self.titles([noor], grouping, items), {"Nog in te delen": ["Noor Jansen"]})
+
+    def test_stage_and_assigned_students(self):
+        stage = self.row("Daan Smit", track="Stage", stage=True)
+        lone = self.row("Femke Visser")
+        assigned = self.row("Ruben de Wit", semester=4, guilds=["BE"])
+        groups = self.titles([stage, lone, assigned], "squad")
+        self.assertEqual(groups, {"(Stage)": ["Daan Smit"], "Zonder project": ["Ruben de Wit"],
+                                  "Nog in te delen": ["Femke Visser"]})
+        self.assertEqual(list(groups), ["(Stage)", "Zonder project", "Nog in te delen"])
+        self.assertEqual(self.titles([assigned], "track"), {"Zonder invulling": ["Ruben de Wit"]})
+
+    def test_bracketed_projects_come_after_the_others(self):
+        rows = [self.row("A", 3, ["FE"], squad=("00", "(Gestopt)")), self.row("B", 3, ["FE"], squad=("02", "Condor")),
+                self.row("C", 3, ["FE"], squad=("01", "Life Sciences")), self.row("D", 3, ["FE"], track="Stage", stage=True),
+                self.row("E", 3, ["FE"])]
+        self.assertEqual(list(self.titles(rows, "squad")),
+                         ["Life Sciences (01)", "Condor (02)", "(Gestopt) (00)", "(Stage)", "Zonder project"])
+        self.assertTrue(overview.is_bracketed(" (Gestopt) "))
+        self.assertFalse(overview.is_bracketed("Condor (02)"))

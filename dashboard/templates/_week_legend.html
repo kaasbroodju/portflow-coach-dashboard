@@ -1,0 +1,17 @@
+{# Spec 051: the legend of a week chart with a tick per kind (F1); one choice for every chart (F4).
+   Set `skill_blocks` for the student page: "behaald" stands for the three category colours there.
+   app.js saves on change; without JavaScript the button "Toepassen" does it (F5). #}
+<form method="post" action="{{ url_for('pages.save_week_kinds') }}" class="timeline-legend week-legend" aria-label="Soorten in de grafiek">
+  <input type="hidden" name="next" value="{{ request.full_path }}">
+  {% for kind, label in week_kinds %}
+  <label class="legend-item">
+    <input type="checkbox" name="soort" value="{{ kind }}" {% if kind not in week_hidden %}checked{% endif %}>
+    {% if kind == "achieved" and skill_blocks %}behaald:
+    <span><i class="timeline-swatch skill-product"></i>product</span>
+    <span><i class="timeline-swatch skill-social"></i>sociaal</span>
+    <span><i class="timeline-swatch skill-personal"></i>persoonsvormend</span>
+    {% else %}<i class="timeline-swatch {{ ('skill-' ~ kind) if skill_blocks else ('timeline-' ~ kind|replace('_', '-')) }}"></i>{{ label }}{% endif %}
+  </label>
+  {% endfor %}
+  <noscript><button class="button button-secondary button-compact" type="submit">Toepassen</button></noscript>
+</form>

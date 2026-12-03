@@ -3,13 +3,17 @@
 {% macro short(d) %}{{ d.day }}/{{ d.month }}{% endmacro %}
 <div class="live" data-live="weeks">{# spec 041, F7 #}
   <h3>Evaluaties per week</h3>
-  {% if not tallest %}
+  {% set skill_blocks = True %}
+  {% if not weeks|sum(attribute="all") %}
   <p class="timeline-empty">Nog geen evaluaties in deze semesterperiode.</p>
+  {% elif not tallest %}
+  <p class="timeline-empty">Alle soorten staan uit. Zet een vinkje aan om evaluaties te zien.</p>{# spec 051, F3 #}
+  {% include "_week_legend.html" %}
   {% else %}
   <div class="skill-timeline" style="--weeks: {{ weeks|length }}; --rows: {{ tallest }}">
     <ol class="skill-weeks">
       {% for w in weeks %}
-      <li class="skill-week" aria-label="W{{ w.number }}, {{ short(w.monday) }} – {{ short(w.sunday) }}: {{ w.achieved|length }} behaald, {{ w.pending|length }} ingediend">
+      <li class="skill-week" aria-label="W{{ w.number }}, {{ short(w.monday) }} – {{ short(w.sunday) }}: {{ w.achieved|length }} behaald, {{ w.pending_other|length }} ingediend bij collega, {{ w.pending|length }} ingediend bij mij">
         {# column-reverse: the first block is at the bottom, the total on top #}
         {% for b in w.blocks %}{% if b.panel %}<a class="skill-block skill-{{ b.category }}" title="{{ b.tip }}" data-feedback data-panel-title="Evaluatie"
            href="{{ url_for('pages.evaluation_panel', student_id=row.id, **b.panel) }}">{{ b.label }}</a>{% else %}<span class="skill-block skill-{{ b.category }}" title="{{ b.tip }}">{{ b.label }}</span>{% endif %}{% endfor %}
@@ -21,11 +25,6 @@
       {% for w in weeks %}<li><span>W{{ w.number }}</span><span class="muted">{{ short(w.monday) }}</span></li>{% endfor %}
     </ol>
   </div>
-  <p class="timeline-legend">
-    <span><i class="timeline-swatch skill-product"></i>behaald, productvaardigheid</span>
-    <span><i class="timeline-swatch skill-social"></i>behaald, sociale vaardigheid</span>
-    <span><i class="timeline-swatch skill-personal"></i>behaald, persoonsvormende vaardigheid</span>
-    <span><i class="timeline-swatch skill-pending"></i>ingediend bij mij (?)</span>{# spec 046, F7: sent to a colleague is not shown #}
-  </p>
+  {% include "_week_legend.html" %}{# spec 051; spec 046, F7: also sent to a colleague (purple) #}
   {% endif %}
 </div>

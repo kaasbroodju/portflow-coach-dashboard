@@ -683,7 +683,7 @@ class TestDurationAndQuestions(TestJobsAndPage):   # F20, F21
             self.wait(self.app.extensions["ai_jobs"])
         self.assertEqual([m["role"] for m in fake.calls[-1]["history"]], ["assistant", "user", "assistant", "user"])
 
-    def test_own_question_is_shown_with_markdown(self):   # spec 051, F6 and F3
+    def test_own_question_is_shown_with_markdown(self):   # spec 053, F6 and F3
         with FakeOllama() as fake:
             self.advice(fake)
             self.client.post("/evaluaties/70/advies/vraag", data={"vraag": "Waarom niet **3** bij PL?\n- sprint\n- <b>x</b>"})

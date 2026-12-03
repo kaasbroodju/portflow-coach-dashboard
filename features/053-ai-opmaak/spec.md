@@ -1,4 +1,4 @@
-# 051 – Opmaak in het AI-advies tonen
+# 053 – Opmaak in het AI-advies tonen
 
 **Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-11-24
@@ -66,3 +66,4 @@ Geen nieuw ontwerp: het blok "Advies (AI)" van [spec 040](../040-ai-advies-nivea
 - 2026-11-24 – uitgewerkt na akkoord van de gebruiker en gebouwd: `markdown_text.py` (ook gebruikt door `updates.notes_html`), filter `markdown` in `routes.py`, `_ai_advice.html`, stijl `.ai-md` in `app.css`, tests in `tests/test_markdown_text.py`. Nog niet in de browser bekeken met een echt advies.
 - 2026-11-24 – F6 toegevoegd op verzoek van de gebruiker: ook eigen vervolgvragen met opmaak; uit *Buiten scope* gehaald.
 - 2026-12-01 – hernummerd van 043 naar 051 bij het samenvoegen met main (043 is daar Opmerkingen bij bewijsstukken)
+- 2026-12-03 – hernummerd van 051 naar 053 bij het samenvoegen met main v0.20.0 (051 is daar Vinkjes in Evaluaties per week)

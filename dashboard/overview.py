@@ -90,7 +90,7 @@ def reset_submitted_colours(conn: sqlite3.Connection) -> None:
 
 
 def bar_colour(colour: str, white: float = 0.45) -> str:
-    """F6, F7: the colour of a "bij mij" bar or block in the week charts: the bold "?" colour mixed with white,
+    """F6, F7: the colour of a bar or block in the week charts: the bold "?" colour mixed with white,
     so a chart follows the chosen colours but stays lighter than the text."""
     rgb = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
     return "#" + "".join(f"{round(c + (255 - c) * white):02x}" for c in rgb)
@@ -101,15 +101,17 @@ def submitted_css(colours: dict[str, str]) -> str:
     which app.css has on :root."""
     if colours == SUBMITTED_DEFAULTS:
         return ""
-    values = dict(colours, me_bar=bar_colour(colours["me_q"]))   # the charts show only "bij mij" (F6, F7)
+    # F6: the chart on Evaluaties also shows "bij collega"; the student page only "bij mij" (F7)
+    values = dict(colours, me_bar=bar_colour(colours["me_q"]), other_bar=bar_colour(colours["other_q"]))
     return "".join(f"--{key.replace('_', '-')}: {value};" for key, value in values.items())
 
 # Spec 006, F21: coach and guild master show the first name; the full name is a column of its own.
-EXTRA_COLUMNS = [("coach", "Coach"), ("coach_full", "Coach (volledig)"),
+# Spec 001, F3 (2026-12-02): Gilde is an extra column too, the first one, shown by default.
+EXTRA_COLUMNS = [("guild", "Gilde"), ("coach", "Coach"), ("coach_full", "Coach (volledig)"),
                  ("guild_master", "Gildemeester"), ("guild_master_full", "Gildemeester (volledig)"),
                  ("track", "Invulling")]
 NAME_COLUMNS = {"coach", "coach_full", "guild_master", "guild_master_full"}
-DEFAULT_VISIBLE = ["guild_master"]      # F3
+DEFAULT_VISIBLE = ["guild", "guild_master"]      # F3
 
 # Spec 019, F6: "zichtbaar" is the default; hiding (F4, F5) only plays a part in "zichtbaar" and "alle".
 # "iedereen" filters nothing: hidden students are ordinary rows there.
@@ -162,7 +164,8 @@ def _column_choices(conn: sqlite3.Connection) -> dict[str, bool]:
     except ValueError:
         data = {}
     if isinstance(data, list):
-        keys = [k for k, _ in EXTRA_COLUMNS] + [f"custom:{c['id']}" for c in custom_columns(conn)]
+        # "guild" was not an extra column yet when lists were saved: it keeps its default (spec 001, F3).
+        keys = [k for k, _ in EXTRA_COLUMNS if k != "guild"] + [f"custom:{c['id']}" for c in custom_columns(conn)]
         return {key: key in data for key in keys}
     return {key: bool(on) for key, on in data.items()} if isinstance(data, dict) else {}
 
@@ -170,6 +173,8 @@ def _column_choices(conn: sqlite3.Connection) -> dict[str, bool]:
 def filled_extra_columns(conn: sqlite3.Connection) -> set[str]:
     """Spec 019, F9: the extra columns that are filled for at least one student."""
     filled = set()
+    if conn.execute("SELECT 1 FROM student_guilds LIMIT 1").fetchone():
+        filled.add("guild")
     if conn.execute("SELECT 1 FROM students WHERE coach_id IS NOT NULL LIMIT 1").fetchone():
         filled |= {"coach", "coach_full"}
     if conn.execute("SELECT 1 FROM student_guilds WHERE guild_master_id IS NOT NULL LIMIT 1").fetchone():
@@ -360,6 +365,7 @@ def student_rows(conn: sqlite3.Connection, today: date) -> list[dict]:
             "squad": s["squad_display"] or s["squad_name"],
             "squad_full_name": s["squad_display"] or s["squad_full_name"],
             "squad_sort": s["squad_full_name"] or "",
+            "squad_name": s["squad_name"],   # spec 001, F16: a name in brackets comes last
             "squad_role": s["squad_role"],
             "squad_role_id": s["squad_role_id"],
             "squad_role_description": s["squad_role_description"],
@@ -468,6 +474,12 @@ def apply_filters(rows: list[dict], args: dict, user_name: str | None) -> list[d
 
 # Groups (F16) --------------------------------------------------------------------------------
 
+def is_bracketed(name: str | None) -> bool:
+    """Spec 001, F16: a project name in brackets, such as "(Gestopt)", is not an ordinary project."""
+    name = (name or "").strip()
+    return len(name) > 1 and name.startswith("(") and name.endswith(")")
+
+
 def group_rows(rows: list[dict], grouping: str, column_items: dict[str, dict] | None = None) -> list[dict]:
     """Groups with a header; "Zonder …" and "Nog in te delen" come last."""
     if grouping == "none":  # F16: one list without group headers, by name
@@ -478,33 +490,47 @@ def group_rows(rows: list[dict], grouping: str, column_items: dict[str, dict] | 
         group = groups.setdefault(key, {"title": title, "full_name": full_name, "colour": colour, "rows": []})
         group["rows"].append(row)
 
-    for row in rows:
+    def missing(row, title):
+        """Spec 001, F16 (2026-12-02): "Nog in te delen" only for a student without the value of
+        this grouping; a student who is assigned goes to "Zonder …" as before."""
         if row["unassigned"]:
             put((3, ""), UNASSIGNED, "Semester of gilde nog invullen", "#B9BFBB", row)
-        elif grouping == "track":   # spec 024, L3: in the order of the list
+        else:
+            put((2, ""), title, "", "#B9BFBB", row)
+
+    for row in rows:
+        if grouping == "track":   # spec 024, L3: in the order of the list
             if row["track"]:
                 put((1, f"{row['track_position']:06d}", row["track"]), row["track"], "", "#909DB9", row)
             else:
-                put((2, ""), "Zonder invulling", "", "#B9BFBB", row)
+                missing(row, "Zonder invulling")
         elif grouping.startswith("kolom"):   # spec 024, G3
             item = (column_items or {}).get(row["custom"].get(int(grouping[5:]), ""))
             if item:
                 put((1, f"{item['position']:06d}", item["id"]), item["code"], item["description"], "#909DB9", row)
             else:
-                put((2, ""), "Niet ingevuld", "", "#B9BFBB", row)
+                missing(row, "Niet ingevuld")
         elif grouping == "semester":
-            put((1, row["semester"]), f"Semester {row['semester']}", "", "#5E8C74", row)
+            if row["semester"]:
+                put((1, row["semester"]), f"Semester {row['semester']}", "", "#5E8C74", row)
+            else:
+                missing(row, "Zonder semester")   # cannot happen: no semester means "Nog in te delen"
         elif grouping == "guild":  # spec 016, F6: a student with more guilds is in every group
             for guild in row["guilds"]:
                 put((1, guild["code"]), guild["code"], guild["guild_name"],
                     guild["guild_color"] or "#909DB9", row)
+            if not row["guilds"]:
+                missing(row, "Zonder gilde")      # cannot happen: no guild means "Nog in te delen"
         else:  # squad
             if row["squad_id"]:
-                put((1, row["squad_sort"].casefold()), row["squad"], "", "#909DB9", row)   # spec 012: no project colours
+                # Spec 001, F16: a project whose name is in brackets, such as "(Gestopt)", comes
+                # after the ordinary projects, before "(Stage)".
+                bracketed = is_bracketed(row["squad_name"])
+                put(("1y" if bracketed else 1, row["squad_sort"].casefold()), row["squad"], "", "#909DB9", row)   # spec 012: no project colours
             elif row["stage_without_project"]:   # spec 025, F5: after the projects, before "Zonder project"
                 put(("1z", ""), "(Stage)", "", "#B9BFBB", row)
             else:
-                put((2, ""), "Zonder project", "", "#B9BFBB", row)
+                missing(row, "Zonder project")
     return [groups[key] for key in sorted(groups, key=lambda k: tuple(str(p) for p in k))]
 
 

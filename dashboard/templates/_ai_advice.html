@@ -93,7 +93,7 @@
       <h3><span class="skill-code">{{ s.code }}</span> {{ s.name }}
         {% if s.own %}<span class="ai-advice-own" title="Jouw oordeel">jij: niveau {{ s.own.level }}</span>{% endif %}
         <span class="ai-advice-level{% if not s.own %} is-alone{% endif %}" title="Voorgesteld niveau (AI)">advies: niveau {{ s.level }}</span></h3>
-      <div class="ai-md">{{ s.reasoning|markdown }}</div>{# spec 051 #}
+      <div class="ai-md">{{ s.reasoning|markdown }}</div>{# spec 053 #}
       {% if s.difference %}<div class="ai-advice-difference ai-md ai-md-labelled"><strong>Vergeleken met jouw oordeel:</strong> {{ s.difference|markdown }}</div>{% endif %}
       {% if s.missing %}<div class="ai-advice-missing ai-md ai-md-labelled"><strong>Nog te laten zien:</strong> {{ s.missing|markdown }}</div>{% endif %}
     </article>

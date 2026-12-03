@@ -102,28 +102,68 @@ class TestTables(PageCase):   # F2, F3, F4
         self.assertIn("Geen kleuren, alleen ingediend gekleurd", self.html("/instellingen"))
 
 
-class TestCharts(PageCase):   # F6, F7: sent to a colleague is left out of the week charts
-    def test_acceptance_week_counts_only_to_me(self):
+class TestCharts(PageCase):   # F6: the chart on Evaluaties shows both; F7: the student page only "bij mij"
+    def test_acceptance_week_counts_both(self):
         weeks = timeline.week_counts([self.row()], *PERIOD)
-        self.assertEqual(sum(w["pending"] for w in weeks), 1)            # OC to me; PL to a colleague is left out
+        self.assertEqual(sum(w["pending"] for w in weeks), 1)            # OC to me
+        self.assertEqual(sum(w["pending_other"] for w in weeks), 1)      # PL to a colleague (purple again, 2026-12-02)
         week = next(w for w in weeks if w["pending"])
-        self.assertEqual(week["total"], week["achieved"] + 1)
-        self.assertNotIn("pending_other", week)
+        self.assertEqual(week["total"], week["achieved"] + week["pending"] + week["pending_other"])
 
-    def test_chart_has_no_colleague(self):
+    def test_chart_shows_colleague_in_purple(self):
         html = self.html("/evaluaties?wie=iedereen")
-        self.assertIn("1 ingediend bij mij", html)
-        self.assertNotIn("ingediend bij collega", html)
-        self.assertNotIn("timeline-pending-other", html)
-        self.assertIn("pending-other", html)                             # the table keeps its purple "?" (F2)
+        chart = html.split('data-live="week-chart"')[1]
+        self.assertIn("1 ingediend bij mij", chart)
+        self.assertIn("1 ingediend bij collega", chart)
+        self.assertIn('class="timeline-pending-other"', chart)
+        self.assertIn("ingediend bij collega (?)", chart)                # legend
 
-    def test_student_blocks_only_to_me(self):
+    def test_student_blocks_both(self):   # F7 (2026-12-02): purple blocks again
         week = next(w for w in timeline.student_weeks(self.row(), *PERIOD) if w["pending"])
         self.assertEqual([(b["label"], b["category"]) for b in week["pending"]], [("OC ?", "pending")])
         self.assertIn("ingediend bij jou", week["pending"][0]["tip"])
+        other = next(w for w in timeline.student_weeks(self.row(), *PERIOD) if w["pending_other"])
+        self.assertEqual([(b["label"], b["category"]) for b in other["pending_other"]], [("PL ?", "pending_other")])
+        categories = [b["category"] for b in other["blocks"]]
+        self.assertEqual(categories[-2:], ["pending_other", "pending"])   # bottom to top: purple below blue
         html = self.html("/studenten/1")
-        self.assertNotIn("skill-pending_other", html)
-        self.assertNotIn('title="Plannen: ingediend', html)
+        self.assertIn("skill-block skill-pending_other", html)
+        self.assertIn("ingediend bij collega (?)", html)
+
+
+class TestWeekKinds(PageCase):   # spec 051
+    def test_hidden_kind_left_out_of_total(self):   # F2
+        weeks = timeline.week_counts([self.row()], *PERIOD, hidden=["pending_other"])
+        self.assertEqual(sum(w["pending_other"] for w in weeks), 0)
+        self.assertEqual(sum(w["total"] for w in weeks), sum(w["achieved"] + w["pending"] for w in weeks))
+        self.assertEqual(sum(w["all"] for w in weeks), sum(w["total"] for w in weeks) + 1)
+        blocks = timeline.student_weeks(self.row(), *PERIOD, hidden=["achieved"])
+        self.assertEqual(sorted(b["category"] for w in blocks for b in w["blocks"]), ["pending", "pending_other"])
+
+    def test_three_ticks_on_both_pages(self):   # F1
+        for path in ("/evaluaties?wie=iedereen", "/studenten/1"):
+            html = self.html(path)
+            self.assertEqual(len(re.findall(r'name="soort" value="[a-z_]+" checked', html)), 3, path)
+
+    def test_one_choice_kept_after_restart(self):   # F4, F5
+        response = self.client.post("/evaluaties/grafiek", data={"soort": ["pending", "pending_other"], "next": "/evaluaties"})
+        self.assertEqual(response.headers["Location"], "/evaluaties")
+        self.assertEqual(timeline.hidden_kinds(self.conn()), ["achieved"])
+        html = self.html("/studenten/1")
+        self.assertIn('name="soort" value="achieved" >', html)
+        self.assertNotIn("skill-block skill-product", html)
+        self.assertNotIn("skill-block skill-social", html)
+
+    def test_everything_off(self):   # F3
+        self.client.post("/evaluaties/grafiek", data={"next": "/evaluaties"})
+        for path in ("/evaluaties?wie=iedereen", "/studenten/1"):
+            html = self.html(path)
+            self.assertIn("Alle soorten staan uit. Zet een vinkje aan om evaluaties te zien.", html)
+            self.assertIn('name="soort" value="pending"', html)
+
+    def test_foreign_next_is_refused(self):   # F5
+        response = self.client.post("/evaluaties/grafiek", data={"soort": ["pending"], "next": "//example.com"})
+        self.assertEqual(response.headers["Location"], "/evaluaties")
 
 
 class TestColours(PageCase):   # F9
