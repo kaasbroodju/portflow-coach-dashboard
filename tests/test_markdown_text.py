@@ -1,4 +1,4 @@
-"""Tests for spec 053: Markdown in the AI advice (dashboard/markdown_text.py). Invented example text."""
+"""Tests for spec 054: Markdown in the AI advice (dashboard/markdown_text.py). Invented example text."""
 
 import unittest
 

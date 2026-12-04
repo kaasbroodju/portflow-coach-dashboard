@@ -83,10 +83,10 @@ def paste_token():
 @bp.post("/verbreken")
 def disconnect():
     connection().disconnect()
-    return redirect(url_for("pages.settings"))
+    return redirect(url_for("pages.settings", _anchor="portflow-koppeling"))   # spec 053, F9
 
 
 @bp.post("/instellingen")
 def save_settings():
     connection().save_settings(request.form.get("canvas_url", ""), request.form.get("always_visible") == "1")
-    return redirect(url_for("pages.settings"))
+    return redirect(url_for("pages.settings", _anchor="portflow-koppeling"))   # spec 053, F9

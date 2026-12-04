@@ -1,4 +1,4 @@
-# Schets – spec 054
+# Schets – spec 055
 
 Globale schets in tekst; geen pixelontwerp. Kleuren, labels en componenten volgen [design-system.md](../../../docs/design-system.md). Alle namen zijn verzonnen.
 

@@ -138,7 +138,7 @@
     <div class="demo-banner" role="status">
       {{ icon("info") }}
       <span>Je bekijkt demodata. Alle namen zijn verzonnen.</span>
-      {% if active != "settings" %}<a href="{{ url_for('pages.settings') }}">Naar Instellingen</a>{% endif %}
+      {% if active != "settings" %}<a href="{{ url_for('pages.settings', _anchor='demodata') }}">Naar Instellingen</a>{% endif %}{# spec 053, F9 #}
     </div>
     {% endif %}
 

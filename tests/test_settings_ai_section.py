@@ -15,7 +15,7 @@ class TestSettingsSection(AdviceCase):
             response = self.client.get("/instellingen")
         html = response.get_data(as_text=True)
         self.assertEqual(response.status_code, 200)
-        self.assertIn('<section class="card" id="ai-advies">', html)
+        self.assertIn('<details class="card setting" id="ai-advies">', html)   # spec 053
         self.assertIn('data-load-fragment="/instellingen/ollama"', html)
         self.assertIn("Ollama controleren…", html)
         self.assertNotIn("AI-advies instellen", html)   # the content follows separately

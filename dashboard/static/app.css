@@ -210,6 +210,52 @@ a { color: inherit; }
 
 /* Settings ---------------------------------------------------------------- */
 
+/* Spec 053: Instellingen in groups of sections that fold open and shut. */
+.settings-toolbar { display: flex; justify-content: flex-end; gap: 16px; margin: -4px 0 12px; font-size: 14px; }
+.link-button { padding: 0; border: 0; background: none; font: inherit; color: var(--text-muted);
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.link-button:hover { color: var(--text); }
+.settings-group + .settings-group { margin-top: 28px; }
+.settings-eyebrow { margin: 0 0 10px 4px; color: var(--text-muted); }
+.setting { padding: 0; }
+.setting, .subsetting { scroll-margin-top: 16px; }
+.setting + .setting { margin-top: 10px; }
+.setting > summary { list-style: none; display: flex; align-items: center; gap: 16px; padding: 18px 28px;
+  cursor: pointer; border-radius: var(--radius); }
+.setting > summary::-webkit-details-marker { display: none; }
+.setting > summary:hover { background: #fafbf8; }
+.setting > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.setting[open] > summary { border-radius: var(--radius) var(--radius) 0 0; }
+.setting-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 10px;
+  background: #eef1ec; color: var(--primary); }
+.reset-card .setting-icon { background: #fbf0eb; color: #a9604d; }
+.setting-title { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.card.setting h2 { margin: 0; font-size: 17px; }
+.setting-summary { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.setting-summary .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+.setting[open] .setting-summary { display: none; }
+.summary-samples { display: inline-flex; gap: 4px; }
+.summary-samples .level { min-width: 0; padding: 0 6px; font-size: 12px; line-height: 20px; }
+.setting-chevron { font-size: 22px; line-height: 1; color: var(--text-muted); transition: transform .15s; }
+.setting[open] .setting-chevron { transform: rotate(90deg); }
+.setting-body { padding: 20px 32px 28px 82px; border-top: 1px solid var(--border); }
+.setting-body > :first-child { margin-top: 0; }
+.setting.needs-action { border-color: #ebd5cb; }
+.attention { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; vertical-align: 2px;
+  background: #f6e3dc; color: #7a3f2f; font-size: 12px; font-weight: 600; }
+.subsetting { margin-top: 18px; border-top: 1px solid var(--border); }
+.subsetting > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 14px 0 4px; cursor: pointer; }
+.subsetting > summary::-webkit-details-marker { display: none; }
+.subsetting > summary h3 { margin: 0; font-size: 15px; }
+.subsetting > summary:hover h3 { text-decoration: underline; text-underline-offset: 3px; }
+.subsetting > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.sub-chevron { color: var(--text-muted); font-size: 18px; transition: transform .15s; }
+.subsetting[open] .sub-chevron { transform: rotate(90deg); }
+.subsetting-body { padding: 8px 0 0 18px; }
+.setting.is-flash { animation: setting-flash 1.6s ease-out; }
+@keyframes setting-flash { from { box-shadow: 0 0 0 4px rgba(167, 203, 177, .9); } to { box-shadow: 0 0 0 4px rgba(167, 203, 177, 0); } }
+
 .counts { margin: 20px 0 4px; border-collapse: collapse; }
 .counts th { padding: 4px 32px 4px 0; text-align: left; font-weight: 400; color: var(--text-muted); }
 .counts td { padding: 4px 0; font-weight: 600; text-align: right; }

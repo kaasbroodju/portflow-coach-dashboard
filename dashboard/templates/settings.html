@@ -1,14 +1,42 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{# Spec 053: every section folds open and shut. Closed, its head says in one line how it is set (F4);
+   open from the start only for "Actie nodig" (F8) or when the request points at it (F9). #}
+{% macro head(key, title, icon_name, summary) -%}
+  <summary class="setting-head">
+    <span class="setting-icon">{{ icon(icon_name) }}</span>
+    <span class="setting-title">
+      <h2>{{ title }}{% if key in sections.attention %} <span class="attention">Actie nodig</span>{% endif %}</h2>
+      <span class="setting-summary"{% if key == "ai-advies" %} data-ai-summary{% endif %}>{{ summary }}</span>
+    </span>
+    <span class="setting-chevron" aria-hidden="true">›</span>
+  </summary>
+{%- endmacro %}
+{% macro opened(key) %}{% if key in sections.open %} open{% endif %}{% endmacro %}
+{% macro attention(key) %}{% if key in sections.attention %} needs-action{% endif %}{% endmacro %}
+
 {% block content %}
-<section class="card portflow-settings" id="portflow-koppeling">
-  <h2>Portflow-koppeling</h2>
+<div class="settings" data-settings>
+<div class="settings-toolbar">
+  <button type="button" class="link-button" data-settings-all="open">Alles openklappen</button>
+  <button type="button" class="link-button" data-settings-all="close">Alles dichtklappen</button>
+</div>
+
+{# ---- Verbinding ---------------------------------------------------------------------------- #}
+<div class="settings-group">
+<p class="eyebrow settings-eyebrow">Verbinding</p>
+
+{% set summary %}<span class="status-dot dot-{{ portflow.dot }}"></span> {{ portflow.label }}{% if portflow.state == "connected" and portflow.valid_until %} · geldig tot {{ portflow.valid_until }}{% elif portflow.sub %} · {{ portflow.sub }}{% endif %}{% endset %}
+<details class="card setting portflow-settings{{ attention('portflow-koppeling') }}" id="portflow-koppeling"{{ opened('portflow-koppeling') }}>
+  {{ head("portflow-koppeling", "Portflow-koppeling", "link", summary) }}
+  <div class="setting-body">
   {% include "_portflow_details.html" %}
 
   {% if confirm_disconnect %}
   <div class="confirm" role="alertdialog" aria-labelledby="disconnect-title">
     <p id="disconnect-title"><strong>Verbinding met Portflow verbreken?</strong> Het token wordt verwijderd. Je kunt daarna opnieuw verbinden.</p>
     <div class="actions">
-      <a class="button button-secondary" href="{{ url_for('pages.settings') }}">Annuleren</a>
+      <a class="button button-secondary" href="{{ url_for('pages.settings', _anchor='portflow-koppeling') }}">Annuleren</a>
       <form method="post" action="{{ url_for('portflow.disconnect') }}">
         <button class="button button-danger" type="submit">Verbreken</button>
       </form>
@@ -27,12 +55,15 @@
     </label>
     <button class="button button-secondary" type="submit">Opslaan</button>
   </form>
-</section>
+  </div>
+</details>
 
 {# Spec 045, F11: after the installation the only place to change the browsers. #}
 {% set bc = browser_choice %}
-<section class="card" id="browsers">
-  <h2>Browsers</h2>
+{% set summary %}{% if browser_missing %}{{ browser_missing }} is niet gevonden · dashboard in de standaardbrowser{% else %}Inloggen met {{ bc.login_summary }} · dashboard in {{ bc.open_in }}{% endif %}{% endset %}
+<details class="card setting{{ attention('browsers') }}" id="browsers"{{ opened('browsers') }}>
+  {{ head("browsers", "Browsers", "globe", summary) }}
+  <div class="setting-body">
   <form method="post" action="{{ url_for('pages.save_browsers') }}" class="settings-form browser-form">
     <label>Inloggen bij Portflow met
       <select name="login_browser">
@@ -53,27 +84,24 @@
       {% elif browsers_result == "opgeslagen" %}<span class="ai-ok" role="status">✓ Opgeslagen</span>{% endif %}
     </div>
   </form>
-</section>
-
-{# Spec 040, F11: the local AI model for the advice on the evaluation page. #}
-<section class="card" id="ai-advies">
-  <h2>AI-advies</h2>
-  <p class="muted">Een AI-model op deze laptop (Ollama) kan bij een evaluatie een advies over het niveau geven. Er gaan geen gegevens van de laptop af.</p>
-  {# Spec 050, F1: the state of Ollama follows after the page (GET /instellingen/ollama), so the page
-     does not wait for a stopped Ollama. #}
-  <div data-load-fragment="{{ url_for('ai.settings_status', model=request.args.get('model'), laptop=request.args.get('laptop')) }}">
-    <p class="muted">Ollama controleren…</p>
   </div>
-</section>
+</details>
+</div>
+
+{# ---- Weergave ------------------------------------------------------------------------------ #}
+<div class="settings-group">
+<p class="eyebrow settings-eyebrow">Weergave</p>
 
 {# Spec 044, F1: what the colours of the level labels in the tables mean. #}
-<section class="card" id="kleuren">
-  <h2>Kleuren in de tabellen</h2>
+{% set samples = {"none": [("plain", "1/2"), ("plain", "1/?")], "blue": [("plain", "1/2"), ("pending", "1/?")],
+                  "openict": [("n0", "-/-"), ("n1", "2"), ("n2", "1/2"), ("pending", "1/?")],
+                  "hcai": [("pm1", "–"), ("pm2", "3"), ("pm3", "3"), ("pm4", "4"), ("pending", "?")]} %}
+{% set summary %}{{ schemes[level_scheme][0] if level_scheme in schemes else "" }} <span class="summary-samples">{% for kind, text in samples.get(level_scheme, []) %}<span class="level scheme-sample sample-{{ kind }}">{{ text }}</span>{% endfor %}</span>{% endset %}
+<details class="card setting" id="kleuren"{{ opened('kleuren') }}>
+  {{ head("kleuren", "Kleuren in de tabellen", "palette", summary) }}
+  <div class="setting-body">
   <p class="muted">Geldt voor de tabellen met vaardigheden op Overzicht, Evaluaties, de pagina van een student en de pagina van een evaluatie.</p>
   <form method="post" action="{{ url_for('pages.save_level_scheme') }}" class="scheme-form">
-    {% set samples = {"none": [("plain", "1/2"), ("plain", "1/?")], "blue": [("plain", "1/2"), ("pending", "1/?")],
-                      "openict": [("n0", "-/-"), ("n1", "2"), ("n2", "1/2"), ("pending", "1/?")],
-                      "hcai": [("pm1", "–"), ("pm2", "3"), ("pm3", "3"), ("pm4", "4"), ("pending", "?")]} %}
     {% for key, (label, _) in schemes.items() %}
     <label class="scheme-choice"><input type="radio" name="schema" value="{{ key }}" {% if key == level_scheme %}checked{% endif %}>
       <span class="scheme-label">{{ label }}</span>
@@ -85,8 +113,10 @@
       {% if scheme_saved %}<span class="ai-ok" role="status">✓ Opgeslagen</span>{% endif %}</div>
   </form>
 
-  {# Spec 046, F9: the colours of an open evaluation, sent to me or to a colleague. #}
-  <h3 id="kleuren-ingediend">Kleuren voor ingediend</h3>
+  {# Spec 046, F9: the colours of an open evaluation, sent to me or to a colleague. Spec 053, F7: folds. #}
+  <details class="subsetting" id="kleuren-ingediend"{% if submitted_saved %} open{% endif %}>
+  <summary><span class="sub-chevron" aria-hidden="true">›</span><h3>Kleuren voor ingediend</h3></summary>
+  <div class="subsetting-body">
   <p class="muted">Een evaluatie die is ingediend maar nog niet beoordeeld (<b>?</b>), bij jou of bij een collega. Geldt voor de tabellen, de legenda en de grafieken.</p>
   <form method="post" action="{{ url_for('pages.save_submitted_colours') }}" class="submitted-colours" data-colour-preview>
     <table class="submitted-table">
@@ -110,10 +140,15 @@
       <button class="button button-secondary" type="submit" name="actie" value="standaard">Standaardkleuren</button>
       {% if submitted_saved %}<span class="ai-ok" role="status">✓ Opgeslagen</span>{% endif %}</div>
   </form>
-</section>
+  </div>
+  </details>
+  </div>
+</details>
 
-<section class="card" id="semesterperiode">
-  <h2>Semesterperiode</h2>
+{% set summary %}{{ semester_summary }}{% if not semester_saved %} · nog niet opgeslagen{% endif %}{% endset %}
+<details class="card setting" id="semesterperiode"{{ opened('semesterperiode') }}>
+  {{ head("semesterperiode", "Semesterperiode", "calendar", summary) }}
+  <div class="setting-body">
   <p class="muted">Alleen evaluaties binnen deze periode tellen mee in het studentenoverzicht.
     {% if not semester_saved %}Nog niet opgeslagen: het lopende semester is vooringevuld.{% endif %}</p>
   {% if semester_error %}<p class="panel-message" role="alert">{{ semester_error }}</p>{% endif %}
@@ -122,110 +157,37 @@
     <label>Einddatum <input type="date" name="end" value="{{ semester_end }}" required></label>
     <button class="button button-secondary" type="submit">Opslaan</button>
   </form>
-</section>
-
-<section class="card">
-  <h2>Demodata</h2>
-  <p class="muted">
-    Bekijk de app met verzonnen studenten, squads en evaluaties. Demodata staat los van je
-    echte gegevens: verwijderen raakt alleen de demodata.
-  </p>
-
-  {% if demo_active %}
-  <table class="counts">
-    <tbody>
-      {% for label, count in demo_counts %}
-      <tr><th scope="row">{{ label }}</th><td>{{ count }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% endif %}
-
-  {% if confirm_remove and demo_active %}
-  <div class="confirm" role="alertdialog" aria-labelledby="confirm-title">
-    <p id="confirm-title"><strong>Alle demodata verwijderen?</strong> Echte gegevens blijven staan.</p>
-    <div class="actions">
-      <a class="button button-secondary" href="{{ url_for('pages.settings') }}">Annuleren</a>
-      <form method="post" action="{{ url_for('pages.remove_demo_data') }}">
-        <button class="button button-danger" type="submit">Verwijderen</button>
-      </form>
-    </div>
   </div>
-  {% else %}
-  <div class="actions">
-    <form method="post" action="{{ url_for('pages.load_demo_data') }}">
-      <button class="button button-primary" type="submit" {% if demo_active %}disabled{% endif %}>
-        Demodata laden
-      </button>
-    </form>
-    {% if demo_active %}
-    <a class="button button-secondary" href="{{ url_for('pages.settings', bevestig='demodata-verwijderen') }}">
-      Demodata verwijderen
-    </a>
-    {% endif %}
-  </div>
-  {% endif %}
-</section>
+</details>
+</div>
 
-<section class="card reset-card" id="alles-verwijderen">
-  <h2>Alles verwijderen</h2>
-  <p class="muted">Zet het dashboard terug in de begintoestand: alle gegevens worden verwijderd. De Portflow-koppeling blijft,
-    zodat je direct opnieuw kunt ophalen. Er wordt eerst een reservekopie gemaakt.</p>
-  {% if reset_error %}<p class="panel-message" role="alert">{{ reset_error }}</p>{% endif %}
+{# ---- AI ------------------------------------------------------------------------------------ #}
+<div class="settings-group">
+<p class="eyebrow settings-eyebrow">AI</p>
 
-  {% if reset_step == "alles-verwijderen" %}
-  <div class="confirm" role="alertdialog" aria-labelledby="reset-title-1">
-    <p id="reset-title-1"><strong>Alle gegevens verwijderen?</strong> Dit verdwijnt:</p>
-    <ul class="reset-list">
-      {% for label, count in reset_summary %}<li>{{ count }} {{ label }}</li>{% endfor %}
-    </ul>
-    <p class="muted">De Portflow-koppeling blijft staan.</p>
-    <div class="actions">
-      <a class="button button-secondary" href="{{ url_for('pages.settings') }}#alles-verwijderen">Annuleren</a>
-      <a class="button button-danger" href="{{ url_for('pages.settings', bevestig='alles-verwijderen-2') }}#alles-verwijderen">Doorgaan</a>
-    </div>
+{# Spec 040, F11: the local AI model for the advice on the evaluation page. #}
+<details class="card setting" id="ai-advies"{{ opened('ai-advies') }}>
+  {{ head("ai-advies", "AI-advies", "sparkles", "Ollama controleren…") }}
+  <div class="setting-body">
+  <p class="muted">Een AI-model op deze laptop (Ollama) kan bij een evaluatie een advies over het niveau geven. Er gaan geen gegevens van de laptop af.</p>
+  {# Spec 050, F1: the state of Ollama follows after the page (GET /instellingen/ollama), so the page
+     does not wait for a stopped Ollama. Spec 053, F4: it also fills in the summary of this section. #}
+  <div data-load-fragment="{{ url_for('ai.settings_status', model=request.args.get('model'), laptop=request.args.get('laptop')) }}">
+    <p class="muted">Ollama controleren…</p>
   </div>
-  {% elif reset_step == "alles-verwijderen-2" %}
-  <form method="post" action="{{ url_for('pages.reset_everything') }}" class="confirm" role="alertdialog" aria-labelledby="reset-title-2">
-    <p id="reset-title-2"><strong>Weet je het zeker? Dit kun je in de app niet ongedaan maken.</strong>
-      Er wordt eerst een reservekopie gemaakt, in de map met reservekopieën (zie Data).</p>
-    <label class="reset-word">Typ <strong>{{ confirm_word }}</strong> om te bevestigen
-      <input name="bevestiging" autocomplete="off" required id="reset-word" data-word="{{ confirm_word }}">
-    </label>
-    <div class="actions">
-      <a class="button button-secondary" href="{{ url_for('pages.settings') }}#alles-verwijderen">Annuleren</a>
-      <button class="button button-danger" type="submit" id="reset-submit" {% if reset_busy %}disabled{% endif %}>Definitief verwijderen</button>
-    </div>
-  </form>
-  {% else %}
-  <div class="actions">
-    {% if reset_busy %}
-    <button class="button button-danger" type="button" disabled title="Wacht tot het inloggen of ophalen klaar is.">Alles verwijderen…</button>
-    <span class="muted">Wacht tot het inloggen of ophalen klaar is.</span>
-    {% else %}
-    <a class="button button-danger" href="{{ url_for('pages.settings', bevestig='alles-verwijderen') }}#alles-verwijderen">Alles verwijderen…</a>
-    {% endif %}
   </div>
-  {% endif %}
-</section>
+</details>
+</div>
 
-{# Spec 031: the files and folders this dashboard uses. #}
-<section class="card" id="data">
-  <h2>Data</h2>
-  <dl class="data-paths">
-    <dt>Database</dt><dd><code>{{ data.database }}</code><span class="muted">Herkomst: {{ data.source }}</span></dd>
-    <dt>Browserprofielen</dt><dd>{% for name, path in data.profiles %}<code>{{ path }}</code><span class="muted">{{ name }}: de Portflow-login</span>{% else %}<span class="muted">nog niet aangemaakt</span>{% endfor %}</dd>
-    <dt>Reservekopieën</dt><dd><code>{{ data.backups }}</code></dd>
-    <dt>Logbestand</dt><dd>{% if data.log %}<code>{{ data.log }}</code>{% else %}<span class="muted">nog niet aangemaakt</span>{% endif %}</dd>
-  </dl>
-  <form method="post" action="{{ url_for('pages.open_data_folder') }}">
-    <button class="button button-secondary" type="submit">Map openen in {{ data.file_manager }}</button>
-  </form>
-</section>
+{# ---- Onderhoud ----------------------------------------------------------------------------- #}
+<div class="settings-group">
+<p class="eyebrow settings-eyebrow">Onderhoud</p>
 
 {# Spec 020: version (R1) and checking for new versions (U4). #}
-<section class="card" id="versie">
-  <h2>Versie</h2>
+{% set summary %}{% if update_available %}Versie {{ update_available.version }} is beschikbaar (je hebt {{ app_version }}){% else %}{% if beta %}Beta {{ beta.commit[:7] }}, na versie {{ app_version }}{% else %}Versie {{ app_version }}{% endif %} · {% if update_check %}nieuwe versies worden gecontroleerd{% else %}controleren op nieuwe versies staat uit{% endif %}{% endif %}{% endset %}
+<details class="card setting{{ attention('versie') }}" id="versie"{{ opened('versie') }}>
+  {{ head("versie", "Versie", "download", summary) }}
+  <div class="setting-body">
   <p>{% if beta %}<strong>Beta: commit {{ beta.commit[:7] }}, na versie {{ app_version }}</strong>{% if beta.branch %} (branch {{ beta.branch }}){% endif %}{% else %}Versie {{ app_version }}{% endif %}{% if not can_update %} <span class="muted">(vanuit de broncode; bijwerken gaat met git)</span>{% endif %}</p>
   {# Spec 020, B1: choose between the newest release and a beta (a commit). #}
   <div class="version-channel">
@@ -282,5 +244,114 @@
     </label>
     <button class="button button-secondary" type="submit">Opslaan</button>
   </form>
-</section>
+  </div>
+</details>
+
+{# Spec 031: the files and folders this dashboard uses. #}
+<details class="card setting" id="data"{{ opened('data') }}>
+  {{ head("data", "Data", "folder", "Database, browserprofielen, reservekopieën en logbestand") }}
+  <div class="setting-body">
+  <dl class="data-paths">
+    <dt>Database</dt><dd><code>{{ data.database }}</code><span class="muted">Herkomst: {{ data.source }}</span></dd>
+    <dt>Browserprofielen</dt><dd>{% for name, path in data.profiles %}<code>{{ path }}</code><span class="muted">{{ name }}: de Portflow-login</span>{% else %}<span class="muted">nog niet aangemaakt</span>{% endfor %}</dd>
+    <dt>Reservekopieën</dt><dd><code>{{ data.backups }}</code></dd>
+    <dt>Logbestand</dt><dd>{% if data.log %}<code>{{ data.log }}</code>{% else %}<span class="muted">nog niet aangemaakt</span>{% endif %}</dd>
+  </dl>
+  <form method="post" action="{{ url_for('pages.open_data_folder') }}">
+    <button class="button button-secondary" type="submit">Map openen in {{ data.file_manager }}</button>
+  </form>
+  </div>
+</details>
+
+{% set summary %}{% if demo_active %}Geladen: {{ demo_summary }}{% else %}Niet geladen{% endif %}{% endset %}
+<details class="card setting" id="demodata"{{ opened('demodata') }}>
+  {{ head("demodata", "Demodata", "flask", summary) }}
+  <div class="setting-body">
+  <p class="muted">
+    Bekijk de app met verzonnen studenten, squads en evaluaties. Demodata staat los van je
+    echte gegevens: verwijderen raakt alleen de demodata.
+  </p>
+
+  {% if demo_active %}
+  <table class="counts">
+    <tbody>
+      {% for label, count in demo_counts %}
+      <tr><th scope="row">{{ label }}</th><td>{{ count }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if confirm_remove and demo_active %}
+  <div class="confirm" role="alertdialog" aria-labelledby="confirm-title">
+    <p id="confirm-title"><strong>Alle demodata verwijderen?</strong> Echte gegevens blijven staan.</p>
+    <div class="actions">
+      <a class="button button-secondary" href="{{ url_for('pages.settings', _anchor='demodata') }}">Annuleren</a>
+      <form method="post" action="{{ url_for('pages.remove_demo_data') }}">
+        <button class="button button-danger" type="submit">Verwijderen</button>
+      </form>
+    </div>
+  </div>
+  {% else %}
+  <div class="actions">
+    <form method="post" action="{{ url_for('pages.load_demo_data') }}">
+      <button class="button button-primary" type="submit" {% if demo_active %}disabled{% endif %}>
+        Demodata laden
+      </button>
+    </form>
+    {% if demo_active %}
+    <a class="button button-secondary" href="{{ url_for('pages.settings', bevestig='demodata-verwijderen', _anchor='demodata') }}">
+      Demodata verwijderen
+    </a>
+    {% endif %}
+  </div>
+  {% endif %}
+  </div>
+</details>
+
+<details class="card setting reset-card" id="alles-verwijderen"{{ opened('alles-verwijderen') }}>
+  {{ head("alles-verwijderen", "Alles verwijderen", "trash", "Zet het dashboard terug in de begintoestand") }}
+  <div class="setting-body">
+  <p class="muted">Zet het dashboard terug in de begintoestand: alle gegevens worden verwijderd. De Portflow-koppeling blijft,
+    zodat je direct opnieuw kunt ophalen. Er wordt eerst een reservekopie gemaakt.</p>
+  {% if reset_error %}<p class="panel-message" role="alert">{{ reset_error }}</p>{% endif %}
+
+  {% if reset_step == "alles-verwijderen" %}
+  <div class="confirm" role="alertdialog" aria-labelledby="reset-title-1">
+    <p id="reset-title-1"><strong>Alle gegevens verwijderen?</strong> Dit verdwijnt:</p>
+    <ul class="reset-list">
+      {% for label, count in reset_summary %}<li>{{ count }} {{ label }}</li>{% endfor %}
+    </ul>
+    <p class="muted">De Portflow-koppeling blijft staan.</p>
+    <div class="actions">
+      <a class="button button-secondary" href="{{ url_for('pages.settings') }}#alles-verwijderen">Annuleren</a>
+      <a class="button button-danger" href="{{ url_for('pages.settings', bevestig='alles-verwijderen-2') }}#alles-verwijderen">Doorgaan</a>
+    </div>
+  </div>
+  {% elif reset_step == "alles-verwijderen-2" %}
+  <form method="post" action="{{ url_for('pages.reset_everything') }}" class="confirm" role="alertdialog" aria-labelledby="reset-title-2">
+    <p id="reset-title-2"><strong>Weet je het zeker? Dit kun je in de app niet ongedaan maken.</strong>
+      Er wordt eerst een reservekopie gemaakt, in de map met reservekopieën (zie Data).</p>
+    <label class="reset-word">Typ <strong>{{ confirm_word }}</strong> om te bevestigen
+      <input name="bevestiging" autocomplete="off" required id="reset-word" data-word="{{ confirm_word }}">
+    </label>
+    <div class="actions">
+      <a class="button button-secondary" href="{{ url_for('pages.settings') }}#alles-verwijderen">Annuleren</a>
+      <button class="button button-danger" type="submit" id="reset-submit" {% if reset_busy %}disabled{% endif %}>Definitief verwijderen</button>
+    </div>
+  </form>
+  {% else %}
+  <div class="actions">
+    {% if reset_busy %}
+    <button class="button button-danger" type="button" disabled title="Wacht tot het inloggen of ophalen klaar is.">Alles verwijderen…</button>
+    <span class="muted">Wacht tot het inloggen of ophalen klaar is.</span>
+    {% else %}
+    <a class="button button-danger" href="{{ url_for('pages.settings', bevestig='alles-verwijderen') }}#alles-verwijderen">Alles verwijderen…</a>
+    {% endif %}
+  </div>
+  {% endif %}
+  </div>
+</details>
+</div>
+</div>
 {% endblock %}

@@ -120,8 +120,9 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 050 | [Instellingen opent meteen, ook als Ollama niet draait](050-instellingen-ai-apart-laden/spec.md) | `klaar` (op basis van pull request #2 van Morris) |
 | 051 | [Vinkjes in Evaluaties per week](051-weekgrafiek-vinkjes/spec.md) | `klaar` |
 | 052 | [Te beoordelen door collega](052-te-beoordelen-door-collega/spec.md) | `klaar` |
-| 053 | [Opmaak in het AI-advies tonen](053-ai-opmaak/spec.md) | `klaar` (nog niet in de browser bekeken met een echt advies) |
-| 054 | [Vergelijkbare eerdere evaluaties (embeddings)](054-vergelijkbare-evaluaties/spec.md) | `uitgewerkt` |
+| 053 | [Instellingen ordenen: inklapbare secties](053-instellingen-ordenen/spec.md) | `klaar` |
+| 054 | [Opmaak in het AI-advies tonen](054-ai-opmaak/spec.md) | `klaar` (nog niet in de browser bekeken met een echt advies) |
+| 055 | [Vergelijkbare eerdere evaluaties (embeddings)](055-vergelijkbare-evaluaties/spec.md) | `uitgewerkt` |
 
 ## Kandidaten
 

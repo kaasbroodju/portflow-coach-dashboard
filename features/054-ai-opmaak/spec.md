@@ -1,4 +1,4 @@
-# 053 – Opmaak in het AI-advies tonen
+# 054 – Opmaak in het AI-advies tonen
 
 **Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-11-24
