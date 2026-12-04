@@ -1,6 +1,10 @@
 {# Spec 040, F11, F27-F33 and spec 042: the content of the section AI-advies in Instellingen. Loaded after
    the page by app.js (spec 050), from GET /instellingen/ollama. #}
 <div class="ai-status">
+  {# Spec 053, F4: app.js puts this line in the head of the section AI-advies. #}
+  <span hidden data-setting-summary>{% if ai.ready %}<span class="ai-ok">✓</span> Ollama draait · standaardmodel {{ ai.model }}
+    {%- elif ai.version %}Ollama draait · model {{ ai.model }} is nog niet geïnstalleerd
+    {%- else %}Ollama is niet gevonden op deze laptop{% endif %}</span>
   <p>{% if ai.ready %}<span class="ai-ok">✓</span> Ollama {{ ai.version }} draait, model <strong>{{ ai.model }}</strong> is geïnstalleerd.
      {% elif ai.version %}Ollama {{ ai.version }} draait, maar het model <strong>{{ ai.model }}</strong> is nog niet geïnstalleerd.
      {% else %}Ollama is niet gevonden op deze laptop.{% endif %}</p>
@@ -23,7 +27,10 @@
   {% endif %}
 
   {# F28: downloading a tested model, or one by name #}
-  <h3>Modellen downloaden</h3>
+  {# Spec 053, F7: the two long parts fold; open after saving or while downloading. #}
+  <details class="subsetting"{% if ai_pull.running or ai_pull.error %} open{% endif %}>
+  <summary><span class="sub-chevron" aria-hidden="true">›</span><h3>Modellen downloaden</h3></summary>
+  <div class="subsetting-body">
   <div class="wizard-pull" data-pull-status="{{ url_for('ai.pull_status') }}" data-pull-hash="ai-advies">
     {% set installed = ai.models|map(attribute="name")|list %}
     <table class="ai-models">
@@ -54,9 +61,13 @@
     </div>
     <p class="muted">De namen staan op ollama.com. Een model downloaden duurt bij een gewone verbinding 5 tot 15 minuten; je kunt intussen verder in het dashboard.</p>
   </div>
+  </div>
+  </details>
 
   {# F29-F32: how much of the laptop the local model may use #}
-  <h3 id="ai-laptop">De laptop ontlasten</h3>
+  <details class="subsetting" id="ai-laptop"{% if ai_laptop_saved %} open{% endif %}>
+  <summary><span class="sub-chevron" aria-hidden="true">›</span><h3>De laptop ontlasten</h3></summary>
+  <div class="subsetting-body">
   <p class="muted">Een lokaal model kan de laptop flink bezighouden. Hier begrens je hoeveel het mag gebruiken; dit geldt voor alle lokale modellen, vanaf het volgende advies.</p>
   <form method="post" action="{{ url_for('ai.laptop_save') }}" class="ai-laptop">
     <label class="ai-laptop-row">Processorkernen voor het model
@@ -86,6 +97,8 @@
     <div><button class="button button-secondary" type="submit">Opslaan</button>
       {% if ai_laptop_saved %}<span class="ai-ok" role="status">✓ Opgeslagen</span>{% endif %}</div>
   </form>
+  </div>
+  </details>
   {% endif %}
   <a class="button button-secondary" href="{{ url_for('ai.setup') }}">AI-advies instellen</a>
   {% include "_ai_log.html" %}{# spec 042 #}

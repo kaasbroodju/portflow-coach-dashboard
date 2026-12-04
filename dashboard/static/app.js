@@ -887,9 +887,34 @@
   };
   initAi(document);
 
+  // Spec 053, F9: a link to a section of Instellingen (or a part inside one) opens it and every
+  // section around it, jumps there and lets the card light up briefly.
+  const openSetting = (target) => {
+    for (let d = target.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
+    target.scrollIntoView();
+    const card = target.closest(".setting");
+    if (card) { card.classList.remove("is-flash"); void card.offsetWidth; card.classList.add("is-flash"); }
+  };
+  const settingsPage = document.querySelector("[data-settings]");
+  if (settingsPage) {
+    const fromHash = () => {
+      const target = window.location.hash && document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
+      if (target && settingsPage.contains(target)) openSetting(target);
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    // F6: fold every section open or shut.
+    settingsPage.querySelectorAll("[data-settings-all]").forEach((button) => button.addEventListener("click", () => {
+      settingsPage.querySelectorAll("details.setting").forEach((d) => { d.open = button.dataset.settingsAll === "open"; });
+    }));
+  }
+
   // Spec 050: a part of a page that waits for something slow (Instellingen: the state of Ollama) is loaded
   // after the page and replaces its placeholder; a link to an anchor in it (#ai-laptop) still lands there.
   document.querySelectorAll("[data-load-fragment]").forEach((placeholder) => {
+    // Spec 053, F4: the summary in the head of the closed section comes with the fragment.
+    const setting = placeholder.closest(".setting");
+    const headSummary = setting && setting.querySelector("[data-ai-summary]");
     fetch(placeholder.dataset.loadFragment, { headers: { Accept: "text/html" } })
       .then((response) => (response.ok ? response.text() : Promise.reject(new Error("fragment"))))
       .then((html) => {
@@ -898,10 +923,15 @@
         const fresh = template.content.firstElementChild;
         placeholder.replaceWith(template.content);
         if (fresh) initAi(fresh);
+        const summary = fresh && fresh.querySelector("[data-setting-summary]");
+        if (summary && headSummary) headSummary.innerHTML = summary.innerHTML;
         const target = window.location.hash && document.getElementById(window.location.hash.slice(1));
-        if (target && fresh && fresh.contains(target)) target.scrollIntoView();
+        if (target && fresh && fresh.contains(target)) openSetting(target);
       })
-      .catch(() => { placeholder.innerHTML = '<p class="muted">De status kon niet worden opgehaald.</p>'; });   // F3
+      .catch(() => {
+        placeholder.innerHTML = '<p class="muted">De status kon niet worden opgehaald.</p>';   // F3
+        if (headSummary) headSummary.textContent = "De status kon niet worden opgehaald.";
+      });
   });
 
   // Spec 040, F12, step 4: the trial question.

@@ -50,7 +50,7 @@
   </form>
   {% endif %}
   {% if s in ("connected", "needs_login", "expired") %}
-  <a class="button button-secondary" href="{{ url_for('pages.settings', bevestig='verbinding-verbreken') }}">Verbinding verbreken</a>
+  <a class="button button-secondary" href="{{ url_for('pages.settings', bevestig='verbinding-verbreken', _anchor='portflow-koppeling') }}">Verbinding verbreken</a>
   {% endif %}
 </div>
 

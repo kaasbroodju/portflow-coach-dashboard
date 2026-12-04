@@ -17,6 +17,7 @@ from . import evaluation_page as evaluation_page_data
 from .db import get_db
 from .portflow_fetch import S_REQUESTS_FETCHED, updated_text
 from .portflow_connection import initials
+from .timeline import long_date
 from .skills import CATEGORY, NAMES as SKILL_NAMES, SKILLS
 from .version import VERSION
 
@@ -808,8 +809,13 @@ def browser_settings() -> dict:
         name = browsers.name_of(dashboard)
         dashboard_options.append((dashboard, f"{name} (niet gevonden)", "de standaardbrowser"))
     open_in = next(option[2] for option in dashboard_options if option[0] == dashboard)
+    # Spec 053, F4: the login browser in the summary of the closed section.
+    if login == browsers.AUTO:
+        login_summary = f"{browsers.NAMES[auto]} (automatisch)" if auto else "geen browser gevonden"
+    else:
+        login_summary = browsers.name_of(login) + ("" if login_now else " (niet gevonden)")
     return {"login": login, "dashboard": dashboard, "login_options": login_options,
-            "dashboard_options": dashboard_options, "open_in": open_in}
+            "dashboard_options": dashboard_options, "open_in": open_in, "login_summary": login_summary}
 
 
 @bp.post("/instellingen/browsers")
@@ -840,13 +846,53 @@ def open_data_folder():
     return redirect(url_for("pages.settings", _anchor="data"))
 
 
+# Spec 053, F8: the states of Portflow in which the section says "Actie nodig".
+PORTFLOW_ATTENTION = ("expired", "needs_login", "disconnected")
+
+
+def settings_sections(args, portflow_state: str, browser_missing, update_available) -> dict:
+    """Spec 053, F2, F8, F9: which sections of Instellingen are open from the start and which say
+    "Actie nodig". Everything else starts closed; an #anchor is opened by app.js."""
+    attention = set()
+    if portflow_state in PORTFLOW_ATTENTION:
+        attention.add("portflow-koppeling")
+    if browser_missing:
+        attention.add("browsers")
+    if update_available:
+        attention.add("versie")
+    confirm = args.get("bevestig")
+    pointed = {
+        "portflow-koppeling": confirm == "verbinding-verbreken",
+        "browsers": bool(args.get("browsers")),
+        "kleuren": args.get("kleuren") == "ok" or args.get("kleuren_ingediend") == "ok",
+        "semesterperiode": bool(args.get("fout")),
+        "ai-advies": args.get("model") == "ok" or args.get("laptop") == "ok",
+        "versie": bool(args.get("versie")),
+        "demodata": confirm == "demodata-verwijderen",
+        "alles-verwijderen": confirm in ("alles-verwijderen", "alles-verwijderen-2") or bool(args.get("reset_fout")),
+    }
+    return {"open": attention | {key for key, on in pointed.items() if on}, "attention": attention}
+
+
+def demo_summary(counts: list) -> str:
+    """Spec 053, F4: '12 studenten, 3 squads, 40 evaluaties' for the closed section Demodata."""
+    shown = [(label, count) for label, count in counts if label in ("Studenten", "Squads", "Evaluaties")]
+    return ", ".join(f"{count} {label.lower()}" for label, count in shown if isinstance(count, int))
+
+
 @bp.get("/instellingen")
 def settings():
     conn = get_db()
     connection = current_app.extensions["portflow"]
     start, end, saved = overview_data.semester_period(conn, date.today())
+    counts = demo.demo_counts(conn)
     return render_page(
         "settings",
+        sections=settings_sections(request.args, connection.status()["state"],
+                                   browsers.dashboard_choice(current_app.config["DATABASE"]).missing,
+                                   current_app.extensions["updater"].available()),
+        semester_summary=f"{long_date(start)} – {long_date(end)}",   # spec 053, F4
+        demo_summary=demo_summary(counts),
         semester_start=start.isoformat(),
         semester_end=end.isoformat(),
         semester_saved=saved,
@@ -860,7 +906,7 @@ def settings():
         reset_busy=reset.is_busy(current_app._get_current_object()),
         reset_error=request.args.get("reset_fout", ""),
         confirm_word=reset.CONFIRM_WORD,
-        demo_counts=demo.demo_counts(conn),
+        demo_counts=counts,
         confirm_remove=request.args.get("bevestig") == "demodata-verwijderen",
         confirm_disconnect=request.args.get("bevestig") == "verbinding-verbreken",
         canvas_url=connection.canvas_url,
@@ -902,13 +948,13 @@ def reset_everything():
 @bp.post("/instellingen/demodata/laden")
 def load_demo_data():
     demo.load_demo_data(get_db())
-    return redirect(url_for("pages.settings"))
+    return redirect(url_for("pages.settings", _anchor="demodata"))   # spec 053, F9
 
 
 @bp.post("/instellingen/demodata/verwijderen")
 def remove_demo_data():
     demo.remove_demo_data(get_db())
-    return redirect(url_for("pages.settings"))
+    return redirect(url_for("pages.settings", _anchor="demodata"))   # spec 053, F9
 
 
 # Studenten toevoegen (spec 004) --------------------------------------------------
