@@ -1,0 +1,47 @@
+{% extends "_page.html" %}
+{% from "_macros.html" import goal_code, level, text_block, counts_tag %}
+{# Spec 054, F16-F17: one review request, like the evaluation page of the dashboard (spec 039). #}
+{% block title %}{{ r.title }}{% endblock %}
+{% block main %}
+  <p class="crumbs"><a href="{{ root }}index.html">Stand van zaken</a> › Evaluaties › <strong>{{ r.title }}</strong></p>
+  <p class="lead">{% if r.day %}Ingediend {{ nl(r.day) }} · {% endif %}{{ status_text.get(r.status, "status onbekend") }}{% if r.open_reviewers %} · ligt bij {{ r.open_reviewers|join(", ") }}{% endif %}</p>
+
+  {% set general = r.reviews|selectattr("comment")|list %}
+  {% if has_text(r.note) or general %}
+  <section class="card">
+    <h2>Toelichting</h2>
+    {% if has_text(r.note) %}
+    <h3>Bij het verzoek</h3>
+    {{ text_block(r.note, rich, mentions, href, has_text) }}
+    {% endif %}
+    {% for v in general if has_text(v.comment) %}
+    <h3>{% if v.self %}Algemene toelichting bij de zelfevaluatie{% else %}Algemene toelichting van {{ v.author }}{% if v.portflow_role %} ({{ {"coach": "coach", "teacher": "docent", "assessor": "beoordelaar"}.get(v.portflow_role, v.portflow_role) }}){% endif %}{% endif %}{% if v.date %} <span class="muted">· {{ nl(v.date) }}</span>{% endif %}</h3>
+    {{ text_block(v.comment, rich, mentions, href, has_text) }}
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% for key in r.goals %}{% set goal = m.goals[key] %}
+  {% set mine = r.entries|selectattr("goal", "equalto", key)|list %}
+  <section class="card">
+    <h2><a href="{{ href(goal.path) }}">{{ goal_code(goal) }} {{ goal.name }}</a></h2>
+    {% set selfs = mine|selectattr("kind", "equalto", "self")|list %}
+    {% for e in selfs %}
+    <div class="entry">
+      <div class="entry-head"><span class="date">{{ nl(e.day) }}</span>{{ level(e.level) }}<span class="who">Zelfevaluatie</span></div>
+      {{ text_block(e.text, rich, mentions, href, has_text) }}
+    </div>
+    {% else %}
+    <p class="muted" style="margin:0">Geen zelfevaluatie bij dit doel.</p>
+    {% endfor %}
+    {% for e in mine if e.kind == "assessed" %}
+    <div class="entry">
+      <div class="entry-head"><span class="date">{{ nl(e.day) }}</span>{{ level(e.level) }}<span class="who">{{ e.assessor or "Onbekend" }}</span>{% if e.role %}<span class="tag tag-role">{{ e.role }}</span>{% endif %}{{ counts_tag(e) }}</div>
+      {{ text_block(e.text, rich, mentions, href, has_text) }}
+    </div>
+    {% endfor %}
+  </section>
+  {% else %}
+  <section class="card"><p class="muted" style="margin:0">In dit verzoek staan geen doelen.</p></section>
+  {% endfor %}
+{% endblock %}

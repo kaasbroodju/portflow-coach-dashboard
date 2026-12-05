@@ -121,7 +121,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 051 | [Vinkjes in Evaluaties per week](051-weekgrafiek-vinkjes/spec.md) | `klaar` |
 | 052 | [Te beoordelen door collega](052-te-beoordelen-door-collega/spec.md) | `klaar` |
 | 053 | [Instellingen ordenen: inklapbare secties](053-instellingen-ordenen/spec.md) | `klaar` |
-| 054 | [Volledige stand van één student exporteren](054-student-exporteren/spec.md) | `uitgewerkt` (open vragen V5–V15 blokkeren niet) |
+| 054 | [Volledige stand van één student exporteren](054-student-exporteren/spec.md) | `klaar` |
 
 ## Kandidaten
 

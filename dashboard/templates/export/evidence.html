@@ -1,0 +1,78 @@
+{% extends "_page.html" %}
+{% from "_macros.html" import goal_code %}
+{# Spec 054, F22-F25: one piece of evidence: description, links, files and the conversation. #}
+{% block title %}{{ ev.name }}{% endblock %}
+{% block main %}
+  <p class="crumbs"><a href="{{ root }}index.html">Stand van zaken</a> › Bewijsstukken › <strong>{{ ev.name }}</strong></p>
+  <p class="lead">{{ ev.kind|capitalize }} · toegevoegd {{ nl(ev.created) or "datum onbekend" }}{% if ev.updated and ev.updated != ev.created %} · laatste versie {{ nl(ev.updated) }}{% endif %} · {{ ev.versions }} versie{{ "s" if ev.versions != 1 }}{% if ev.versions != 1 %} (in de zip de laatste){% endif %}</p>
+
+  <section class="card">
+    <dl class="facts">
+      <div><dt>Collectie</dt><dd>{{ ev.collections|join(", ") or "–" }}</dd></div>
+      <div><dt>Doelen</dt><dd>{% for key in ev.goals %}{% set g = m.goals[key] %}<a href="{{ href(g.path) }}">{{ goal_code(g) or g.name }}</a>{% if not loop.last %} {% endif %}{% else %}<a href="{{ href(m.loose_path) }}">geen</a>{% endfor %}</dd></div>
+      <div><dt>Genoemd in</dt><dd>{% for r in ev.mentioned_in %}<a href="{{ href(r.path) }}">{{ r.title }}</a>{% if not loop.last %}<br>{% endif %}{% else %}–{% endfor %}</dd></div>
+      <div><dt>In Portflow</dt><dd>bewijsstuk {{ ev.id }}</dd></div>
+    </dl>
+  </section>
+
+  {% if ev.no_detail %}
+  <section class="card"><p class="note" style="margin:0">De details van dit bewijsstuk konden niet worden opgehaald; misschien is het niet meer gedeeld.</p></section>
+  {% endif %}
+
+  {% if has_text(ev.description) %}
+  <section class="card">
+    <h2>Beschrijving</h2>
+    <div class="entry-text rich">{{ rich(ev.description) }}</div>
+  </section>
+  {% endif %}
+
+  {% if has_text(ev.text) %}
+  <section class="card">
+    <h2>Tekst</h2>
+    <div class="entry-text rich">{{ rich(ev.text) }}</div>
+  </section>
+  {% endif %}
+
+  {% if ev.url %}
+  <section class="card">
+    <h2>Link</h2>
+    <p style="margin:0"><a href="{{ ev.url }}" rel="noopener noreferrer">{{ ev.url }}</a></p>
+  </section>
+  {% endif %}
+
+  {% if ev.files %}
+  <section class="card">
+    <h2>Bestanden <span class="muted">· {{ ev.files|length }}</span></h2>
+    <table>
+      <thead><tr><th>In de zip</th><th>Oorspronkelijke naam</th><th>Grootte</th></tr></thead>
+      <tbody>
+      {% for f in ev.files %}
+        <tr>
+          <td>{% if f.missing %}<span class="missing">Bestand kon niet worden opgehaald: {{ f.missing }}</span>{% else %}<a class="file" href="{{ href(f.path) }}">{{ f.path }}</a>{% endif %}</td>
+          <td>{{ f.original }}</td>
+          <td class="num">{{ size_text(f.size) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>Feedbackvragen en opmerkingen <span class="muted">· {{ ev.threads|length }}</span></h2>
+    {% for t in ev.threads %}
+    <div class="thread">
+      <div class="entry-head"><span class="tag {{ 'tag-assess' if t.is_request else '' }}">{{ t.label }}</span><span class="who">{{ t.request.author }}</span><span class="tag tag-role">{{ t.request.role }}</span><span class="muted">{{ t.request.date }}{% if t.request.version %} · bij {{ t.request.version }}{% endif %}</span></div>
+      <div class="entry-text" style="margin-left:0;white-space:pre-line">{{ t.request.text }}</div>
+      {% for reply in t.replies %}
+      <div class="reply">
+        <div class="entry-head"><span class="who">{{ reply.author }}</span><span class="tag tag-role">{{ reply.role }}</span><span class="muted">{{ reply.date }}{% if reply.version %} · bij {{ reply.version }}{% endif %}</span></div>
+        <div class="entry-text" style="margin-left:0;white-space:pre-line">{{ reply.text }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted" style="margin:0">Geen feedbackvragen of opmerkingen.</p>
+    {% endfor %}
+  </section>
+{% endblock %}

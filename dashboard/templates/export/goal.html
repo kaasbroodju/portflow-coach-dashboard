@@ -1,0 +1,70 @@
+{% extends "_page.html" %}
+{% from "_macros.html" import goal_code, level, text_block, counts_tag %}
+{# Spec 054, F13-F15: one goal: the display of the progress table, self-evaluations, received
+   evaluations, the final level of the self-assessment and the evidence. #}
+{% block title %}{{ goal.label }}{% endblock %}
+{% block main %}
+  <p class="crumbs"><a href="{{ root }}index.html">Stand van zaken</a> › <a href="{{ root }}index.html#doelen">Doelen</a> › <strong>{{ "%02d"|format(goal.number) }} {{ goal.label }}</strong></p>
+  <p class="lead">{% if goal.skill %}{{ {"product": "Productvaardigheid · beoordeeld door de gildemeester", "social": "Sociale vaardigheid · beoordeeld door de coach", "personal": "Persoonsvormende vaardigheid · beoordeeld door de coach"}[goal.category] }} · {% elif goal.key %}Doel in Portflow, geen vaardigheid · {% endif %}periode {{ period }}</p>
+
+  {% set selfs = goal.entries|selectattr("kind", "equalto", "self")|list %}
+  {% set received = goal.entries|selectattr("kind", "equalto", "assessed")|list %}
+  {% if goal.key %}
+  <section class="card">
+    <dl class="facts">
+      {% if goal.skill %}
+      <div><dt>Weergave</dt><dd><span class="label {{ level_class[cell.colour] }}">{{ cell.text or "–" }}</span></dd></div>
+      <div><dt>Hoogste niveau</dt><dd><strong>{{ cell.highest if cell.highest >= 0 else "–" }}</strong></dd></div>
+      <div><dt>Evaluaties die meetellen</dt><dd>{{ cell.count }}</dd></div>
+      {% else %}
+      <div><dt>Zelfevaluaties</dt><dd>{{ selfs|length }}</dd></div>
+      <div><dt>Ontvangen evaluaties</dt><dd>{{ received|length }}</dd></div>
+      <div><dt>Telt mee</dt><dd>nee, geen vaardigheid</dd></div>
+      {% endif %}
+      <div><dt>Eindniveau assessment</dt><dd>{% if assessment %}{% if assessment.chosen %}{{ level(assessment.chosen.level) }} gekozen{% else %}<span class="muted">niets gekozen</span>{% endif %} · {% for g in assessment.given %}{{ level(g.level, assessment.differs) }} {% endfor %}{{ "gegeven" if assessment.given else "nog niet beoordeeld" }}{% else %}–{% endif %}</dd></div>
+    </dl>
+  </section>
+  {% if not goal.entries and not goal.evidence %}
+  <section class="card"><p class="muted" style="margin:0">Nog niets bij {{ "deze vaardigheid" if goal.skill else "dit doel" }} in deze periode.</p></section>
+  {% endif %}
+  {% endif %}
+
+  {% if selfs %}
+  <section class="card">
+    <h2>Zelfevaluaties <span class="muted">· {{ selfs|length }}</span></h2>
+    {% for e in selfs %}
+    <div class="entry">
+      <div class="entry-head"><span class="date">{{ nl(e.day) }}</span>{{ level(e.level) }}{% if e.request %}<a href="{{ href(e.request.path) }}">{{ e.request.title }}</a>{% if e.request.full %} <span class="tag tag-assess">Assessment</span>{% endif %}{% elif e.review_request_title %}<span>{{ e.review_request_title }}</span>{% endif %}</div>
+      {{ text_block(e.text, rich, mentions, href, has_text) }}
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% if received %}
+  <section class="card">
+    <h2>Ontvangen evaluaties <span class="muted">· {{ received|length }}</span></h2>
+    {% for e in received %}
+    <div class="entry">
+      <div class="entry-head"><span class="date">{{ nl(e.day) }}</span>{{ level(e.level, assessment and e.request is sameas assessment.request and assessment.differs) }}<span class="who">{{ e.assessor or "Onbekend" }}</span>{% if e.role %}<span class="tag tag-role">{{ e.role }}</span>{% endif %}{% if e.request %}<a href="{{ href(e.request.path) }}">{{ e.request.title }}</a>{% elif e.review_request_title %}<span>{{ e.review_request_title }}</span>{% endif %}{% if e.request and e.request.full %}<span class="tag tag-assess">eindniveau</span>{% endif %}{{ counts_tag(e) }}</div>
+      {{ text_block(e.text, rich, mentions, href, has_text) }}
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>Bewijsstukken {{ "bij " ~ goal.code if goal.code else ("zonder doel" if not goal.key else "bij dit doel") }} <span class="muted">· {{ goal.evidence|length }}</span></h2>
+    {% if goal.evidence %}
+    <ul class="evidence-list">
+      {% for ev in goal.evidence %}
+      <li><span class="muted">{{ nl(ev.created) }}</span><a href="{{ href(ev.path) }}">{{ ev.name }}</a>
+        <span class="file">{% for f in ev.files %}{% if f.missing %}<span class="missing">ontbreekt</span>{% else %}<a href="{{ href(f.path) }}">{{ f.path.rsplit(".", 1)[-1] if "." in f.path else "bestand" }}{% if f.size %}, {{ size_text(f.size) }}{% endif %}</a>{% endif %}{% if not loop.last %} · {% endif %}{% else %}<span class="muted">{{ ev.kind }}</span>{% endfor %}</span>
+        <span class="tag">{% if ev.feedback_requests or ev.remarks %}{{ ev.feedback_requests }} feedbackvra{{ "gen" if ev.feedback_requests != 1 else "ag" }} · {{ ev.remarks }} opmerking{{ "en" if ev.remarks != 1 }}{% else %}geen feedback{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted" style="margin:0">Geen bewijsstukken in deze periode.</p>
+    {% endif %}
+  </section>
+{% endblock %}

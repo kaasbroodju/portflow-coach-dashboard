@@ -1,0 +1,25 @@
+{# Spec 054: pieces shared by the pages of the zip. #}
+{% macro skill(code, names, category) -%}
+<span class="skill-code cat-{{ category[code] }}" title="{{ names[code] }}">{{ code }}</span>
+{%- endmacro %}
+
+{% macro goal_code(goal) -%}
+{% if goal.skill %}<span class="skill-code cat-{{ goal.category }}">{{ goal.code }}</span>{% elif goal.code %}<span class="skill-code">{{ goal.code }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro level(value, differs=false) -%}
+{% if value in (none, "") %}<span class="muted">geen niveau</span>{% else %}<span class="lvl{% if differs %} is-diff{% endif %}">{{ value }}</span>{% endif %}
+{%- endmacro %}
+
+{# A text from Portflow, made safe, with the evidence it mentions listed below it (F17). #}
+{% macro text_block(text, rich, mentions, href, has_text) -%}
+{% if has_text(text) %}
+<div class="entry-text rich">{{ rich(text) }}</div>
+{% set named = mentions(text) %}
+{% if named %}<p class="mentions">Genoemd: {% for ev in named %}<a href="{{ href(ev.path) }}">{{ ev.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+{% endif %}
+{%- endmacro %}
+
+{% macro counts_tag(entry) -%}
+{% if entry.kind == "assessed" %}{% if entry.counts %}<span class="tag tag-counts">telt mee</span>{% else %}<span class="tag tag-not">telt niet mee: {{ entry.reason }}</span>{% endif %}{% endif %}
+{%- endmacro %}

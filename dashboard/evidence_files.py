@@ -234,3 +234,38 @@ def original_bytes(conn: sqlite3.Connection, token: str | None, student_id: int,
     if len(data) > limit:
         raise FileError("Dit bestand is te groot.", 413)
     return data
+
+
+def save_original(url: str, target: Path, *, stop=None, limit: int = MAX_BYTES) -> tuple[int, str]:
+    """Spec 054, F23: fetch a signed link to an original (no token, no redirects) into `target`,
+    whatever its type. Returns (size in bytes, SHA-256). `stop`: a threading.Event that ends the
+    download early. Raises FileError with the reason (Dutch); a half file is removed."""
+    import hashlib
+    if not is_portflow_storage(url):
+        raise FileError("Portflow gaf geen downloadlink voor dit bestand.")
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    digest, size = hashlib.sha256(), 0
+    try:
+        with _opener.open(request, timeout=TIMEOUT_S) as response, target.open("wb") as out:
+            while chunk := response.read(CHUNK):
+                if stop is not None and stop.is_set():
+                    raise FileError("Gestopt.", 499)
+                size += len(chunk)
+                if size > limit:
+                    raise FileError(f"het bestand is groter dan {limit // (1024 * 1024 * 1024)} GB.", 413)
+                digest.update(chunk)
+                out.write(chunk)
+        return size, digest.hexdigest()
+    except urllib.error.HTTPError as error:
+        target.unlink(missing_ok=True)
+        if error.code in (403, 410):
+            raise FileError("de downloadlink was verlopen of geweigerd.", error.code) from None
+        if error.code == 404:
+            raise FileError("het bestand bestaat niet meer in Portflow.", 404) from None
+        raise FileError(f"de download gaf een fout ({error.code}).", error.code) from None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        target.unlink(missing_ok=True)
+        raise FileError("de download is mislukt (geen verbinding of afgebroken).", 503) from None
+    except FileError:
+        target.unlink(missing_ok=True)
+        raise
