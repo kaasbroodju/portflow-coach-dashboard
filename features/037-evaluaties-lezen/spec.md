@@ -83,7 +83,7 @@ Geen eigen ontwerp: het zijpaneel van [spec 035](../035-feedbackvragen/spec.md).
 - [x] Welke algemene tekst: zowel de toelichting bij het verzoek als de algemene toelichting bij elke ingevulde evaluatie (F8, gekozen 2026-12-05).
 - [x] Ook die van de beoordelaar: ja (F8).
 - [x] Ook op Evaluatie voorbereiden en in het AI-advies: ja (F9, F10).
-- [ ] Nog live na te kijken zodra Portflow weer verbonden is: staat de tekst van het gemelde verzoek echt in `comment` van §4.15? (Het token was verlopen bij het uitwerken.)
+- [x] Staat de tekst van het gemelde verzoek echt in `comment` van §4.15? Ja: na Verversen toonde het zijpaneel de algemene toelichting van de student (door de gebruiker nagekeken op 2026-12-05).
 
 ## Logboek
 
@@ -93,3 +93,4 @@ Geen eigen ontwerp: het zijpaneel van [spec 035](../035-feedbackvragen/spec.md).
 - 2026-11-18 – F3 aangepast op verzoek van de gebruiker: een stip toont alleen het bewijsstuk met feedbackvragen en reacties, zonder evaluaties; gebouwd
 - 2026-12-05 – uitgebreid op verzoek van de gebruiker: algemene toelichting bij een evaluatie (F7–F10). In de database had de zelfevaluatie van het gemelde verzoek geen tekst en de toelichting bij het verzoek was leeg; de tekst staat dus vermoedelijk in de algemene toelichting van de review (§4.15). Status uitgewerkt
 - 2026-12-05 – F7–F10 gebouwd. `portflow_fetch.parse_request_notes` en `parse_review_comments`; `Fetcher._check` bewaart de teksten per student en portfolio in de nieuwe tabellen `request_notes` en `review_comments` (`_save_general_texts`). `evaluation_panel.general_texts` levert ze aan het zijpaneel (macro `general_comments` in `_conversation.html`, sectie "Algemene toelichting"), aan Evaluatie voorbereiden (onder "Toelichting van de student"; bij een verzoek aan een ander de toelichting uit `request_notes`) en aan het AI-advies (in de kop, na de toelichting van de student). Valt de toelichting bij het verzoek nog niet in `request_notes`, dan geldt die uit `received_requests`. Iemand die coach én gildemeester is, krijgt bij een algemene toelichting de rol van de vaardigheden van het verzoek ("gildemeester en coach" bij een mengsel). Namen verbergen kent ook de schrijvers van algemene toelichtingen. Tests in `tests/test_general_texts.py`; in de browser bekeken met verzonnen gegevens. Nog niet met echte gegevens nagekeken: het Portflow-token was verlopen
+- 2026-12-05 – met echte gegevens nagekeken door de gebruiker: na Verversen staat de algemene toelichting van de zelfevaluatie bij het gemelde verzoek in het zijpaneel. Open vraag afgevinkt
