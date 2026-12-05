@@ -618,7 +618,7 @@ Alle evaluatieverzoeken die de student vanuit dit portfolio heeft gestuurd, **on
 | `denied_invitations_count` | int | geweigerde uitnodigingen |
 | `requester_id`, `portfolio_id`, `created_at`, `updated_at`, `suggested_due_date` | | |
 
-Een verzoek staat dus **open** zolang `not_started_invitations_count + in_progress_invitations_count > 0` (zo gebruikt door het dashboard, `portflow_fetch.request_status`). Een afgerond verzoek heeft meestal `submitted_invitations_count == 2` (student + beoordelaar). De ontvanger (naam of id) staat hier niet in.
+De `note` (HTML, kan evidence-mentions bevatten, §6) bewaart het dashboard voor elk verzoek (`request_notes`, [spec 037](../features/037-evaluaties-lezen/spec.md), F7). Een verzoek staat dus **open** zolang `not_started_invitations_count + in_progress_invitations_count > 0` (zo gebruikt door het dashboard, `portflow_fetch.request_status`). Een afgerond verzoek heeft meestal `submitted_invitations_count == 2` (student + beoordelaar). De ontvanger (naam of id) staat hier niet in.
 
 ### 4.13 `GET /portfolios/{portfolio_id}/progress-review/requests/{review_request_id}/reviews` — beoordelingen binnen één verzoek (gevonden 2026-11-30)
 
@@ -642,7 +642,7 @@ Gevonden in het zijproject P2M en live gecontroleerd door Morris op 2026-11-23 (
 
 `GET /portfolios/{portfolio_id}/progress-review/reviews/{id}` geeft één review met daarnaast `criterion_evaluations` (per `criterion_id`: `level`, `score`, `comment`) en `criteria` (met `goal_id`).
 
-Het dashboard gebruikt dit endpoint, samen met §4.12, om te zien of er bij een student iets is veranderd sinds de vorige ophaalronde (`portflow_fetch.portfolio_signature`, [spec 047](../features/047-sneller-verversen/spec.md)).
+Het dashboard gebruikt dit endpoint, samen met §4.12, om te zien of er bij een student iets is veranderd sinds de vorige ophaalronde (`portflow_fetch.portfolio_signature`, [spec 047](../features/047-sneller-verversen/spec.md)). Sinds [spec 037](../features/037-evaluaties-lezen/spec.md), F7, bewaart het ook `comment`: de **algemene toelichting** bij de hele evaluatie, los van de tekst per vaardigheid (`criterion_evaluations[].comment` hieronder, en `evaluation.comment` in §4.5). Een student schrijft zijn zelfevaluatie soms alleen hier (`portflow_fetch.parse_review_comments`). *Nog niet live nagekeken bij het bouwen (token verlopen); afgeleid uit een verzoek waarvan de tekst per vaardigheid en de toelichting bij het verzoek leeg waren.*
 
 ---
 

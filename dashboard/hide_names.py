@@ -59,6 +59,9 @@ def numbers(conn: sqlite3.Connection) -> dict[str, str]:
             continue
         for name in reviewers if isinstance(reviewers, list) else []:
             add(name if isinstance(name, str) else None, me | staff)
+    # Spec 037, F8: the author of a general comment (sometimes a student, for a peer review).
+    for (name,) in conn.execute("SELECT author FROM review_comments WHERE role != 'self' ORDER BY review_id"):
+        add(name, me | staff)
     return names
 
 
