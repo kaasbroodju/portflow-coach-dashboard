@@ -810,28 +810,14 @@
       .then(replaceCard)
       .catch(() => form.submit());
   });
-  // F24: "Advies vragen" only once every requested skill has a level and an explanation.
-  const judged = (form) => [...form.querySelectorAll(".ai-judgment select, .ai-judgment textarea")]
-    .every((field) => field.value.trim() !== "");
-  const updateAsk = (event) => {
-    const form = event.target.closest && event.target.closest("[data-judgment-form]");
-    if (!form) return;
-    const card = document.getElementById("ai-advies");
-    const ok = judged(form);
-    form.querySelector('button[type="submit"]').disabled = !ok || (card && card.hasAttribute("data-advice-busy"));
-    const hint = form.querySelector("[data-judgment-hint]");
-    if (hint) hint.hidden = ok;
-  };
-  document.addEventListener("input", updateAsk);
-  document.addEventListener("change", updateAsk);
   watch();
 
   // Spec 040 (F12 step 3, F28, F29) and spec 042: the scripts of the AI parts. In Instellingen that part
   // arrives after the page (spec 050), so they also run on a piece that was loaded later.
   const initAi = (root) => {
-  // Spec 040, F12, step 3: downloading the model, with a progress bar.
-  const pull = root.querySelector("[data-pull-status]");
-  if (pull) {
+  // Spec 040, F12, step 3: downloading the model, with a progress bar. Spec 060, F9: also the
+  // embedding model, so there can be more than one on a page.
+  root.querySelectorAll("[data-pull-status]").forEach((pull) => {
     const bar = pull.querySelector("progress");
     const text = pull.querySelector("[data-pull-text]");
     const box = pull.querySelector(".wizard-progress");
@@ -861,7 +847,20 @@
         .catch(poll);
     }));
     if (!box.hidden) poll();
-  }
+  });
+
+  // Spec 060, F1: the progress of preparing comparable work; the card reloads when it is done.
+  root.querySelectorAll("[data-embed-running]").forEach((job) => {
+    const text = job.querySelector("[data-embed-text]");
+    const poll = () => {
+      fetch(job.dataset.embedStatus).then((r) => r.json()).then((s) => {
+        if (!s.running) { window.location.hash = job.dataset.embedHash || "embeddings"; window.location.reload(); return; }
+        if (text) text.textContent = s.step + (s.total ? ` (${s.done} van ${s.total})` : "");
+        setTimeout(poll, 1500);
+      }).catch(() => setTimeout(poll, 3000));
+    };
+    setTimeout(poll, 1500);
+  });
 
   // Spec 042, F4: copy the whole AI log as plain text.
   root.querySelectorAll("[data-copy-log]").forEach((button) => {
