@@ -232,6 +232,17 @@ CREATE TABLE IF NOT EXISTS review_comments (
     text               TEXT NOT NULL DEFAULT ''   -- HTML
 );
 
+-- Spec 055, F8: the user's own draft assessment of a review request, per skill. Stays on the
+-- laptop; nothing is sent to Portflow (F9).
+CREATE TABLE IF NOT EXISTS review_drafts (
+    review_request_id  INTEGER NOT NULL,
+    skill              TEXT NOT NULL,             -- OC ... RE
+    level              INTEGER,                   -- 0 (startniveau) .. 4, NULL if not chosen
+    text               TEXT NOT NULL DEFAULT '',
+    updated_at         TEXT NOT NULL,             -- ISO timestamp (UTC)
+    PRIMARY KEY (review_request_id, skill)
+);
+
 -- Spec 040, F9: the last AI advice per review request (stays on the laptop).
 CREATE TABLE IF NOT EXISTS ai_advice (
     review_request_id  INTEGER PRIMARY KEY,
