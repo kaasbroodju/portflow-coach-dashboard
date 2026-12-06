@@ -11,7 +11,7 @@ from flask import Blueprint, abort, current_app, redirect, render_template, requ
 
 from . import (choices, columns as column_data, demo, guilds, overview as overview_data, portflow_link, projects, reset,
                requests_to_review, semesters as semester_data, staff, student_edit, student_intake, summary, timeline)
-from . import ai_routes, browsers, db, evidence, evidence_files, feedback, hide_names, markdown_text, paths
+from . import ai_routes, browsers, db, embeddings, evidence, evidence_files, feedback, hide_names, markdown_text, paths
 from . import notes as note_data
 from . import evaluation_panel as evaluation_panel_data
 from . import evaluation_page as evaluation_page_data
@@ -88,7 +88,7 @@ def text_on_filter(background: str | None) -> str:
 
 @bp.app_template_filter("markdown")
 def markdown_filter(text: str | None):
-    """Spec 043: the AI's Markdown as safe HTML; a single newline stays a line break."""
+    """Spec 059 (AI) and 058 (notes): Markdown as safe HTML; a single newline stays a line break."""
     return markdown_text.to_html(text, line_breaks=True, heading="h4")
 
 
@@ -486,6 +486,12 @@ def evaluation_page(request_id: int):
     if data["skills"]:
         context.update(ai_routes.card_context(conn, request_id))   # spec 040; spec 055, F4a: in its own tab
     r = data["request"]
+    # Spec 060: comparable work per skill; an open request to the user is prepared in the background (3B).
+    similar = embeddings.page(conn, request_id, data["codes"], r["student_id"])
+    indexer = current_app.extensions["embeddings"]
+    if similar and similar["available"] and r["to_me"] and any(similar["skills"][c]["similar"] is None for c in data["codes"]):
+        indexer.start(only=[request_id], quiet=True)
+    context.update(similar=similar, similar_busy=indexer.status()["running"])
     parent = {"title": r["student"],   # spec 039, F1: Evaluaties › <student> › <title>
               "href": url_for("pages.student_page", student_id=r["student_id"], van=came_from) if r["student_id"] else None}
     return render_template(
@@ -1013,7 +1019,7 @@ def settings():
         always_visible=connection.always_visible,
         browser_choice=browser_settings(),                          # spec 045, F11
         browsers_result=request.args.get("browsers") if request.args.get("browsers") in ("opgeslagen", "geopend") else None,
-        # Spec 040, F11 and spec 042: the section AI-advies comes from GET /instellingen/ollama (spec 050).
+        # Spec 040, F11 and spec 042: the section AI-overzicht comes from GET /instellingen/ollama (spec 050).
     )
 
 

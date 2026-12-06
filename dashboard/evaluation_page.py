@@ -114,7 +114,9 @@ def build(conn: sqlite3.Connection, request_id: int, today: date, start: date, e
         "general": texts["general"],                                          # spec 037, F9
     }
 
-    skills = [_skill(conn, student_id, code, rows, request_id, start, end, mentioned, mention) for code in codes] \
+    # Spec 061, F11: evidence tagged in the note or the student's general comments goes along for every skill
+    shared = mentions_in_order([note] + [g["raw"] for g in texts["general"] if g["self"]]) if student_id else []
+    skills = [_skill(conn, student_id, code, rows, request_id, start, end, mentioned, mention, shared) for code in codes] \
         if student_id else []
 
     # Spec 055, F2: the evidence the student mentions, as tabs (note, general comments, then OC ... RE).
@@ -134,7 +136,7 @@ def build(conn: sqlite3.Connection, request_id: int, today: date, start: date, e
 
 
 def _skill(conn, student_id: int, code: str, rows: list[dict], request_id: int, start: date, end: date,
-           mentioned: set[int], mention) -> dict:
+           mentioned: set[int], mention, shared: list[tuple[int, str]] = ()) -> dict:
     staff = _staff(conn)
     own = [r for r in rows if r["skill"] == code]
     self_row = next((r for r in own if r["kind"] == "self"), None)
@@ -189,6 +191,25 @@ def _skill(conn, student_id: int, code: str, rows: list[dict], request_id: int, 
                         "roles": sorted({reply["role"] for reply in r["from_others"]})})
     threads.sort(key=lambda t: t["sort"], reverse=True)   # newest first
 
+    # Spec 061, F11: for the AI only the evidence the student tags (@) in the self-evaluation of this
+    # skill or in the general note and comments, with all feedback on it (whenever it was written).
+    tagged = {}
+    for evidence_id, label in mentions_in_order([self_row["text"] if self_row else None]) + list(shared):
+        if evidence_id in tagged:
+            continue
+        item = conn.execute("SELECT * FROM evidence_items WHERE student_id = ? AND evidence_id = ?",
+                            (student_id, evidence_id)).fetchone()
+        created = _local_day(item["created_at"]) if item else None
+        tagged[evidence_id] = {"id": evidence_id, "name": (item["name"] if item else "") or label or "Bewijsstuk",
+                               "kind": KINDS.get(item["kind"], item["kind"] or "onbekend") if item else "onbekend",
+                               "raw_kind": (item["kind"] or "") if item else "",
+                               "created": _nl(created) if created else "onbekend"}
+    tagged_threads = sorted(
+        ({"id": r["comment_id"], "is_request": r["kind"] == "feedback_request", "replies": len(r["from_others"]),
+          "sort": (r["created_at"], r["comment_id"])}
+         for r in feedback_requests(conn, student_id, None, None) + feedback_remarks(conn, student_id)
+         if r["evidence_id"] in tagged), key=lambda t: t["sort"], reverse=True)
+
     return {
         "code": code, "name": NAMES[code], "category": CATEGORY[code],
         "assessor": "gildemeester" if code in PRODUCT_SKILLS else "coach",
@@ -197,10 +218,13 @@ def _skill(conn, student_id: int, code: str, rows: list[dict], request_id: int, 
         "self_date": _nl(_day(self_row["date"])) if self_row else "",
         "assessed_here": [show(r) for r in assessed_here],
         "earlier": [show(r) for r in earlier],
+        # Spec 061, F9: for the AI only the earlier assessments of the current semester
+        "earlier_in_period": [show(r) for r in earlier if (d := _day(r["date"])) and start <= d <= end],
         "last_assessed": _nl(last_assessed) if last_assessed else "",
         "lef_claimed": lef.level_text(code, claimed),
         "lef_current": lef.level_text(code, current) if current != claimed else None,
         "lef_levels": {level: lef.level_text(code, level) for level in range(1, 5)},   # spec 055, F5
+        "tagged_evidence": list(tagged.values()), "tagged_threads": tagged_threads,   # spec 061, F11
         "evidence": evidence, "threads": threads, "thread_ids": ",".join(str(t["id"]) for t in threads),
         "request_count": sum(1 for t in threads if t["is_request"]),
         "remark_count": sum(1 for t in threads if not t["is_request"]),

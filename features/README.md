@@ -126,6 +126,10 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 056 | [Evaluaties per week als beeswarm (op Overzicht)](056-beeswarm-evaluaties/spec.md) | `klaar` (oplichten bij hover niet met de hand geprobeerd) |
 | 057 | [Werkvoorraad: binnen, nagekeken en open](057-werkvoorraad/spec.md) | `klaar` |
 | 058 | [Notities](058-notities/spec.md) | `in bouw` (gebouwd en getest; nog niet in de browser bekeken) |
+| 059 | [Opmaak in het AI-advies tonen](059-ai-opmaak/spec.md) | `klaar` (nog niet in de browser bekeken met een echt advies) |
+| 060 | [Vergelijkbare eerdere evaluaties (embeddings)](060-vergelijkbare-evaluaties/spec.md) | `in bouw` (gebouwd en getest met nepmodel; nog te proberen met bge-m3, echte gegevens en op een Mac) |
+| 061 | [AI-overzicht in plaats van niveau-advies](061-ai-overzicht/spec.md) | `in bouw` (gebouwd en getest; nog te proberen met een echt model) |
+| 062 | [Thema's beheren](062-themas-beheren/spec.md) | `in bouw` (gebouwd en getest met nepmodel; grens nog te proberen met echte gegevens) |
 
 ## Kandidaten
 

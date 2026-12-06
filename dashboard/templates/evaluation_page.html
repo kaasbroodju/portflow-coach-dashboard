@@ -2,6 +2,7 @@
 {# Spec 039, reorganised by spec 055: the head with previous / next, then on the left (70%) tabs with the
    student's explanation, the AI advice and the mentioned evidence; on the right (30%) the own assessment. #}
 {% from "_conversation.html" import general_comments %}
+{% from "_similar.html" import similar_block, themes_block %}
 {% macro level_text(value) %}{% if value is none %}–{% else %}{{ value }}{% endif %}{% endmacro %}
 {% block content %}
 {% if not data %}
@@ -20,10 +21,11 @@
 {# Spec 041, F3; spec 039, F14: Verversen fetches this student (first) #}
 <div class="evaluation-work" data-refresh-scope{% if student_id %} data-refresh-student="{{ student_id }}"{% endif %}>
 {# Spec 055, F2-F4a: the left part with tabs #}
-<section class="card evaluation-left" data-eval-tabs aria-label="Uitleg, AI-advies en bewijsstukken">
+<section class="card evaluation-left" data-eval-tabs aria-label="Uitleg, AI-overzicht en bewijsstukken">
   <div class="eval-tabs" role="tablist">
     <button type="button" class="eval-tab is-active" role="tab" aria-selected="true" data-tab="uitleg">Uitleg</button>
-    {% if data.skills %}<button type="button" class="eval-tab" role="tab" aria-selected="false" data-tab="ai-advies">AI-advies</button>{% endif %}
+    {% if data.skills %}<button type="button" class="eval-tab" role="tab" aria-selected="false" data-tab="ai-advies">AI-overzicht</button>{% endif %}
+    {% if similar and data.skills %}<button type="button" class="eval-tab" role="tab" aria-selected="false" data-tab="vergelijkbaar">Vergelijkbaar</button>{% endif %}{# spec 060 #}
     {% if mention_tabs %}<span class="eval-tab-sep" aria-hidden="true"></span>
     {% for m in mention_tabs %}<button type="button" class="eval-tab eval-tab-evidence" role="tab" aria-selected="false"
       data-tab="bewijsstuk-{{ m.id }}" data-src="{{ m.href }}" title="{{ m.label }}">{{ m.label }}</button>{% endfor %}{% endif %}
@@ -63,6 +65,20 @@
     <p class="muted">Laden…</p>
   </div>
   {% endfor %}
+
+  {# Spec 060: similar earlier evaluations (F3, F4, F10) and themes (F8) per skill, in their own tab
+     since spec 055 moved the evidence list off this page (so no "lijkt op" per evidence, F7, here). #}
+  {% if similar and data.skills %}
+  <div class="eval-tab-panel" data-tab-panel="vergelijkbaar" role="tabpanel" hidden>
+    {% for s in data.skills %}
+    <div class="evaluation-similar-skill cat-line-{{ s.category }}">
+      <h3><span class="skill-code">{{ s.code }}</span> {{ s.name }}</h3>
+      {{ similar_block(s.code, similar, similar_busy) }}
+      {{ themes_block(s.code, similar) }}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
 </section>
 
 {# F5-F9, F11: the own assessment (spec 055: no general comment) #}

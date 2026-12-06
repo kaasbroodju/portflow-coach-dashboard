@@ -286,6 +286,58 @@ CREATE TABLE IF NOT EXISTS ai_judgment (
     judgment           TEXT NOT NULL,             -- JSON: {code: {"level": 0-4, "text": "..."}}
     saved_at           TEXT NOT NULL              -- ISO timestamp (UTC)
 );
+
+-- Spec 060: embeddings of the user's own assessments (and of requests to the user that are not yet
+-- assessed, 3B). Vectors are float32 BLOBs; texts have the names replaced. Plain tables (no vec0),
+-- so deleting a student, "Alles verwijderen" and the backup handle them like any other table.
+CREATE TABLE IF NOT EXISTS emb_evaluations (
+    review_request_id  INTEGER NOT NULL,
+    skill              TEXT NOT NULL,
+    student_id         INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    assessed           INTEGER NOT NULL,          -- 1: assessed by the user; 0: not yet (3B)
+    level              INTEGER,                   -- the user's level, when assessed
+    date               TEXT NOT NULL DEFAULT '',  -- ISO date of the assessment, or of the request
+    evidence_ids       TEXT NOT NULL DEFAULT '',  -- the evidence of this skill in this request, comma separated
+    profile            BLOB,                      -- mean vector of the student's material (self-evaluation, evidence)
+    signature          TEXT NOT NULL,             -- what it was made from (F2)
+    model              TEXT NOT NULL,
+    updated_at         TEXT NOT NULL,
+    PRIMARY KEY (review_request_id, skill)
+);
+CREATE INDEX IF NOT EXISTS idx_emb_evaluations_skill ON emb_evaluations (skill, assessed);
+CREATE TABLE IF NOT EXISTS emb_evidence (
+    evidence_id        INTEGER PRIMARY KEY,
+    student_id         INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    name               TEXT NOT NULL DEFAULT '',
+    version            TEXT NOT NULL DEFAULT '',  -- updated_at of the evidence when it was read
+    vector             BLOB,                      -- mean of its chunks; NULL when no text could be read
+    model              TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS emb_chunks (
+    id                 INTEGER PRIMARY KEY,
+    student_id         INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    source             TEXT NOT NULL,             -- evidence, self, assessment
+    evidence_id        INTEGER,                   -- source evidence
+    review_request_id  INTEGER,                   -- source self and assessment
+    skill              TEXT,                      -- source self and assessment
+    part               INTEGER NOT NULL DEFAULT 0,
+    text               TEXT NOT NULL,
+    vector             BLOB NOT NULL,
+    model              TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_emb_chunks_evidence ON emb_chunks (evidence_id);
+CREATE INDEX IF NOT EXISTS idx_emb_chunks_request ON emb_chunks (review_request_id, skill);
+-- F8: recurring themes in the user's own explanations, per skill.
+CREATE TABLE IF NOT EXISTS emb_themes (
+    skill              TEXT NOT NULL,
+    number             INTEGER NOT NULL,
+    name               TEXT NOT NULL,
+    members            TEXT NOT NULL,             -- JSON: [[review request id, similarity], ...], most similar first
+    description        TEXT NOT NULL DEFAULT '',  -- spec 062, F2
+    vector             BLOB,                      -- spec 062, F5: of name and description; NULL: not grouped since a change
+    model              TEXT,                      -- spec 062: the embedding model of `vector`
+    PRIMARY KEY (skill, number)
+);
 """
 
 # The students table on its own, to rebuild it without old columns (spec 018, F9).
@@ -345,6 +397,14 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE ai_advice ADD COLUMN names TEXT NOT NULL DEFAULT '{}'")           # spec 040, F23
     if _table_exists(conn, "ai_advice") and "judgment" not in {r["name"] for r in conn.execute("PRAGMA table_info(ai_advice)")}:
         conn.execute("ALTER TABLE ai_advice ADD COLUMN judgment TEXT NOT NULL DEFAULT '{}'")        # spec 040, F25
+    if _table_exists(conn, "emb_themes"):   # spec 062
+        theme_columns = {r["name"] for r in conn.execute("PRAGMA table_info(emb_themes)")}
+        if "description" not in theme_columns:
+            conn.execute("ALTER TABLE emb_themes ADD COLUMN description TEXT NOT NULL DEFAULT ''")
+        if "vector" not in theme_columns:
+            conn.execute("ALTER TABLE emb_themes ADD COLUMN vector BLOB")
+        if "model" not in theme_columns:
+            conn.execute("ALTER TABLE emb_themes ADD COLUMN model TEXT")
     from .choices import add_duaal_once, ensure_lists, migrate_student_texts   # spec 024
     ensure_lists(conn)
     add_duaal_once(conn)   # spec 049, F2
