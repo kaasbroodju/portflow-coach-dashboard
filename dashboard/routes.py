@@ -11,7 +11,8 @@ from flask import Blueprint, abort, current_app, redirect, render_template, requ
 
 from . import (choices, columns as column_data, demo, guilds, overview as overview_data, portflow_link, projects, reset,
                requests_to_review, semesters as semester_data, staff, student_edit, student_intake, summary, timeline)
-from . import ai_routes, browsers, db, evidence, evidence_files, feedback, hide_names, paths
+from . import ai_routes, browsers, db, evidence, evidence_files, feedback, hide_names, markdown_text, paths
+from . import notes as note_data
 from . import evaluation_panel as evaluation_panel_data
 from . import evaluation_page as evaluation_page_data
 from .db import get_db
@@ -34,6 +35,9 @@ PAGES = [
      "show_add_student": True},
     {"endpoint": "evaluations", "path": "/evaluaties", "label": "Evaluaties", "icon": "clipboard",
      "title": "Evaluaties",
+     "placeholder": None},
+    {"endpoint": "notes", "path": "/notities", "label": "Notities", "icon": "pencil",   # spec 058, F1
+     "title": "Notities",
      "placeholder": None},
     {"endpoint": "squads", "path": "/projecten", "label": "Projecten", "icon": "folder",
      "title": "Projecten",
@@ -61,7 +65,7 @@ PAGES = [
      "placeholder": None},
 ]
 # Spec 002, F17: the management pages sit in one collapsible group "Beheer", in this order.
-MENU_ORDER = ["overview", "evaluations",
+MENU_ORDER = ["overview", "evaluations", "notes",   # spec 058, F1: after Evaluaties, not under Beheer
               "students", "semesters", "guilds", "guild_masters", "coaches", "squads", "columns",
               "choice_lists", "settings"]   # spec 018: no Beroepsrollen any more
 MANAGEMENT = {"students", "semesters", "guilds", "guild_masters", "coaches", "squads", "columns", "choice_lists"}
@@ -79,6 +83,12 @@ def initials_filter(name: str | None) -> str:
 def text_on_filter(background: str | None) -> str:
     """Spec 048, F4: white or dark text on a guild colour."""
     return guilds.text_color(background or "")
+
+
+@bp.app_template_filter("markdown")
+def markdown_filter(text: str | None):
+    """Spec 043: the AI's Markdown as safe HTML; a single newline stays a line break."""
+    return markdown_text.to_html(text, line_breaks=True, heading="h4")
 
 
 @bp.app_template_filter("nl_date")
@@ -122,7 +132,7 @@ def render_page(endpoint: str, **context):
                 "columns": "columns.html", "choice_lists": "choice_lists.html",
                 "students": "students.html",
                 "semesters": "semesters.html",
-                "squads": "projects.html", "evaluations": "evaluations.html"}.get(endpoint, "page.html")
+                "squads": "projects.html", "evaluations": "evaluations.html", "notes": "notes.html"}.get(endpoint, "page.html")
     return render_template(template, page=page, active=endpoint, **context)
 
 
@@ -588,10 +598,83 @@ def squads():
     items = projects.all_projects(conn)
     loose = projects.without_project(conn)
     confirm_id = request.args.get("verwijder", "")
+    confirm = next((p for p in items if str(p["id"]) == confirm_id), None)
     return render_page("squads", items=items, without=loose,
                        management=summary.projects(conn) if items else None,   # spec 027
-                       confirm=next((p for p in items if str(p["id"]) == confirm_id), None),
+                       confirm=confirm,
+                       confirm_notes=note_data.count_for_project(conn, confirm["id"]) if confirm else 0,   # spec 058, F9
                        added=request.args.get("toegevoegd", ""))
+
+
+# Notities (spec 058) ---------------------------------------------------------------------------
+
+def _notes_page(chosen: str = "", *, new_text: str = "", error: str = "", edit_id: int | None = None,
+                edit_text: str | None = None, edit_error: str = "", status: int = 200, list_only: bool = False):
+    """F2-F8: the form at the top, then the notes about what is chosen at Over (F4: one choice for
+    both). `list_only`: only the list, for the page to swap in when Over changes."""
+    conn = get_db()
+    label = note_data.subject_label(conn, chosen)
+    if label is None:
+        chosen = ""
+    confirm_id = request.args.get("verwijder", "")
+    items = note_data.about(conn, chosen) if chosen else []
+    if edit_id is None and request.args.get("bewerk", "").isdigit():
+        edit_id = int(request.args["bewerk"])
+    context = dict(chosen=chosen, chosen_label=label, notes=items, edit_id=edit_id, edit_text=edit_text,
+                   edit_error=edit_error, confirm=next((n for n in items if str(n["id"]) == confirm_id), None))
+    if list_only:
+        return render_template("_note_list.html", **context), status
+    user = current_app.extensions["portflow"].user_name
+    return render_page("notes", subjects=note_data.subjects(conn, user, chosen), new_key=chosen, new_text=new_text,
+                       error=error, **context), status
+
+
+@bp.get("/notities")
+def notes():
+    return _notes_page(request.args.get("over", ""), new_text=request.args.get("tekst", ""),   # tekst: Notities tonen without JavaScript
+                       list_only=request.args.get("deel") == "lijst")
+
+
+@bp.post("/notities")
+def note_add():
+    """F2, F3: save a note; without text or subject the page says what is missing and keeps the text."""
+    key, text = request.form.get("over", ""), request.form.get("tekst", "").strip()
+    conn = get_db()
+    missing = [what for what, ok in (("vul een tekst in", bool(text)),
+                                      ("kies bij Over een project of student", note_data.subject_label(conn, key) is not None))
+               if not ok]
+    if missing:
+        error = " en ".join(missing) + "."
+        return _notes_page(key, new_text=request.form.get("tekst", ""),
+                           error=error[0].upper() + error[1:], status=400)
+    note_data.add(conn, key, text)
+    return redirect(url_for("pages.notes", over=key))
+
+
+@bp.post("/notities/<int:note_id>/bewerken")
+def note_edit(note_id: int):
+    """F7: new text; the subject stays."""
+    conn = get_db()
+    note = note_data.find(conn, note_id)
+    if note is None:
+        abort(404)
+    text = request.form.get("tekst", "").strip()
+    if not text:
+        return _notes_page(note_data.key_of(note), edit_id=note_id, edit_text="",
+                           edit_error="Vul een tekst in, of kies Verwijderen.", status=400)
+    note_data.update(conn, note_id, text)
+    return redirect(url_for("pages.notes", over=note_data.key_of(note)))
+
+
+@bp.post("/notities/<int:note_id>/verwijderen")
+def note_delete(note_id: int):
+    """F8: after the confirmation on the page."""
+    conn = get_db()
+    note = note_data.find(conn, note_id)
+    if note is None:
+        abort(404)
+    note_data.delete(conn, note_id)
+    return redirect(url_for("pages.notes", over=note_data.key_of(note)))
 
 
 # Kolommen (spec 024, K1-K5) ------------------------------------------------------------------

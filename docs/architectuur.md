@@ -145,6 +145,7 @@ Het dashboard toont gegevens van studenten. Uitgangspunten:
 - Sinds [spec 039](../features/039-evaluatie-voorbereiden/spec.md) bewaart het dashboard ook de **toelichting** die een student bij een evaluatieverzoek aan de gebruiker schrijft (`received_requests.note`). Ze blijft lokaal; "Alles verwijderen" wist ze.
 - Sinds [spec 038](../features/038-bestanden-bekijken/spec.md) bewaart het dashboard bestanden van bewijsstukken die de gebruiker **bekijkt** (het voorbeeld als pdf of afbeelding, of de video) in `bestanden/` naast de database; bestandsnamen bevatten alleen ids. Een bestand dat 30 dagen niet is geopend, verdwijnt bij het starten; "Alles verwijderen" wist de map; reservekopieën bevatten hem niet.
 - Het Portflow-token gaat alleen naar `portfolio.drieam.app`. Verzoeken met het token volgen geen doorverwijzingen; de ondertekende S3-links van Portflow worden zonder token opgehaald en niet bewaard of gelogd.
+- Notities op de pagina Notities ([spec 058](../features/058-notities/spec.md)) gaan over een student of een project en kunnen persoonlijke informatie bevatten. Ze staan alleen in de lokale database (tabel `notes`), gaan mee in reservekopieën en verdwijnen met hun student of project; "Alles verwijderen" wist ze.
 - Ingelezen Excelbestanden worden niet bewaard. Notities bij een student kunnen contactgegevens bevatten als de gebruiker die bij het importeren meeneemt; ze blijven lokaal in de database ([spec 013](../features/013-excel-importeren/spec.md)).
 
 ## Beslissingen

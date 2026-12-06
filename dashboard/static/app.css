@@ -1396,3 +1396,26 @@ tbody td .icon-button, tbody td select { vertical-align: middle; }
 .submitted-table th, .submitted-table td { padding: 4px 12px 4px 0; text-align: left; }
 .submitted-table thead th { font-size: 12px; font-weight: 600; color: var(--text-muted); }
 .submitted-table input[type=color] { width: 44px; height: 30px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; }
+
+/* Notities (spec 058) */
+.note-new { display: grid; gap: 12px; }
+.note-new-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.note-new-head h2 { margin: 0; font-size: 16px; }
+.note-subject { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+.note-new select, .note-new textarea, .note-edit textarea {
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-small); font: inherit; font-weight: 400;
+  background: var(--card); color: var(--text); }
+.note-new select { max-width: 100%; min-width: 0; }
+.note-new textarea, .note-edit textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.note-new .actions, .note-edit .actions { justify-content: flex-end; margin-top: 0; }
+.note-list-area { margin-top: 24px; }
+.note-empty { margin: 12px 0; }
+.note-hint { margin: 0; font-size: 13px; }
+.note-list { display: grid; gap: 12px; }
+.note-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.note-head .actions { margin: 0; }
+.note-edit { display: grid; gap: 10px; margin-top: 10px; }
+.note-text { margin-top: 8px; overflow-wrap: anywhere; }
+.note-text > :first-child { margin-top: 0; }
+.note-text > :last-child { margin-bottom: 0; }
+.note-text h4 { margin: 12px 0 4px; font-size: 14px; }
