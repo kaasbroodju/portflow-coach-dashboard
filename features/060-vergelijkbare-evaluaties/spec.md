@@ -1,4 +1,4 @@
-# 055 – Vergelijkbare eerdere evaluaties (embeddings)
+# 060 – Vergelijkbare eerdere evaluaties (embeddings)
 
 **Status:** uitgewerkt <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-11-24
@@ -120,3 +120,4 @@ Schets in tekst: [design/schets.md](design/schets.md). Alles staat op de evaluat
 - 2026-11-24 – schets akkoord; status uitgewerkt
 - 2026-12-01 – hernummerd van 044 naar 052 bij het samenvoegen met main (044 is daar Kleurschema van de niveaulabels)
 - 2026-12-03 – hernummerd van 052 naar 054 bij het samenvoegen met main v0.20.0 (052 is daar Te beoordelen door collega)
+- 2026-12-06 – hernummerd van 055 naar 060 bij het samenvoegen met main (054–058 zijn daar Student exporteren, Evaluatie invullen, Beeswarm, Werkvoorraad en Notities)

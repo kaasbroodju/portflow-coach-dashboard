@@ -209,6 +209,8 @@
     document.querySelectorAll("#student-table tr[data-student-id], .compact-table tr[data-student-id]").forEach((row) => {
       if (!row.hidden && !row.closest(".table-group")?.hidden) add(row.dataset.studentId);
     });
+    // Spec 055: the evaluation page has no table; it names its student itself.
+    document.querySelectorAll("[data-refresh-student]").forEach((el) => add(el.dataset.refreshStudent));
     if (document.querySelector("#student-table, .compact-table, [data-refresh-scope]")) {
       const screen = document.createElement("input");
       screen.type = "hidden"; screen.name = "scherm"; screen.value = "1";
@@ -650,6 +652,7 @@
   fetch(block.dataset.fetch, { method: "POST", headers: { "X-Requested-With": "fetch" } })
     .then((response) => (response.ok ? response.text() : Promise.reject(response.status)))
     .then((html) => {
+      if (block.hasAttribute("data-silent")) return;   // spec 055, F10: only fetched (for the AI advice), not shown
       block.outerHTML = html;
       // Spec 039: the evaluation page lists the evidence per skill too; show them once fetched.
       if (document.querySelector("[data-evidence-pending]")) window.location.reload();
@@ -1054,4 +1057,222 @@
     const name = event.target.dataset && event.target.dataset.var;
     if (name) form.style.setProperty(name, event.target.value);
   });
+})();
+
+// Spec 058, F4: choosing at Over shows the notes about it at once, below the new note; what is
+// typed stays, because only the list is swapped.
+(() => {
+  const select = document.getElementById("note-subject");
+  const list = document.getElementById("note-list");
+  if (!select || !list) return;
+  select.addEventListener("change", () => {
+    const url = new URL(select.dataset.noteList, location.href);
+    if (select.value) url.searchParams.set("over", select.value);
+    fetch(url + (url.search ? "&" : "?") + "deel=lijst", { headers: { "X-Requested-With": "fetch" } })
+      .then((response) => response.ok ? response.text() : Promise.reject(response.status))
+      .then((html) => {
+        list.innerHTML = html;
+        history.replaceState(null, "", url);
+      })
+      .catch(() => { location.href = url; });
+  });
+})();
+
+(() => {
+  "use strict";
+
+  // Spec 054, F1-F4: Exporteren in the side panel. The panel shows the progress while it is open;
+  // the button next to Bewerken shows it too ("Exporteren · 14 van 40"). A finished export started
+  // from this page is downloaded once; closing the panel removes the temporary zip.
+  const button = document.querySelector("[data-export-button]");
+  const panel = document.getElementById("feedback-panel");
+  const body = document.getElementById("feedback-panel-body");
+  if (!button || !panel || !body) return;
+  const label = button.querySelector("span");
+  const started = new Set();
+  let timer = null;
+  const exportPanel = () => (panel.hidden ? null : body.querySelector("[data-export-panel]"));
+  const refresh = async () => {
+    const shown = exportPanel();
+    if (!shown) return;
+    const html = await fetch(shown.dataset.url, { headers: { "X-Requested-With": "fetch" }, cache: "no-store" }).then((r) => r.text());
+    if (exportPanel()) body.innerHTML = html;
+  };
+  const poll = async () => {
+    timer = null;
+    let status;
+    try {
+      status = await fetch(button.dataset.status, { cache: "no-store" }).then((r) => r.json());
+    } catch (error) {
+      timer = window.setTimeout(poll, 3000);
+      return;
+    }
+    button.classList.toggle("is-busy", status.running);
+    label.textContent = status.running
+      ? (status.step === 2 && status.total ? `Exporteren · ${status.done} van ${status.total}` : "Exporteren…")
+      : "Exporteren";
+    try { await refresh(); } catch (error) { /* the panel keeps its last state */ }
+    if (status.state === "done" && started.has(status.run)) {
+      started.delete(status.run);
+      window.location.href = button.dataset.download;
+    }
+    if (status.running) timer = window.setTimeout(poll, 1000);
+  };
+  document.addEventListener("submit", async (event) => {
+    const form = event.target.closest("[data-export-form]");
+    if (!form) return;
+    event.preventDefault();
+    form.querySelector("[type=submit]").disabled = true;
+    try {
+      body.innerHTML = await fetch(form.action, { method: "POST", body: new FormData(form),
+                                                  headers: { "X-Requested-With": "fetch" } }).then((r) => r.text());
+    } catch (error) {
+      body.textContent = "Exporteren kon niet starten; probeer het opnieuw.";
+      return;
+    }
+    const shown = body.querySelector("[data-export-panel]");
+    if (shown && shown.dataset.run && shown.dataset.state !== "idle") started.add(shown.dataset.run);
+    if (!timer) poll();
+  });
+  document.addEventListener("click", (event) => {
+    const stop = event.target.closest("[data-export-stop]");
+    if (stop) {
+      stop.disabled = true;
+      fetch(stop.dataset.url, { method: "POST" }).finally(() => { if (!timer) poll(); });
+    }
+  });
+  const discard = () => {
+    if (body.querySelector("[data-export-done]")) fetch(button.dataset.discard, { method: "POST" });
+  };
+  document.addEventListener("click", (event) => { if (event.target.closest("[data-close-panel]")) discard(); }, true);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") discard(); }, true);
+  document.addEventListener("input", (event) => {
+    const number = event.target.closest("[data-export-number]");
+    const name = body.querySelector("[data-export-name]");
+    if (!number || !name) return;
+    const value = number.value.trim();
+    name.textContent = name.dataset.exportName.replace(" - studentnummer - ", ` - ${value || "studentnummer"} - `);
+  });
+  poll();   // an export of this student may be running already
+})();
+
+(() => {
+  "use strict";
+
+  // Spec 055, F2-F4a: the tabs on the left of the evaluation page. An evidence tab fetches its
+  // content (the same as the side panel) the first time it opens; a mention in the explanation
+  // opens the tab of that evidence instead of the side panel.
+  const root = document.querySelector("[data-eval-tabs]");
+  if (!root) return;
+  const tabs = Array.from(root.querySelectorAll("[data-tab]"));
+  const show = (name) => {
+    const tab = tabs.find((t) => t.dataset.tab === name);
+    if (!tab) return false;
+    tabs.forEach((t) => {
+      const active = t === tab;
+      t.classList.toggle("is-active", active);
+      t.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    root.querySelectorAll("[data-tab-panel]").forEach((panel) => {
+      const active = panel.dataset.tabPanel === name;
+      if (!active) panel.querySelectorAll("video").forEach((video) => video.pause());
+      panel.hidden = !active;
+    });
+    const panel = root.querySelector(`[data-tab-panel="${CSS.escape(name)}"]`);
+    if (tab.dataset.src && panel && !panel.dataset.loaded) {
+      panel.dataset.loaded = "1";
+      fetch(tab.dataset.src, { headers: { "X-Requested-With": "fetch" } })
+        .then((response) => (response.ok ? response.text() : Promise.reject(response.status)))
+        .then((html) => { panel.innerHTML = html; })
+        .catch(() => { delete panel.dataset.loaded; panel.innerHTML = '<p class="muted">Dit kon niet worden geladen.</p>'; });
+    }
+    return true;
+  };
+  root.addEventListener("click", (event) => {
+    const tab = event.target.closest("[data-tab]");
+    if (tab) show(tab.dataset.tab);
+  });
+  // Capture phase: before the side panel handler (spec 035) sees the click.
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest('[data-tab-panel="uitleg"] a.evidence-mention');
+    if (!link) return;
+    const tab = tabs.find((t) => t.dataset.src === link.getAttribute("href"));
+    if (!tab) return;
+    event.preventDefault();
+    event.stopPropagation();
+    show(tab.dataset.tab);
+    root.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, true);
+  // Back from an action of the AI advice (address ends in #ai-advies): that tab is open.
+  if (window.location.hash === "#ai-advies") show("ai-advies");
+})();
+
+(() => {
+  "use strict";
+
+  // Spec 055, F8, F9: the own assessment. The draft is kept while typing, and Kopiëren puts a
+  // comment on the clipboard. (F5: the LEF text of the chosen level is shown by CSS.)
+  const form = document.querySelector("[data-review-draft]");
+  if (!form) return;
+  const status = form.querySelector("[data-draft-status]");
+  let timer = null;
+  let sending = Promise.resolve();
+  const save = () => {
+    timer = null;
+    const body = new URLSearchParams(new FormData(form));
+    status.textContent = "Bewaren…";
+    sending = sending.then(() => fetch(form.action, { method: "POST", body, headers: { "X-Requested-With": "fetch" } })
+      .then((response) => { status.textContent = response.ok ? "Concept bewaard" : "Bewaren is niet gelukt"; })
+      .catch(() => { status.textContent = "Bewaren is niet gelukt"; }));
+  };
+  const later = () => {
+    status.textContent = "";
+    clearTimeout(timer);
+    timer = setTimeout(save, 600);
+  };
+  form.addEventListener("input", later);
+  form.addEventListener("change", later);
+  form.addEventListener("submit", (event) => { event.preventDefault(); clearTimeout(timer); save(); });
+  // Leaving the page (also via Vorige / Volgende) right after typing: send what is still waiting.
+  window.addEventListener("pagehide", () => {
+    if (timer === null) return;
+    clearTimeout(timer);
+    navigator.sendBeacon(form.action, new URLSearchParams(new FormData(form)));
+  });
+  form.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-copy-field]");
+    if (!button) return;
+    const field = document.getElementById(button.dataset.copyField);
+    const done = button.parentElement.querySelector("[data-copy-done]");
+    const shown = () => { done.hidden = false; setTimeout(() => { done.hidden = true; }, 1500); };
+    const fallback = () => { field.select(); try { document.execCommand("copy"); shown(); } catch (e) { /* nothing */ } };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(field.value).then(shown, fallback);
+    else fallback();
+  });
+})();
+
+(() => {
+  "use strict";
+
+  // Spec 056, F6: hovering over (or focusing) the name of a student in the table on Overzicht shows only
+  // his dots in the beeswarm in colour. The chart can be replaced by a live update, so look it up each time.
+  const nameOf = (target) => target.closest?.("#student-table tr[data-student-id] .col-student");
+  const show = (id) => {
+    const chart = document.querySelector("svg.swarm");
+    if (!chart) return;
+    chart.classList.toggle("is-focus", id !== null);
+    chart.querySelectorAll(".swarm-dot").forEach((dot) => dot.classList.toggle("is-on", dot.dataset.student === id));
+  };
+  const enter = (event) => {
+    const cell = nameOf(event.target);
+    if (cell) show(cell.closest("tr").dataset.studentId);
+  };
+  const leave = (event) => {
+    const cell = nameOf(event.target);
+    if (cell && !cell.contains(event.relatedTarget)) show(null);
+  };
+  document.addEventListener("mouseover", enter);
+  document.addEventListener("mouseout", leave);
+  document.addEventListener("focusin", enter);
+  document.addEventListener("focusout", leave);
 })();

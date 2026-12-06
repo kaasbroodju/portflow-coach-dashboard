@@ -235,6 +235,8 @@ def collect(conn: sqlite3.Connection, database: str, token: str | None, request_
     head = [f'Evaluatieverzoek "{r["title"]}" van {r["student"]}, ingediend {r["submitted"]}.']
     if note and _plain(note["note"]):
         head.append("Toelichting van de student:\n" + _plain(note["note"]))
+    for g in r["general"]:   # spec 037, F10: the general comments of the self-evaluation and assessments
+        head.append(f"Algemene toelichting bij de evaluatie, door {g['author']} ({g['role']}):\n" + _plain(g["raw"]))
     sections, parts, contents, images, names_only = [], [], [], [], []
     all_evidence = {}
     for s in data["skills"]:

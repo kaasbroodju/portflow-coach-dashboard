@@ -1,4 +1,4 @@
-# 054 – Opmaak in het AI-advies tonen
+# 059 – Opmaak in het AI-advies tonen
 
 **Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-11-24
@@ -67,3 +67,4 @@ Geen nieuw ontwerp: het blok "Advies (AI)" van [spec 040](../040-ai-advies-nivea
 - 2026-11-24 – F6 toegevoegd op verzoek van de gebruiker: ook eigen vervolgvragen met opmaak; uit *Buiten scope* gehaald.
 - 2026-12-01 – hernummerd van 043 naar 051 bij het samenvoegen met main (043 is daar Opmerkingen bij bewijsstukken)
 - 2026-12-03 – hernummerd van 051 naar 053 bij het samenvoegen met main v0.20.0 (051 is daar Vinkjes in Evaluaties per week)
+- 2026-12-06 – hernummerd van 054 naar 059 bij het samenvoegen met main (054–058 zijn daar Student exporteren, Evaluatie invullen, Beeswarm, Werkvoorraad en Notities)

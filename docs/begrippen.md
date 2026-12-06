@@ -43,7 +43,9 @@ De negen beroepsrollen met hun codes (UX, BIT, CS, CI, FE, BE, AI, GD, TI) staan
 | **Eindniveau** | Het niveau dat in een semester moet zijn aangetoond. Ligt niet vast per vaardigheid, maar als verdeling over de tien vaardigheden (bijvoorbeeld "4 op 2, 6 op 1") |
 | **Niveau opdracht** | Niveau van de opdracht per semester: taak (sem. 1–2), probleem (sem. 3–4), situatie (sem. 5–8) |
 | **Beheersingsniveau (hbo-i)** | HBO-i-niveau dat de student beheerst: T na semester 2, P na semester 4, S na semester 8 |
-| **Assessment** | De student maakt in Portflow een assessmentportfolio om het behaalde niveau aan te tonen |
+| **Assessment** | Aan het eind van het semester dient de student een **zelfassessment** in: een evaluatieverzoek met alle tien vaardigheden, in hetzelfde portfolio. De coach geeft per vaardigheid het eindniveau en zet het semesteroordeel in de algemene toelichting. Zie [voortgangsregels.md](voortgangsregels.md#assessment) |
+| **Semesteroordeel** | De totaaluitslag van het semester die de coach bij het zelfassessment geeft: **ON** (op niveau), **BN** (boven niveau), **NN** (niet op niveau) of **NA** (niet aanwezig). Vrije tekst in de algemene toelichting; zie [voortgangsregels.md](voortgangsregels.md#assessment) |
+| **Snapshot** | Vastgelegde versie van het portfolio die de student na het assessment in Portflow maakt en via Canvas inlevert |
 | **Semester behaald** | Voor alle te evalueren vaardigheden (semester 1: 4, semester 2: 8, daarna 10) minstens twee evaluaties behaald, waarvan minstens één op het benodigde eindniveau; het hoogste niveau telt. Geldt voor iedereen, ongeacht beroepsrol. Details in [voortgangsregels.md](voortgangsregels.md) |
 | **Essentiële waarden** | De vijf waarden die het instituut IICT meeneemt in het onderwijs: duurzame energie, toegankelijkheid en inclusie, verantwoorde hardware, privacy, en security |
 | **Beroepstaak** | HBO-i-combinatie van architectuurlaag en activiteit, bijvoorbeeld `SW-RE` (Software Realiseren). Zie [HBOi-beroepstaken.md](HBOi-beroepstaken.md). Let op: `SW` en `RE` zijn ook vaardigheidscodes |
@@ -72,7 +74,7 @@ De negen beroepsrollen met hun codes (UX, BIT, CS, CI, FE, BE, AI, GD, TI) staan
 | **Kolom** | Kolom van het studentenoverzicht: de tien vaste vaardigheden plus eigen kolommen (percentage of vrije tekst). Het beheerscherm heet **Kolommen**; in het ontwerp heette het nog "Leerdoelen", maar dat woord betekent in LEF iets anders (zie *Leerdoel / leerplan*) |
 | **Te beoordelen** | Openstaande **evaluatieverzoeken** die aan de gebruiker gericht zijn. Titel komt van de student (bijvoorbeeld "OC & KO 1ste evaluatie"). Het dashboard toont ze; beoordelen gebeurt in Portflow |
 | **`?` (openstaande evaluatie)** | In een cel: de student heeft een evaluatie aangevraagd die nog niet beoordeeld is. Zie [voortgangsregels.md](voortgangsregels.md#openstaand) |
-| **Eindassessment** | Evaluatieverzoek waarin de student in één keer alle tien vaardigheden indient; getoond als "Assessment ingeleverd" |
+| **Eindassessment** | Evaluatieverzoek waarin de student in één keer alle tien vaardigheden indient (het **zelfassessment**); getoond als "Assessment ingeleverd" |
 | **`n/b`** | Niet beschikbaar: het portfolio van de student is niet (meer) met de gebruiker gedeeld |
 | **Verborgen student** | Een student die de gebruiker in het overzicht onzichtbaar heeft gemaakt. De student is **niet verwijderd**; Verversen haalt zijn evaluaties niet op en zet hem niet terug. Hij is te vinden via het filter "Alle studenten van wie ik het portfolio kan zien" of, op Beheer › Studenten, "Studenten die ik heb verborgen" ([spec 019](../features/019-eenvoudige-start/spec.md)); verbergen kan met het oog-icoon op Overzicht of met "Student verbergen" bij Student bewerken ([spec 011](../features/011-student-bewerken/spec.md)) |
 
@@ -94,6 +96,7 @@ Het dashboard kent twee soorten gebruik. Iemand kan van het ene naar het andere 
 | **Drieam** | Leverancier van Portflow; de API draait op `portfolio.drieam.app`. Portflow wordt via Canvas (LTI) geopend |
 | **Portfolio** | Het portfolio van één student in Portflow; heeft een portfolio-id. De gebruiker heeft ook een eigen portfolio-id |
 | **Delen** | Een student deelt zijn portfolio met een coach of gildemeester; alleen gedeelde portfolio's zijn zichtbaar |
+| **Collectie** | Map in een portfolio waarin de student bewijsstukken verzamelt; meestal één per semester, soms twee (openbaar en privé, alleen in de naam), plus een feedbackcollectie. Zie [voortgangsregels.md](voortgangsregels.md#assessment) |
 | **Doel (goal)** | Onderdeel van een portfolio; de tien vaardigheden zijn doelen. Beroepstaken komen voor als doel of als subcriterium onder een doel |
 | **Evaluatieverzoek (review request)** | Verzoek van een student om een of meer vaardigheden te beoordelen, met een titel en toelichting. Gaat naar een beoordelaar; status: niet begonnen, in uitvoering, ingediend, beoordeeld of geweigerd |
 | **Zelfevaluatie** | Het deel van een evaluatieverzoek dat de student zelf invult (rol `self`). Telt niet mee als evaluatie |
@@ -133,10 +136,14 @@ De code is Engelstalig, de interface Nederlands. Gebruik deze vertalingen, zodat
 | Beoordelaar | `assessor` |
 | Feedbackvraag, opmerking, reactie | `feedback_request`, `remark` (in Portflow `comment`), `reply` |
 | Peilmoment, kleurschema | `moment`, `level_scheme` |
+| Notitie (pagina Notities, over een student of project) | `note`, tabel `notes` ([spec 058](../features/058-notities/spec.md)); niet hetzelfde als het veld Notities van een student (`students.notes`) |
 | Coach of gildemeester in de beheerde lijst (een persoon met rollen) | `staff` (`staff_member`) |
 | Gegevens ophalen, verversen | `fetch`, `refresh` |
 | Openstaande evaluatie (`?`) | `pending_evaluation` |
-| Eindassessment | `full_assessment` |
+| Eindassessment, zelfassessment | `full_assessment` |
+| Semesteroordeel | `semester_verdict` |
+| Collectie, snapshot | `collection`, `snapshot` |
+| Exporteren | `export` |
 | Toetsprogramma | `assessment_program` |
 | Semester behaald | `semester_passed` |
 | Signaal | `signal` |

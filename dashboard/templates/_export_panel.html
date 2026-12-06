@@ -1,0 +1,77 @@
+{# Spec 054, F1-F4: the side panel Exporteren: the form, the progress, or the outcome. app.js
+   follows the progress and starts the download (design/02-04). #}
+{% from "_icons.html" import icon %}
+<div class="export-panel" data-export-panel data-state="{{ status.state }}" data-run="{{ status.run or '' }}"
+     data-url="{{ url_for('export.panel', student_id=student.id) }}">
+  <p>Een zip met alles van <strong>{{ student.name }}</strong> in deze periode: de stand van zaken, het zelfassessment,
+    alle evaluaties, de bewijsstukken met hun feedback en de bestanden zelf.</p>
+
+  {% if status.state == "running" %}
+  <div class="export-name">{{ status.file_name }}</div>
+  <ul class="export-steps">
+    {% for step in status.steps %}
+    <li><span class="{{ step.state }}">{{ {"done": "✓", "busy": "●", "todo": "○"}[step.state] }}</span>
+      <span{% if step.state == "todo" %} class="todo"{% endif %}>{% if step.state == "busy" %}<strong>{{ step.label }}{% if loop.index0 == 2 and status.total %}: {{ status.done }} van {{ status.total }}{% endif %}</strong>{% else %}{{ step.label }}{% endif %}</span>
+      <span class="export-hint">{% if loop.index0 == 0 and status.counts.requests is defined %}{{ status.counts.requests }} verzoek{{ "en" if status.counts.requests != 1 }}{% elif loop.index0 == 1 and status.counts.evidence is defined %}{{ status.counts.evidence }} bewijsstuk{{ "ken" if status.counts.evidence != 1 }}{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+  <div class="export-bar"><span style="width:{{ status.percent }}%"></span></div>
+  <div class="export-actions">
+    <button class="button button-secondary" type="button" data-export-stop data-url="{{ url_for('export.stop') }}">Stoppen</button>
+  </div>
+  <p class="export-hint">Je kunt verder werken in het dashboard. Na stoppen blijft er geen half bestand achter.</p>
+
+  {% elif status.state == "done" %}
+  <div class="export-done" data-export-done data-download="{{ url_for('export.download') }}">
+    <p><strong>Klaar.</strong> De download is gestart.</p>
+    <p class="export-name export-name-plain">{{ status.file_name }}</p>
+    <p>{{ status.summary }}</p>
+  </div>
+  {% if status.missing %}
+  <div class="export-notice">
+    <p><strong>{{ status.missing|length }} bestand{{ "en" if status.missing|length != 1 }} {{ "konden" if status.missing|length != 1 else "kon" }} niet worden opgehaald.</strong></p>
+    <ul class="export-contents">
+      {% for f in status.missing %}<li>{{ f.evidence }}: {{ f.reason }}</li>{% endfor %}
+    </ul>
+    <p>Ze staan in de zip als "Bestand kon niet worden opgehaald".</p>
+  </div>
+  {% endif %}
+  <div class="export-actions">
+    <a class="button button-secondary" href="{{ url_for('export.download') }}">{{ icon("download") }}<span>Opnieuw downloaden</span></a>
+    <button class="button button-secondary" type="button" data-close-panel>Sluiten</button>
+  </div>
+  <p class="export-hint">Het dashboard bewaart zelf geen kopie van de zip.</p>
+
+  {% else %}
+  {% if status.state in ("failed", "stopped") and status.message %}<p class="export-notice">{{ status.message }}</p>{% endif %}
+  {% if message %}<p class="export-notice" role="alert">{{ message }}</p>{% endif %}
+  <form class="export-form" method="post" action="{{ url_for('export.start', student_id=student.id) }}" data-export-form>
+    <div class="export-field">Periode
+      <div class="export-period">
+        <label class="export-field"><span class="export-hint">Van</span><input type="date" name="van" value="{{ values.van or start.isoformat() }}" required></label>
+        <label class="export-field"><span class="export-hint">Tot en met</span><input type="date" name="tot" value="{{ values.tot or end.isoformat() }}" required></label>
+      </div>
+      <span class="export-hint">{% if source == "eigen startdatum" %}De eigen startdatum van deze student en het einde van de semesterperiode.{% else %}De semesterperiode uit Instellingen.{% endif %} Pas de datums aan als deze student een andere start- of einddatum heeft.</span>
+    </div>
+    {% if not (student.student_number or "").strip() %}
+    <label class="export-field">Studentnummer
+      <input class="is-required" type="text" name="studentnummer" value="{{ values.studentnummer or '' }}" placeholder="Nog niet ingevuld" required data-export-number>
+      <span class="export-hint">Nodig voor de naam van de zip. Het dashboard bewaart het bij de student.</span>
+    </label>
+    {% endif %}
+    <div class="export-field">Naam van de zip
+      <div class="export-name" data-export-name="{{ zip_example }}">{{ zip_example }}</div>
+    </div>
+    <div class="export-notice">
+      <p>Het dashboard haalt alles van deze student in deze periode opnieuw op uit Portflow, met alle bestanden. Dat kan enkele minuten duren.</p>
+      <p>De zip bevat persoonsgegevens van de student. Bewaar en deel hem alleen zoals de HU dat voorschrijft.{% if names_hidden %} De export bevat de echte namen.{% endif %}</p>
+    </div>
+    <div class="export-actions">
+      <button class="button button-primary" type="submit"{% if not connected or busy_with %} disabled{% endif %}>{{ icon("download") }}<span>Exporteren</span></button>
+      <button class="button button-secondary" type="button" data-close-panel>Annuleren</button>
+    </div>
+    {% if not connected %}<p class="export-hint">Eerst verbinden met Portflow.</p>
+    {% elif busy_with %}<p class="export-hint">Er loopt al een export ({{ busy_with }}). Wacht tot die klaar is.</p>{% endif %}
+  </form>
+  {% endif %}
+</div>

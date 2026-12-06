@@ -6,6 +6,7 @@ cells OC … RE, the full-assessment marker and the signals (spec 001, F6-F12, F
 """
 
 import json
+import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
@@ -180,16 +181,27 @@ class Progress:
     signals: list[tuple[str, str]] = field(default_factory=list)   # (colour, label)
 
 
+def not_counted_reason(row: dict, excluded: set[str], start: date, end: date) -> str | None:
+    """voortgangsregels.md#welke-evaluaties-tellen: None when the row counts, otherwise why not
+    (Dutch, shown as "telt niet mee: …" in the export, spec 054, F8). `excluded`: normalized names."""
+    if row["kind"] != "assessed":
+        return "zelfevaluatie"
+    if row["skill"] not in SKILLS:
+        return "geen vaardigheid"
+    if row.get("level") in (None, ""):
+        return "zonder niveau"
+    if row.get("review_request_status") in COUNTED_EXCLUDED_STATUSES:
+        return "verzoek nog niet afgerond"
+    if normalize_name(row.get("assessor")) in excluded:   # spec 019, F10, F12
+        return "uitgesloten beoordelaar"
+    if not in_period(row.get("date") or "", start, end):
+        return "buiten de periode"
+    return None
+
+
 def _counts(row: dict, excluded: set[str], start: date, end: date) -> bool:
     """voortgangsregels.md#welke-evaluaties-tellen: all four conditions."""
-    return (
-        row["kind"] == "assessed"
-        and row.get("level") not in (None, "")
-        and row.get("review_request_status") not in COUNTED_EXCLUDED_STATUSES
-        and normalize_name(row.get("assessor")) not in excluded   # spec 019, F10, F12
-        and in_period(row.get("date") or "", start, end)
-        and row["skill"] in SKILLS
-    )
+    return not_counted_reason(row, excluded, start, end) is None
 
 
 def _is_moment(row: dict, excluded: set[str], start: date, end: date) -> bool:
@@ -313,3 +325,39 @@ def signals(cells: dict[str, Cell], semester: int | None) -> list[tuple[str, str
     elif empty_coach >= 4:
         result.append(("yellow", "Coach nog leeg"))
     return result
+
+
+# Toetsprogramma (voortgangsregels.md#semester-behaald) -----------------------------------------
+
+_REQUIREMENT = re.compile(r"(\d+)\s*(?:van\s*\d+\s*)?op\s*(\d)", re.IGNORECASE)
+_KPM = re.compile(r"KPM\s*op\s*(\d)", re.IGNORECASE)
+
+
+def parse_requirement(min_level: str | None, kpm_level: str | None) -> tuple[list[tuple[int, int]], int | None]:
+    """'4 op 2, 6 op 1' -> [(2, 4), (1, 6)] (level, number of skills), highest level first;
+    'Minimaal KPM op 2' -> 2 ('Nvt' or empty: None). Spec 054, F12."""
+    levels: dict[int, int] = {}
+    for number, level in _REQUIREMENT.findall(min_level or ""):
+        levels[int(level)] = levels.get(int(level), 0) + int(number)
+    kpm = _KPM.search(kpm_level or "")
+    return sorted(levels.items(), reverse=True), int(kpm.group(1)) if kpm else None
+
+
+def semester_check(cells: dict[str, Cell], min_level: str | None, kpm_level: str | None) -> dict | None:
+    """voortgangsregels.md#semester-behaald, steps 1-4: only skills with at least two counted
+    evaluations take part, with their highest level; a higher level also counts for a lower one;
+    KPM has its own minimum. None when the semester has no requirement the dashboard can read
+    (semester 8, BOKSA, or an empty programme). A calculation, not the semester verdict."""
+    levels, kpm_needed = parse_requirement(min_level, kpm_level)
+    if not levels:
+        return None
+    highest = {code: cells[code].highest for code in SKILLS if cells[code].count >= 2}
+    rows, needed = [], 0
+    for level, number in levels:
+        needed += number   # cumulative: "8 op 2, 2 op 1" asks 10 skills on 1 or higher
+        have = sum(1 for value in highest.values() if value >= level)
+        rows.append({"level": level, "number": number, "needed": needed, "have": have, "met": have >= needed})
+    kpm_have = highest.get("KPM")
+    kpm_met = kpm_needed is None or (kpm_have is not None and kpm_have >= kpm_needed)
+    return {"levels": rows, "kpm_needed": kpm_needed, "kpm_have": kpm_have, "kpm_met": kpm_met,
+            "counted": highest, "met": all(r["met"] for r in rows) and kpm_met}

@@ -48,9 +48,26 @@ Geen `?` (overgenomen uit de console-app):
 
 Is het portfolio van een gevolgde student (niet meer) met de gebruiker gedeeld, dan blijft de rij staan, grijs, met `n/b` in de cellen en de uitleg "portfolio niet gedeeld".
 
+<a id="assessment"></a>
 ## Assessment
 
-De student doet assessment door in Portflow een **assessmentportfolio** te maken. De student is ingeschreven voor een bepaald semester. De student werkt vanuit een beroepsrol, maar de eisen voor het semester (zie hieronder) zijn voor alle beroepsrollen gelijk.
+Aan het eind van het semester dient de student een **zelfassessment** in: een evaluatieverzoek waarin hij alle tien vaardigheden indient (in het dashboard: *eindassessment*, zie [Openstaande evaluaties](#openstaand)). Er is geen apart portfolio voor: het verzoek staat in hetzelfde portfolio waarin de student al werkt. Bevestigd door de gebruiker op 2026-12-05. De student is ingeschreven voor een bepaald semester. De student werkt vanuit een beroepsrol, maar de eisen voor het semester (zie hieronder) zijn voor alle beroepsrollen gelijk.
+
+- **Collecties:** een student werkt per semester in een collectie, soms in twee (een openbare en een privécollectie), met daarnaast vaak een feedbackcollectie. "Openbaar" en "privé" staan alleen in de naam; in Portflow is `is_private` bij alle collecties die de coach ziet `false`. Een evaluatieverzoek hangt niet aan een collectie: de API geeft geen collectie bij een verzoek.
+- **Wat de student indient:** per vaardigheid een niveau en een toelichting, met verwijzingen naar bewijsstukken en eerder behaalde evaluaties. Vaak staan er ook **beroepstaken** in het verzoek (bij 14 van de 45 assessments in juni–juli 2026). In de algemene toelichting beantwoorden sommige studenten vaste vragen, zoals "Zit je boven de 80% aanwezigheid?" en "Logboek ingevuld?".
+- **Wat de coach teruggeeft:** de coach beoordeelt het zelfassessment in Portflow. Per vaardigheid kiest hij het behaalde **eindniveau** (meestal met een korte toelichting). In de **algemene toelichting** bovenaan (API: `comment` van de review, [architectuur.md](architectuur.md#portflow-api)) zet hij de totaaluitslag van het semester, het **semesteroordeel**:
+
+  | Code | Betekenis |
+  |---|---|
+  | ON | Op niveau |
+  | BN | Boven niveau (de student voldoet aan de volledige eisen van het volgende semester) |
+  | NN | Niet op niveau |
+  | NA | Niet aanwezig |
+
+  Het semesteroordeel is **vrije tekst**; Portflow heeft er geen veld voor. In juni–juli 2026 schreven beoordelaars het op veel manieren: "Op Niveau" als eerste regel, "semester 3 OP NIVEAU", "Je hebt het gehaald met op niveau", "Resultaat is BN (Boven Niveau)", "Dit semester is nog niet op niveau", alleen "Daarmee heb je semester 2 behaald", of helemaal niets (7 van de 42 beoordelingen). De codes zelf (ON, BN, …) gebruikte bijna niemand. Let op: `ON` komt ook voor in beroepstaakcodes zoals `SW-ON` ([HBOi-beroepstaken.md](HBOi-beroepstaken.md)), dus zoeken op de code alleen is niet betrouwbaar.
+- **Wie beoordeelt:** de rol van de beoordelaar in Portflow verschilt (`coach`, `teacher`, `assessor`, en één keer `student`, [API §4.14](portflow-API-reverse-engineer.md)). Neem daarom elke beoordeling die geen zelfevaluatie is.
+- **Herkansing:** na "nog niet op niveau" volgen verbeterweken en een tweede zelfassessment (bij 5 van de 40 studenten in juni–juli 2026).
+- **Snapshot:** na een voldoende maakt de student in Portflow een **snapshot** en levert die in via Canvas, volgens de Portflow-handleiding van de opleiding. Wat er in een snapshot staat, is nog niet uitgezocht; de API heeft er geen bekend endpoint voor.
 
 <a id="toetsprogramma-eisen-per-semester"></a>
 ## Toetsprogramma: eisen per semester

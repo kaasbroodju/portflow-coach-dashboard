@@ -1,0 +1,23 @@
+{# Spec 054, F28: one page of the zip: works offline, no scripts, its style inside. #}
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · {{ s.name }}</title>
+<style>
+{% include "stijl.css" %}
+</style>
+</head>
+<body>
+<div class="topbar">
+  {% if root %}<a href="{{ root }}index.html">← Stand van zaken</a><span>{{ section }}</span>
+  {% else %}<a href="index.html">Stand van zaken</a>{% endif %}
+  <span class="who">{{ s.name }} · {{ s.number }} · export {{ made.strftime("%d-%m-%Y") }}</span>
+</div>
+<main>
+{% block main %}{% endblock %}
+  <p class="foot">Momentopname uit Portflow, gemaakt met Portflow coach dashboard {{ version }} op {{ made.strftime("%d-%m-%Y") }} om {{ made.strftime("%H:%M") }} door {{ made_by }}.</p>
+</main>
+</body>
+</html>

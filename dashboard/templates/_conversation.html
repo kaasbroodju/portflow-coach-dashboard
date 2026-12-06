@@ -58,10 +58,32 @@
   {% endfor %}
 {% endmacro %}
 
+{# Spec 037, F8, F9: the general comments of the reviews of a request (student first). #}
+{% macro general_comments(items) %}
+  {% for g in items %}
+  <div class="feedback-message {{ 'feedback-msg-request' if g.self else 'feedback-msg-reply' }}">
+    <p class="feedback-meta"><strong>{{ g.author }}</strong> · {{ g.role }}{% if g.date %} · {{ g.date }}{% endif %}</p>
+    <div class="evidence-text">{{ g.text|safe }}</div>
+  </div>
+  {% endfor %}
+{% endmacro %}
+
 {# Spec 037, F2: one evaluation request; per skill the self-evaluation, then the assessments. #}
 {% macro evaluation_request(r) %}
 <article class="feedback-thread evaluation-thread">
   <p class="feedback-evidence"><strong>{{ r.title }}</strong>{% if r.date %} <span class="muted">· ingediend {{ r.date }}</span>{% endif %}</p>
+  {% if r.note or r.general %}{# spec 037, F8: the general texts above the skills #}
+  <section class="evaluation-skill evaluation-general">
+    <h3 class="evaluation-skill-title">Algemene toelichting</h3>
+    {% if r.note %}
+    <div class="feedback-message feedback-msg-request">
+      <p class="feedback-meta"><strong>{{ r.student }}</strong> · toelichting bij het verzoek</p>
+      <div class="evidence-text">{{ r.note|safe }}</div>
+    </div>
+    {% endif %}
+    {{ general_comments(r.general) }}
+  </section>
+  {% endif %}
   {% for s in r.skills %}
   <section class="evaluation-skill">
     <h3 class="evaluation-skill-title"><span class="skill-code">{{ s.code }}</span> {{ s.name }}</h3>

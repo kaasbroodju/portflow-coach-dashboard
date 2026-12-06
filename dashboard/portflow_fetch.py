@@ -9,6 +9,7 @@ Pages read `status()`; the token never leaves the connection object.
 
 import hashlib
 import json
+import re
 import uuid
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -171,6 +172,44 @@ def parse_feedback_item(item: dict, skill: str, request_statuses: dict[int, str]
         "review_request_status": status,
         "text": evaluation.get("comment") if isinstance(evaluation.get("comment"), str) else None,
     }
+
+
+# General texts of a request (spec 037, F7) -------------------------------------------
+
+def has_text(html: str | None) -> bool:
+    """True when HTML shows any text (an empty '<p></p>' or only spaces does not)."""
+    return bool(re.sub(r"<[^>]+>|&nbsp;|\s", "", html or ""))
+
+
+def parse_request_notes(requests: list[dict]) -> list[dict]:
+    """The note of every request (API §4.12) that has text."""
+    return [{"review_request_id": r["id"], "note": r["note"]} for r in requests
+            if isinstance(r, dict) and isinstance(r.get("id"), int) and isinstance(r.get("note"), str)
+            and has_text(r["note"])]
+
+
+def parse_review_comments(reviews: list[dict]) -> list[dict]:
+    """The general comment of every submitted review (API §4.15) that has text: by the student
+    (role self) or an assessor, with the request it belongs to."""
+    rows = []
+    for review in reviews:
+        if not isinstance(review, dict) or not isinstance(review.get("id"), int):
+            continue
+        invitation = review.get("invitation") if isinstance(review.get("invitation"), dict) else {}
+        reviewer = review.get("reviewer") if isinstance(review.get("reviewer"), dict) else {}
+        comment = review.get("comment")
+        if not isinstance(invitation.get("review_request_id"), int) or not isinstance(comment, str) \
+                or not has_text(comment):
+            continue
+        rows.append({
+            "review_id": review["id"],
+            "review_request_id": invitation["review_request_id"],
+            "role": str(review.get("role") or ""),
+            "author": str(reviewer.get("name") or ""),
+            "date": str(invitation.get("submitted_at") or review.get("created_at") or ""),
+            "text": comment,
+        })
+    return rows
 
 
 # Skipping unchanged students (spec 047) -----------------------------------------------
@@ -417,14 +456,42 @@ class Fetcher:
                 raise Unauthorized
             reviews = reviews if review_status == 200 else None
             requests = requests if request_status_code == 200 else None
-            return student_id, portfolio_id, portfolio_signature(reviews, requests), requests
+            return student_id, portfolio_id, portfolio_signature(reviews, requests), requests, reviews
         pairs = [(s["id"], pid) for s in students for pid in s["portfolios"]]
         signatures: dict[int, dict[int, str | None]] = {s["id"]: {} for s in students}
         requests_of: dict[int, list[dict] | None] = {}
-        for student_id, portfolio_id, signature, requests in pool.map(one, pairs):
+        for student_id, portfolio_id, signature, requests, reviews in pool.map(one, pairs):
             signatures[student_id][portfolio_id] = signature
             requests_of[portfolio_id] = requests
+            self._save_general_texts(student_id, portfolio_id, requests, reviews)
         return signatures, requests_of
+
+    def _save_general_texts(self, student_id: int, portfolio_id: int, requests: list[dict] | None,
+                            reviews: list[dict] | None) -> None:
+        """Spec 037, F7: the notes of the requests and the general comments of the reviews, for
+        every student in every round (also an unchanged one). A list that failed keeps its old texts."""
+        conn = db.connect(self.database)
+        try:
+            with conn:
+                if isinstance(requests, list):
+                    conn.execute("DELETE FROM request_notes WHERE student_id = ? AND portfolio_id = ?",
+                                 (student_id, portfolio_id))
+                    conn.executemany(
+                        "INSERT OR REPLACE INTO request_notes (review_request_id, student_id, portfolio_id, note) "
+                        "VALUES (:review_request_id, :student_id, :portfolio_id, :note)",
+                        [dict(row, student_id=student_id, portfolio_id=portfolio_id)
+                         for row in parse_request_notes(requests)])
+                if isinstance(reviews, list):
+                    conn.execute("DELETE FROM review_comments WHERE student_id = ? AND portfolio_id = ?",
+                                 (student_id, portfolio_id))
+                    conn.executemany(
+                        "INSERT OR REPLACE INTO review_comments (review_id, student_id, portfolio_id, "
+                        "review_request_id, role, author, date, text) VALUES (:review_id, :student_id, "
+                        ":portfolio_id, :review_request_id, :role, :author, :date, :text)",
+                        [dict(row, student_id=student_id, portfolio_id=portfolio_id)
+                         for row in parse_review_comments(reviews)])
+        finally:
+            conn.close()
 
     def _fetch_student(self, token: str, student: dict, statuses: dict[int, str], pool,
                        requests_of: dict[int, list[dict] | None] | None = None) -> tuple[str, list]:

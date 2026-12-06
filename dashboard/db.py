@@ -210,6 +210,39 @@ CREATE TABLE IF NOT EXISTS received_requests (
     note               TEXT                       -- the student's note (HTML), spec 039
 );
 
+-- Spec 037, F7: the note of every review request of a student (API §4.12), replaced per portfolio
+-- on every fetch round. Only requests with a note that has visible text.
+CREATE TABLE IF NOT EXISTS request_notes (
+    review_request_id  INTEGER PRIMARY KEY,
+    student_id         INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    portfolio_id       INTEGER NOT NULL,
+    note               TEXT NOT NULL DEFAULT ''   -- HTML
+);
+
+-- Spec 037, F7: the general comment of every submitted review, by the student (role self) or an
+-- assessor (API §4.15), replaced per portfolio on every fetch round. Only comments with visible text.
+CREATE TABLE IF NOT EXISTS review_comments (
+    review_id          INTEGER PRIMARY KEY,
+    student_id         INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    portfolio_id       INTEGER NOT NULL,
+    review_request_id  INTEGER NOT NULL,
+    role               TEXT NOT NULL DEFAULT '',  -- as Portflow gives it: self, coach, teacher, ...
+    author             TEXT NOT NULL DEFAULT '',
+    date               TEXT NOT NULL DEFAULT '',  -- ISO timestamp of submitting
+    text               TEXT NOT NULL DEFAULT ''   -- HTML
+);
+
+-- Spec 055, F8: the user's own draft assessment of a review request, per skill. Stays on the
+-- laptop; nothing is sent to Portflow (F9).
+CREATE TABLE IF NOT EXISTS review_drafts (
+    review_request_id  INTEGER NOT NULL,
+    skill              TEXT NOT NULL,             -- OC ... RE
+    level              INTEGER,                   -- 0 (startniveau) .. 4, NULL if not chosen
+    text               TEXT NOT NULL DEFAULT '',
+    updated_at         TEXT NOT NULL,             -- ISO timestamp (UTC)
+    PRIMARY KEY (review_request_id, skill)
+);
+
 -- Spec 040, F9: the last AI advice per review request (stays on the laptop).
 CREATE TABLE IF NOT EXISTS ai_advice (
     review_request_id  INTEGER PRIMARY KEY,
@@ -234,6 +267,17 @@ CREATE TABLE IF NOT EXISTS ai_log (
     text               TEXT NOT NULL,             -- what happened, in plain Dutch
     detail             TEXT NOT NULL DEFAULT '',  -- the technical message of the system
     times              INTEGER NOT NULL DEFAULT 1 -- the same check repeated (F1: not a line per page view)
+);
+
+-- Spec 058: notes about exactly one student or one project (squad); they go when their subject goes.
+CREATE TABLE IF NOT EXISTS notes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id  INTEGER REFERENCES students(id) ON DELETE CASCADE,
+    squad_id    INTEGER REFERENCES squads(id) ON DELETE CASCADE,
+    text        TEXT NOT NULL,                     -- Markdown
+    created_at  TEXT NOT NULL,                     -- ISO timestamp (UTC)
+    updated_at  TEXT,                              -- ISO timestamp (UTC) of the last change, F7
+    CHECK ((student_id IS NULL) != (squad_id IS NULL))
 );
 
 -- Spec 040, F26: the assessor's own judgment per review request, kept when the advice is asked.

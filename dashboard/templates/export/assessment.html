@@ -1,0 +1,55 @@
+{% extends "_page.html" %}
+{% from "_macros.html" import goal_code, level, text_block %}
+{# Spec 054, F18-F21: one self-assessment: the outcome first, then a row per goal. #}
+{% block title %}{{ r.title }}{% endblock %}
+{% block main %}
+  <p class="crumbs"><a href="{{ root }}index.html">Stand van zaken</a> › <a href="{{ root }}index.html#assessment">Assessment</a> › <strong>{{ r.title }}</strong></p>
+  {% set reviews = m.assessor_reviews(r) %}
+  <p class="lead">{% if r.day %}Ingediend {{ nl(r.day) }}{% endif %}{% for v in reviews %} · beoordeeld {{ nl(v.date) }}{% endfor %}{% if s.semester %} · semester {{ s.semester }}{% if check %}, eis: {{ check.min_level }}{% if check.kpm_needed is not none %}, KPM minimaal {{ check.kpm_needed }}{% endif %}{% endif %}{% endif %}</p>
+
+  {% for v in reviews %}
+  <section class="card verdict">
+    <h2>Beoordeling <span class="muted">· {{ v.author }}{% set role = (r.entries|selectattr("assessor", "equalto", v.author)|map(attribute="role")|first) %}{% if role %}, {{ role }}{% endif %}{% if v.date %}, {{ nl(v.date) }}{% endif %}</span></h2>
+    <p class="muted" style="margin:0">Algemene toelichting van de beoordelaar, letterlijk uit Portflow. Hierin staat het semesteroordeel.</p>
+    {% if has_text(v.comment) %}<div class="comment rich">{{ rich(v.comment) }}</div>{% else %}<p class="comment">Geen algemene toelichting.</p>{% endif %}
+  </section>
+  {% else %}
+  <section class="card verdict">
+    <h2>Beoordeling</h2>
+    <p class="comment">{% if r.status == "denied" %}Het verzoek is geweigerd; er is geen beoordeling.{% else %}Nog niet beoordeeld{% if r.open_reviewers %}; het verzoek ligt bij {{ r.open_reviewers|join(", ") }}{% endif %}.{% endif %}</p>
+  </section>
+  {% endfor %}
+
+  {% set skill_rows = r.goals|select("in", skills)|list %}
+  <section class="card">
+    <h2>Per doel <span class="muted">· {{ skill_rows|length }} vaardighe{{ "den" if skill_rows|length != 1 else "id" }}{% if r.goals|length > skill_rows|length %} en {{ r.goals|length - skill_rows|length }} ander{{ "e" if r.goals|length - skill_rows|length != 1 }} doel{{ "en" if r.goals|length - skill_rows|length != 1 }}{% endif %}</span></h2>
+    <table>
+      <thead><tr><th>Doel</th><th>Student</th><th>Eindniveau</th><th>Toelichting student</th><th>Toelichting beoordelaar</th></tr></thead>
+      <tbody>
+      {% for key in r.goals %}{% set goal = m.goals[key] %}
+        {% set mine = r.entries|selectattr("goal", "equalto", key)|list %}
+        {% set chosen = mine|selectattr("kind", "equalto", "self")|first %}
+        {% set given = mine|selectattr("kind", "equalto", "assessed")|list %}
+        {% set differs = chosen and chosen.level and given|selectattr("level")|rejectattr("level", "equalto", chosen.level)|list %}
+        <tr>
+          <td><a href="{{ href(goal.path) }}">{{ goal_code(goal) or goal.name }}</a>{% if goal.code %}<br><span class="muted small">{{ goal.name }}</span>{% endif %}</td>
+          <td class="num">{% if chosen %}{{ level(chosen.level) }}{% else %}<span class="muted">–</span>{% endif %}</td>
+          <td class="num">{% for g in given %}{{ level(g.level, differs) }} {% else %}<span class="muted">–</span>{% endfor %}</td>
+          <td class="rich">{% if chosen %}{{ rich(chosen.text) }}{% set named = mentions(chosen.text) %}{% if named %}<p class="mentions" style="margin-left:0">Genoemd: {% for ev in named %}<a href="{{ href(ev.path) }}">{{ ev.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}{% endif %}</td>
+          <td class="rich">{% for g in given %}{{ rich(g.text) }}{% if given|length > 1 %} <span class="muted small">({{ g.assessor }})</span>{% endif %}{% endfor %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted small" style="margin:12px 0 0">Rood omrand: de beoordelaar gaf een ander niveau dan de student koos. Een klik op een doel opent alle evaluaties waarop het eindniveau rust.</p>
+  </section>
+
+  {% set own = m.student_reviews(r) %}
+  <section class="card">
+    <h2>Toelichting van de student</h2>
+    <h3>Bij het verzoek</h3>
+    {% if has_text(r.note) %}{{ text_block(r.note, rich, mentions, href, has_text) }}{% else %}<p class="muted" style="margin:0">Geen toelichting bij het verzoek.</p>{% endif %}
+    <h3>Algemene toelichting bij de zelfevaluatie</h3>
+    {% for v in own if has_text(v.comment) %}{{ text_block(v.comment, rich, mentions, href, has_text) }}{% else %}<p class="muted" style="margin:0">Geen algemene toelichting.</p>{% endfor %}
+  </section>
+{% endblock %}

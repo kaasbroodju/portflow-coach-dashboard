@@ -959,8 +959,6 @@ html.js .noscript-hint { display: none; }
 .to-review-date { color: var(--text-muted); font-size: 13px; }
 .to-review-waiting { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* Spec 052, F4: Te beoordelen door collega has a column "bij …" */
-.to-review-item.to-review-with-grid { grid-template-columns: 32px minmax(200px, 1.4fr) minmax(160px, 1fr) minmax(140px, 1fr) 150px 90px; }
-.to-review-with { color: var(--other-text); font-size: 13px; }
 .nav-count { margin-left: auto; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--accent);
   color: #fff; font-size: 12px; font-weight: 600; text-align: center; }
 
@@ -1177,6 +1175,7 @@ a.evidence-dot:hover { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25); }
 .evaluation-levels dd { margin: 0; font-size: 18px; }
 .evaluation-self-text, .evaluation-note { padding: 12px 14px; border-radius: var(--radius-small); background: var(--page); }
 .evaluation-self-text p:last-child, .evaluation-note p:last-child { margin-bottom: 0; }
+.evaluation-general-title { margin: 16px 0 6px; font-size: 14px; }   /* spec 037, F9 */
 .evidence-mention { font-weight: 600; }
 .lef-level { margin: 0 0 8px; border: 1px solid var(--border); border-radius: var(--radius-small); }
 .lef-level summary { padding: 8px 12px; cursor: pointer; font-weight: 500; }
@@ -1283,7 +1282,7 @@ a.evidence-dot:hover { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25); }
 .ai-judgment-skill textarea { width: 100%; font: inherit; font-size: 14px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-small); resize: vertical; }
 .ai-advice-difference { font-size: 14px; }
 
-/* Spec 043: Markdown in the AI advice and answers (markdown_text.py) */
+/* Spec 059: Markdown in the AI advice and answers (markdown_text.py) */
 .ai-md { margin: 0 0 6px; font-size: 14px; white-space: normal; }
 .ai-md p, .ai-md ul, .ai-md ol, .ai-md pre { margin: 0 0 6px; font-size: 14px; }
 .ai-md ul, .ai-md ol { padding-left: 22px; }
@@ -1410,3 +1409,139 @@ tbody td .icon-button, tbody td select { vertical-align: middle; }
 .submitted-table th, .submitted-table td { padding: 4px 12px 4px 0; text-align: left; }
 .submitted-table thead th { font-size: 12px; font-weight: 600; color: var(--text-muted); }
 .submitted-table input[type=color] { width: 44px; height: 30px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; }
+
+/* Spec 054: Exporteren in the side panel (design/02-04) and the button next to Bewerken. */
+.timeline-head .head-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.export-panel { display: grid; gap: 18px; }
+.export-panel p { margin: 0; }
+.export-form { display: grid; gap: 18px; }
+.export-period { display: flex; gap: 12px; }
+.export-field { display: grid; gap: 4px; font-weight: 600; font-size: 14px; }
+.export-field input { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-small); font: inherit; font-weight: 400; width: 100%; }
+.export-field input.is-required { border-color: var(--accent); }
+.export-hint { font-weight: 400; font-size: 13px; color: var(--text-muted); }
+.export-name { padding: 10px 12px; border-radius: var(--radius-small); background: var(--page); font-family: var(--mono); font-size: 13px; word-break: break-all; }
+.export-name-plain { background: transparent; padding: 0; }
+.export-notice { padding: 12px 14px; border-radius: var(--radius-small); background: #f2eac1; color: #5e4f1f; font-size: 14px; display: grid; gap: 6px; }
+.export-contents { margin: 0; padding-left: 18px; font-size: 14px; }
+.export-actions { display: flex; gap: 10px; }
+.export-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 14px; }
+.export-steps li { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; }
+.export-steps .done { color: #406b52; font-weight: 700; }
+.export-steps .busy { color: #2f4f86; font-weight: 700; }
+.export-steps .todo { color: var(--text-muted); }
+.export-bar { height: 8px; border-radius: 4px; background: var(--page); overflow: hidden; }
+.export-bar span { display: block; height: 100%; background: #849bc7; transition: width 0.4s; }
+.export-done { padding: 12px 14px; border-radius: var(--radius-small); background: #dae9dd; color: #2f5a41; font-size: 14px; display: grid; gap: 4px; }
+.button.is-busy { background: #d6e2f5; color: #2f4f86; border-color: #d6e2f5; }
+
+/* Spec 055: the evaluation page over the whole width, in two parts that each scroll on their own:
+   left 70% (tabs), right 30% (own assessment). The page itself fills the window below the top bar. */
+.content:has(> .evaluation-work) { max-width: none; display: flex; flex-direction: column;
+  height: calc(100vh - 76px); padding-bottom: 24px; }
+.content:has(> .evaluation-work) > * { flex-shrink: 0; }
+.content:has(> .evaluation-work) > .evaluation-work { flex: 1 1 0; }
+.evaluation-work { min-height: 0; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 24px; }
+.evaluation-work > .card { margin: 0; min-height: 0; overflow-y: auto; }
+.evaluation-left { padding: 0 28px 28px; }
+.evaluation-right { padding: 20px 22px; }
+@media (max-width: 1100px) {
+  .content:has(> .evaluation-work) { display: block; height: auto; }
+  .evaluation-work { grid-template-columns: minmax(0, 1fr); }
+  .evaluation-work > .card { overflow-y: visible; }
+}
+.eval-tabs { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 18px;
+  padding: 20px 0 12px; border-bottom: 1px solid var(--border); background: var(--card); }
+.eval-tab { padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text);
+  font: inherit; font-size: 14px; cursor: pointer; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eval-tab:hover { background: var(--page); }
+.eval-tab.is-active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.eval-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.eval-tab-sep { width: 1px; height: 22px; margin: 0 6px; background: var(--border); }
+.eval-tab-panel h2 { margin: 0 0 10px; }
+.eval-tab-panel > .card { padding: 0; border: 0; }   /* the AI advice card inside its tab */
+.evaluation-self-skill { margin-top: 22px; padding-top: 14px; border-top: 3px solid var(--border); }
+.evaluation-self-skill.cat-line-product { border-top-color: #909db9; }
+.evaluation-self-skill.cat-line-social { border-top-color: #a6b392; }
+.evaluation-self-skill.cat-line-personal { border-top-color: #cba084; }
+.evaluation-self-skill h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; font-size: 15px; }
+.eval-evidence-panel iframe { width: 100%; min-height: 70vh; }
+.evaluation-right h2 { margin: 0 0 4px; }
+.assessment-hint { margin: 0 0 14px; font-size: 13px; }
+.assessment-skill { margin: 0 0 16px; padding: 0 0 14px; border: 0; border-bottom: 3px solid var(--border); min-width: 0; }
+.assessment-skill legend, .assessment-skill h3 { display: flex; align-items: center; gap: 8px; padding: 0; margin: 0 0 2px; font-weight: 600; font-size: 15px; }
+.assessment-meta { margin: 0 0 8px; font-size: 13px; }
+/* F5: the levels below each other; the chosen one shows its LEF text */
+.level-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.level-row { position: relative; display: block; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-small);
+  cursor: pointer; font-size: 14px; }
+.level-row:hover { background: var(--page); }
+.level-row input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.level-row-desc { display: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 13px; }
+.level-row-desc .lef-text { display: block; padding: 0; }
+.level-row-desc ul { margin: 4px 0 6px; padding-left: 18px; }
+.level-row:has(input:checked) { border-color: var(--primary); box-shadow: inset 3px 0 0 var(--primary); background: #eef1ec; }
+.level-row:has(input:checked) .level-row-desc { display: block; }
+.level-row:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.assessment-text-label { display: block; margin: 4px 0 4px; font-size: 13px; color: var(--text-muted); }
+.assessment-skill textarea { display: block; width: 100%; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: var(--radius-small); font: inherit; font-size: 14px; resize: vertical; }
+.assessment-copy { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.assessment-copy .button, .assessment-save .button { padding: 5px 12px; font-size: 13px; }
+.assessment-save { display: flex; align-items: center; gap: 10px; }
+
+/* Spec 056: the beeswarm on Evaluaties; LEF colours of the groups (design-system.md) */
+.swarm { display: block; width: 100%; height: auto; margin: 8px 0 4px; overflow: visible; }
+.swarm-grid { stroke: var(--border); stroke-width: 1; }
+.swarm-axis { stroke: #c9cec6; stroke-width: 1; }
+.swarm-week { font-size: 11px; font-weight: 600; fill: var(--text); }
+.swarm-date { font-size: 10px; fill: var(--text-muted); }
+.swarm-dot { stroke: #fff; stroke-width: 1; }
+.swarm-product { fill: #909db9; background: #909db9; }
+.swarm-social { fill: #a6b392; background: #a6b392; }
+.swarm-personal { fill: #cba084; background: #cba084; }
+.swarm-link { cursor: pointer; }
+.swarm-link:hover .swarm-dot, .swarm-link:focus-visible .swarm-dot, .swarm-dot:focus-visible { stroke: var(--text); stroke-width: 2; outline: none; }
+.swarm-swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; vertical-align: -1px; }
+.swarm-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0 4px; }
+.swarm-legend + .week-legend { margin: 10px 0 0; }   /* no y-axis to line up with */
+/* Spec 056, F6: one student highlighted (hover over the name in the compact table) */
+.swarm.is-focus .swarm-dot:not(.is-on) { fill: #dde0da; }
+.swarm.is-focus .swarm-dot.is-on { stroke: var(--text); stroke-width: 1.5; }
+
+/* Spec 057: my workload below the beeswarm; green in, red assessed, black open */
+.workload { display: block; width: 100%; height: auto; margin: 8px 0 4px; overflow: visible; }
+.workload-in { fill: #a7cbb1; fill-opacity: 0.85; }
+.workload-assessed { fill: #e3a99b; fill-opacity: 0.85; }
+.workload-zero { stroke: var(--text); stroke-width: 1; }
+.workload-tick { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 3; }
+.workload-scale { font-size: 10px; fill: var(--text-muted); text-anchor: end; }
+.workload-open { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
+.workload-hover { fill: transparent; }
+.workload-hover:hover, .workload-hover:focus-visible { fill: rgba(34, 59, 51, 0.06); outline: none; }
+.workload-swatch-in { background: #a7cbb1; border-radius: 2px; }
+.workload-swatch-assessed { background: #e3a99b; border-radius: 2px; }
+.workload-swatch-open { display: inline-block; width: 16px; height: 2px; margin-right: 6px; background: var(--text); vertical-align: middle; }
+
+/* Notities (spec 058) */
+.note-new { display: grid; gap: 12px; }
+.note-new-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.note-new-head h2 { margin: 0; font-size: 16px; }
+.note-subject { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+.note-new select, .note-new textarea, .note-edit textarea {
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-small); font: inherit; font-weight: 400;
+  background: var(--card); color: var(--text); }
+.note-new select { max-width: 100%; min-width: 0; }
+.note-new textarea, .note-edit textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.note-new .actions, .note-edit .actions { justify-content: flex-end; margin-top: 0; }
+.note-list-area { margin-top: 24px; }
+.note-empty { margin: 12px 0; }
+.note-hint { margin: 0; font-size: 13px; }
+.note-list { display: grid; gap: 12px; }
+.note-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.note-head .actions { margin: 0; }
+.note-edit { display: grid; gap: 10px; margin-top: 10px; }
+.note-text { margin-top: 8px; overflow-wrap: anywhere; }
+.note-text > :first-child { margin-top: 0; }
+.note-text > :last-child { margin-bottom: 0; }
+.note-text h4 { margin: 12px 0 4px; font-size: 14px; }

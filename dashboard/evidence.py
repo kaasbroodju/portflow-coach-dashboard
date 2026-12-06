@@ -38,16 +38,28 @@ def fetch_for_student(conn: sqlite3.Connection, student_id: int, token: str | No
                                              (student_id,))]
     if not portfolios:
         return "Deze student is niet gekoppeld aan een Portflow-portfolio."
+    found, collection_count, message = collect(api, token, portfolios)
+    if message:
+        return message
+    comments = _fetch_comments(api, token, [i for i in found.values() if _in_period(i, period)])
+    store(conn, student_id, found, comments, now().isoformat(), collection_count)
+    return None
+
+
+def collect(api, token: str, portfolios: list[int]) -> tuple[dict[int, dict], int, str | None]:
+    """The evidence in the collections of the student's portfolios, by evidence id, with the
+    collection names, the skills and (spec 054) every goal it is linked to. Returns (found, number
+    of collections, None) or ({}, 0, a message in Dutch) when it did not work."""
     found: dict[int, dict] = {}
     collection_count = 0
     for portfolio_id in portfolios:
         status, items = api.collections(token, portfolio_id)
         if status == 401:
-            return "Portflow accepteert de verbinding niet meer; verbind opnieuw en probeer het nog eens."
+            return {}, 0, "Portflow accepteert de verbinding niet meer; verbind opnieuw en probeer het nog eens."
         if status == 404 or status == 403:
             continue   # not shared (any more)
         if status != 200:
-            return "De bewijsstukken konden niet worden opgehaald. Probeer het later opnieuw."
+            return {}, 0, "De bewijsstukken konden niet worden opgehaald. Probeer het later opnieuw."
         for collection in items or []:
             collection_count += 1
             status, entries = api.collection_evidence(token, portfolio_id, collection.get("id"))
@@ -62,15 +74,25 @@ def fetch_for_student(conn: sqlite3.Connection, student_id: int, token: str | No
                     "kind": str(evidence.get("latest_version_type") or ""),
                     "created_at": str(evidence.get("created_at") or ""),
                     "updated_at": str(evidence.get("latest_version_created_at") or ""),
-                    "collections": [], "skills": set()})
+                    "collections": [], "skills": set(), "goals": []})
                 name = str(collection.get("name") or "")
                 if name and name not in item["collections"]:
                     item["collections"].append(name)
                 for goal in evidence.get("goals") or []:
-                    code = skill_for_goal_name(goal.get("name")) if isinstance(goal, dict) else None
+                    if not isinstance(goal, dict):
+                        continue
+                    code = skill_for_goal_name(goal.get("name"))
                     if code:
                         item["skills"].add(code)
-    comments = _fetch_comments(api, token, [i for i in found.values() if _in_period(i, period)])
+                    linked = {"id": goal.get("id"), "name": str(goal.get("name") or "")}
+                    if linked not in item["goals"]:
+                        item["goals"].append(linked)
+    return found, collection_count, None
+
+
+def store(conn: sqlite3.Connection, student_id: int, found: dict[int, dict], comments: list[dict], fetched_at: str,
+          collection_count: int) -> None:
+    """Replace the stored evidence and comments of one student (F1; spec 035, F1)."""
     with conn:
         conn.execute("DELETE FROM evidence_items WHERE student_id = ?", (student_id,))
         conn.execute("DELETE FROM evidence_comments WHERE student_id = ?", (student_id,))
@@ -86,8 +108,7 @@ def fetch_for_student(conn: sqlite3.Connection, student_id: int, token: str | No
               "; ".join(i["collections"]), ",".join(s for s in SKILLS if s in i["skills"])) for i in found.values()])
         conn.execute("INSERT INTO evidence_fetches (student_id, fetched_at, collections, error) VALUES (?, ?, ?, '') "
                      "ON CONFLICT(student_id) DO UPDATE SET fetched_at = excluded.fetched_at, "
-                     "collections = excluded.collections, error = ''", (student_id, now().isoformat(), collection_count))
-    return None
+                     "collections = excluded.collections, error = ''", (student_id, fetched_at, collection_count))
 
 
 def _in_period(item: dict, period: tuple[date, date] | None) -> bool:
