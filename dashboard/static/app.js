@@ -1059,6 +1059,25 @@
   });
 })();
 
+// Spec 058, F4: choosing at Over shows the notes about it at once, below the new note; what is
+// typed stays, because only the list is swapped.
+(() => {
+  const select = document.getElementById("note-subject");
+  const list = document.getElementById("note-list");
+  if (!select || !list) return;
+  select.addEventListener("change", () => {
+    const url = new URL(select.dataset.noteList, location.href);
+    if (select.value) url.searchParams.set("over", select.value);
+    fetch(url + (url.search ? "&" : "?") + "deel=lijst", { headers: { "X-Requested-With": "fetch" } })
+      .then((response) => response.ok ? response.text() : Promise.reject(response.status))
+      .then((html) => {
+        list.innerHTML = html;
+        history.replaceState(null, "", url);
+      })
+      .catch(() => { location.href = url; });
+  });
+})();
+
 (() => {
   "use strict";
 

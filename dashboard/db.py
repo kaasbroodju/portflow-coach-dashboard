@@ -269,6 +269,17 @@ CREATE TABLE IF NOT EXISTS ai_log (
     times              INTEGER NOT NULL DEFAULT 1 -- the same check repeated (F1: not a line per page view)
 );
 
+-- Spec 058: notes about exactly one student or one project (squad); they go when their subject goes.
+CREATE TABLE IF NOT EXISTS notes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id  INTEGER REFERENCES students(id) ON DELETE CASCADE,
+    squad_id    INTEGER REFERENCES squads(id) ON DELETE CASCADE,
+    text        TEXT NOT NULL,                     -- Markdown
+    created_at  TEXT NOT NULL,                     -- ISO timestamp (UTC)
+    updated_at  TEXT,                              -- ISO timestamp (UTC) of the last change, F7
+    CHECK ((student_id IS NULL) != (squad_id IS NULL))
+);
+
 -- Spec 040, F26: the assessor's own judgment per review request, kept when the advice is asked.
 CREATE TABLE IF NOT EXISTS ai_judgment (
     review_request_id  INTEGER PRIMARY KEY,

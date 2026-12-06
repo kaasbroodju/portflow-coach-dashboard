@@ -125,6 +125,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 055 | [Evaluatie invullen op de evaluatiepagina](055-evaluatie-invullen/spec.md) | `klaar` (tabbladen, vermeldingen, automatisch bewaren en Kopiëren niet met de hand in de browser geprobeerd) |
 | 056 | [Evaluaties per week als beeswarm (op Overzicht)](056-beeswarm-evaluaties/spec.md) | `klaar` (oplichten bij hover niet met de hand geprobeerd) |
 | 057 | [Werkvoorraad: binnen, nagekeken en open](057-werkvoorraad/spec.md) | `klaar` |
+| 058 | [Notities](058-notities/spec.md) | `in bouw` (gebouwd en getest; nog niet in de browser bekeken) |
 
 ## Kandidaten
 
