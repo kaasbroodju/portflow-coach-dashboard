@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {# Spec 039: one review request with everything needed to assess it (in Portflow). #}
+{% from "_conversation.html" import general_comments %}
 {% macro level_text(value) %}{% if value is none %}–{% else %}{{ value }}{% endif %}{% endmacro %}
 {% macro lef_block(label, level, text) %}
   <details class="lef-level">
@@ -69,6 +70,10 @@
   {% elif not r.note_fetched %}<p class="muted">Klik op Verversen om de toelichting op te halen.</p>
   {% elif r.note %}<div class="evidence-text evaluation-note">{{ r.note|safe }}</div>
   {% else %}<p class="muted">De student heeft geen toelichting geschreven.</p>{% endif %}
+  {% if r.general %}{# spec 037, F9: the general comments of the self-evaluation and assessments #}
+  <h3 class="evaluation-general-title">Algemene toelichting bij de evaluatie</h3>
+  {{ general_comments(r.general) }}
+  {% endif %}
 </section>
 
 {# F4, F5, F8, F10-F12: per requested skill #}

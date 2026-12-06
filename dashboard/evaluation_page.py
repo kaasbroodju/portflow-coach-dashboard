@@ -10,7 +10,7 @@ import sqlite3
 from datetime import date
 
 from . import lef
-from .evaluation_panel import _role, _staff
+from .evaluation_panel import _role, _staff, general_texts
 from .evidence import KINDS, _local_day, _nl, safe_html
 from .feedback import _remarks as feedback_remarks, _requests as feedback_requests
 from .requests_to_review import OPEN_STATUSES, open_requests, waiting_text
@@ -68,27 +68,34 @@ def build(conn: sqlite3.Connection, request_id: int, today: date, start: date, e
     submitted = _local_day(received["created_at"]) if received and received["created_at"] else None
     submitted = submitted or _day(min((r["date"] for r in selfs or rows if r["date"]), default=""))
     status = (received["status"] if received else None) or next((r["review_request_status"] for r in rows), None)
-    note = received["note"] if received else None
+    codes = [c for c in SKILLS if any(r["skill"] == c for r in rows)]
+    student_name = (student["name"] if student else "") or (received["student_name"] if received else "") or "Onbekende student"
+    # Spec 037, F9: the general comments of the reviews, and the note of a request to someone else.
+    texts = general_texts(conn, student_id, request_id, codes, student_name, mention=mention) \
+        if student_id else {"note": None, "general": []}
+    note = received["note"] if received else texts["note"]
     mentioned = mentioned_ids(note)
     for r in selfs:
         mentioned |= mentioned_ids(r["text"])
+    for g in texts["general"]:
+        mentioned |= mentioned_ids(g["raw"])
 
     request = {
         "id": request_id,
         "title": (received["title"] if received else "") or next((r["review_request_title"] for r in rows
                                                                    if r["review_request_title"]), "") or "Evaluatieverzoek",
-        "student": (student["name"] if student else "") or (received["student_name"] if received else "") or "Onbekende student",
+        "student": student_name,
         "student_id": student_id,
         "submitted": f"{submitted.day}-{submitted.month}-{submitted.year}" if submitted else "",
         "waiting": waiting_text((today - submitted).days) if submitted else "",
         "to_me": bool(received) and received["status"] in OPEN_STATUSES,
         "open": status not in ("scored", "denied"),
-        "note_known": received is not None,                                   # F5: only requests to the user
-        "note_fetched": received is not None and note is not None,            # not yet after the update
+        "note_known": received is not None or note is not None,               # F5: requests to the user; spec 037, F9
+        "note_fetched": note is not None,                                     # not yet after the update
         "note": safe_html(note, mention) if note and re.sub(r"<[^>]+>|\s", "", note) else "",
+        "general": texts["general"],                                          # spec 037, F9
     }
 
-    codes = [c for c in SKILLS if any(r["skill"] == c for r in rows)]
     skills = [_skill(conn, student_id, code, rows, request_id, start, end, mentioned, mention) for code in codes] \
         if student_id else []
 

@@ -5,6 +5,7 @@ import sqlite3
 from datetime import date
 
 from .evidence import safe_html
+from .portflow_fetch import has_text
 from .progress import name_key
 from .skills import CATEGORY, NAMES, SKILLS
 
@@ -44,6 +45,33 @@ def _day(value: str | None) -> str:
     return f"{d.day}-{d.month}-{d.year}"
 
 
+def _role_for(author: str | None, codes: list[str], staff: dict) -> str:
+    """The role of an assessor for a whole request: as _role, over the skills of the request."""
+    roles = list(dict.fromkeys(_role(author, code, staff) for code in codes or ["OC"]))
+    return roles[0] if len(roles) == 1 else " en ".join(roles)
+
+
+def general_texts(conn: sqlite3.Connection, student_id: int, request_id: int, codes: list[str],
+                  student_name: str, staff: dict | None = None, mention=None) -> dict:
+    """Spec 037, F7-F10: the note of the request ('' if none) and the general comments of the
+    reviews with text: the student's first, then the assessors (oldest first). HTML made safe;
+    `raw` keeps the stored text (for mentions and the AI advice)."""
+    staff = _staff(conn) if staff is None else staff
+    row = conn.execute("SELECT note FROM request_notes WHERE review_request_id = ? AND student_id = ?",
+                       (request_id, student_id)).fetchone() \
+        or conn.execute("SELECT note FROM received_requests WHERE review_request_id = ?", (request_id,)).fetchone()
+    comments = conn.execute("SELECT * FROM review_comments WHERE review_request_id = ? AND student_id = ? "
+                            "ORDER BY role != 'self', date, review_id", (request_id, student_id)).fetchall()
+    return {
+        "note": row["note"] if row and has_text(row["note"]) else None,
+        "general": [{"self": c["role"] == "self",
+                     "author": student_name if c["role"] == "self" else (c["author"] or "Onbekend"),
+                     "role": "zelfevaluatie" if c["role"] == "self" else _role_for(c["author"], codes, staff),
+                     "date": _day(c["date"]), "raw": c["text"], "text": safe_html(c["text"], mention)}
+                    for c in comments],
+    }
+
+
 def conversations(conn: sqlite3.Connection, student_id: int, request_ids: list[int],
                   loose_ids: list[int] = ()) -> list[dict]:
     """F2: per request (newest first) the title, the date of handing in and per skill (OC ... RE)
@@ -81,8 +109,12 @@ def conversations(conn: sqlite3.Connection, student_id: int, request_ids: list[i
                               "level": r["level"], "date": _day(r["date"]), "text": safe_html(r["text"] or "")}
                              for r in own if r["kind"] == "assessed"],
             })
+        texts = general_texts(conn, student_id, rows[0]["review_request_id"], [s["code"] for s in skills],
+                              student_name, staff) if rows[0]["review_request_id"] is not None else {}
         result.append({"title": next((r["review_request_title"] for r in rows if r["review_request_title"]), None)
-                       or "Evaluatie", "submitted": submitted, "date": _day(submitted), "skills": skills})
+                       or "Evaluatie", "submitted": submitted, "date": _day(submitted), "skills": skills,
+                       "student": student_name, "note": safe_html(texts.get("note") or ""),
+                       "general": texts.get("general", [])})   # F8
     result.sort(key=lambda r: r["submitted"], reverse=True)
     return result
 

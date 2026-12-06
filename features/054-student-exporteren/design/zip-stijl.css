@@ -1,0 +1,75 @@
+/* Ontwerp spec 054: de opmaak van de pagina's in de zip.
+   In de echte export staat deze opmaak in elke pagina zelf (<style>), zodat een pagina los te openen is.
+   Kleuren uit docs/design-system.md; systeemlettertype (DM Sans zit niet in de zip). */
+
+:root {
+  --page: #f5f6f2; --card: #ffffff; --border: #e6e8e2; --text: #1d2723; --muted: #6b7570;
+  --primary: #223b33; --accent: #c17661;
+  --red-bg: #ebd5cb; --red-text: #8e5a49; --yellow-bg: #f2eac1; --yellow-text: #837031;
+  --green-bg: #dae9dd; --green-text: #406b52; --grey-bg: #eceeea;
+  --assess-bg: #ede9f6; --assess-text: #5a4a8a; --role-bg: #e6ecf5; --role-text: #3f5578;
+  --cat-product: #909db9; --cat-social: #a6b392; --cat-personal: #cba084;
+  --radius: 12px; --radius-small: 8px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.5 var(--font); }
+a { color: var(--primary); }
+.topbar { display: flex; align-items: center; gap: 16px; padding: 12px 32px; background: var(--primary); color: #dfe8e3; font-size: 13px; }
+.topbar a { color: #fff; font-weight: 600; text-decoration: none; }
+.topbar .who { margin-left: auto; font-family: var(--mono); }
+main { max-width: 1080px; margin: 0 auto; padding: 24px 32px 48px; }
+.crumbs { margin: 0 0 4px; font-size: 22px; color: var(--muted); }
+.crumbs a { color: var(--muted); text-decoration: none; }
+.crumbs strong { color: var(--text); font-weight: 600; }
+.lead { margin: 0 0 20px; color: var(--muted); }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 24px; margin-bottom: 20px; }
+.card h2 { margin: 0 0 12px; font-size: 18px; }
+.card h2 .muted, .muted { color: var(--muted); font-weight: 400; }
+.card h3 { margin: 18px 0 6px; font-size: 15px; }
+.facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 24px; margin: 0; }
+.facts div { display: grid; gap: 2px; align-content: start; }
+.facts dt { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.facts dd { margin: 0; }
+.label { display: inline-block; min-width: 28px; padding: 1px 8px; border-radius: 6px; font-weight: 600; text-align: center; font-size: 14px; }
+.l-0 { background: var(--red-bg); color: var(--red-text); }
+.l-1 { background: var(--yellow-bg); color: var(--yellow-text); }
+.l-2 { background: var(--green-bg); color: var(--green-text); }
+.lvl { display: inline-block; min-width: 24px; padding: 0 7px; border: 1px solid var(--border); border-radius: 6px; font-weight: 600; text-align: center; background: #fff; }
+.lvl.is-diff { border-color: var(--accent); background: #f7e7e1; color: #8e4a37; }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--grey-bg); color: var(--muted); white-space: nowrap; }
+.tag-counts { background: var(--green-bg); color: var(--green-text); }
+.tag-not { background: var(--red-bg); color: var(--red-text); }
+.tag-role { background: var(--role-bg); color: var(--role-text); }
+.tag-assess { background: var(--assess-bg); color: var(--assess-text); }
+.skill-code { display: inline-block; padding: 0 6px; border-left: 3px solid var(--cat, var(--border)); font-weight: 700; font-family: var(--mono); font-size: 13px; }
+.cat-product { --cat: var(--cat-product); } .cat-social { --cat: var(--cat-social); } .cat-personal { --cat: var(--cat-personal); }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--border); }
+td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td.num { white-space: nowrap; }
+.entry { padding: 12px 0; border-top: 1px solid var(--border); }
+.entry:first-of-type { border-top: 0; }
+.entry-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.entry-head .date { color: var(--muted); font-size: 14px; min-width: 88px; }
+.entry-head .who { font-weight: 600; }
+.entry-text { margin: 6px 0 0 100px; padding: 10px 14px; background: var(--page); border-radius: var(--radius-small); }
+.entry-text p { margin: 0 0 6px; } .entry-text p:last-child { margin: 0; }
+.mention { padding: 0 4px; border-radius: 4px; background: var(--role-bg); color: var(--role-text); text-decoration: none; font-weight: 600; }
+.evidence-list { list-style: none; margin: 0; padding: 0; }
+.evidence-list li { display: grid; grid-template-columns: 96px 1fr auto auto; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); }
+.evidence-list li:first-child { border-top: 0; }
+.file { font-family: var(--mono); font-size: 13px; }
+.verdict { border-left: 4px solid var(--assess-text); }
+.verdict .comment { margin: 10px 0 0; padding: 14px 16px; background: var(--assess-bg); border-radius: var(--radius-small); white-space: pre-line; }
+.note { padding: 10px 14px; border-radius: var(--radius-small); background: var(--yellow-bg); color: #5e4f1f; font-size: 14px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.contents { list-style: none; margin: 0; padding: 0; columns: 2; }
+.contents li { padding: 4px 0; break-inside: avoid; }
+.foot { margin-top: 28px; color: var(--muted); font-size: 13px; }
+@media print {
+  body { background: #fff; } .topbar { background: #fff; color: var(--text); border-bottom: 1px solid var(--border); }
+  .topbar a { color: var(--text); } .card { break-inside: avoid; }
+}

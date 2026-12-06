@@ -1074,3 +1074,81 @@
       .catch(() => { location.href = url; });
   });
 })();
+
+(() => {
+  "use strict";
+
+  // Spec 054, F1-F4: Exporteren in the side panel. The panel shows the progress while it is open;
+  // the button next to Bewerken shows it too ("Exporteren · 14 van 40"). A finished export started
+  // from this page is downloaded once; closing the panel removes the temporary zip.
+  const button = document.querySelector("[data-export-button]");
+  const panel = document.getElementById("feedback-panel");
+  const body = document.getElementById("feedback-panel-body");
+  if (!button || !panel || !body) return;
+  const label = button.querySelector("span");
+  const started = new Set();
+  let timer = null;
+  const exportPanel = () => (panel.hidden ? null : body.querySelector("[data-export-panel]"));
+  const refresh = async () => {
+    const shown = exportPanel();
+    if (!shown) return;
+    const html = await fetch(shown.dataset.url, { headers: { "X-Requested-With": "fetch" }, cache: "no-store" }).then((r) => r.text());
+    if (exportPanel()) body.innerHTML = html;
+  };
+  const poll = async () => {
+    timer = null;
+    let status;
+    try {
+      status = await fetch(button.dataset.status, { cache: "no-store" }).then((r) => r.json());
+    } catch (error) {
+      timer = window.setTimeout(poll, 3000);
+      return;
+    }
+    button.classList.toggle("is-busy", status.running);
+    label.textContent = status.running
+      ? (status.step === 2 && status.total ? `Exporteren · ${status.done} van ${status.total}` : "Exporteren…")
+      : "Exporteren";
+    try { await refresh(); } catch (error) { /* the panel keeps its last state */ }
+    if (status.state === "done" && started.has(status.run)) {
+      started.delete(status.run);
+      window.location.href = button.dataset.download;
+    }
+    if (status.running) timer = window.setTimeout(poll, 1000);
+  };
+  document.addEventListener("submit", async (event) => {
+    const form = event.target.closest("[data-export-form]");
+    if (!form) return;
+    event.preventDefault();
+    form.querySelector("[type=submit]").disabled = true;
+    try {
+      body.innerHTML = await fetch(form.action, { method: "POST", body: new FormData(form),
+                                                  headers: { "X-Requested-With": "fetch" } }).then((r) => r.text());
+    } catch (error) {
+      body.textContent = "Exporteren kon niet starten; probeer het opnieuw.";
+      return;
+    }
+    const shown = body.querySelector("[data-export-panel]");
+    if (shown && shown.dataset.run && shown.dataset.state !== "idle") started.add(shown.dataset.run);
+    if (!timer) poll();
+  });
+  document.addEventListener("click", (event) => {
+    const stop = event.target.closest("[data-export-stop]");
+    if (stop) {
+      stop.disabled = true;
+      fetch(stop.dataset.url, { method: "POST" }).finally(() => { if (!timer) poll(); });
+    }
+  });
+  const discard = () => {
+    if (body.querySelector("[data-export-done]")) fetch(button.dataset.discard, { method: "POST" });
+  };
+  document.addEventListener("click", (event) => { if (event.target.closest("[data-close-panel]")) discard(); }, true);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") discard(); }, true);
+  document.addEventListener("input", (event) => {
+    const number = event.target.closest("[data-export-number]");
+    const name = body.querySelector("[data-export-name]");
+    if (!number || !name) return;
+    const value = number.value.trim();
+    name.textContent = name.dataset.exportName.replace(" - studentnummer - ", ` - ${value || "studentnummer"} - `);
+  });
+  poll();   // an export of this student may be running already
+})();

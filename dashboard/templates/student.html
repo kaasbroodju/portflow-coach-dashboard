@@ -11,7 +11,17 @@
       <h2 id="student-progress-title">Voortgang</h2>
       <p class="muted">{{ period }}{% if not period_saved %} (het lopende semester){% endif %}</p>
     </div>
-    <a class="button button-secondary" href="{{ edit_url }}">{{ icon("pencil") }}<span>Bewerken</span></a>
+    <div class="head-actions">
+      <a class="button button-secondary" href="{{ edit_url }}">{{ icon("pencil") }}<span>Bewerken</span></a>
+      {# Spec 054, F1-F3: export everything of this student; without a connection it cannot (F2). #}
+      {% if export_connected %}
+      <a class="button button-secondary" href="{{ url_for('export.panel', student_id=row.id) }}" data-feedback
+         data-panel-title="Exporteren" data-export-button data-status="{{ url_for('export.status', student=row.id) }}"
+         data-download="{{ url_for('export.download') }}" data-discard="{{ url_for('export.discard') }}">{{ icon("download") }}<span>Exporteren</span></a>
+      {% else %}
+      <button class="button button-secondary" type="button" disabled title="Eerst verbinden met Portflow">{{ icon("download") }}<span>Eerst verbinden met Portflow</span></button>
+      {% endif %}
+    </div>
   </div>
   {% include "_compact_table.html" %}
 

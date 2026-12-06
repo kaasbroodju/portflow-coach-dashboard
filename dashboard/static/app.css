@@ -1177,6 +1177,7 @@ a.evidence-dot:hover { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25); }
 .evaluation-levels dd { margin: 0; font-size: 18px; }
 .evaluation-self-text, .evaluation-note { padding: 12px 14px; border-radius: var(--radius-small); background: var(--page); }
 .evaluation-self-text p:last-child, .evaluation-note p:last-child { margin-bottom: 0; }
+.evaluation-general-title { margin: 16px 0 6px; font-size: 14px; }   /* spec 037, F9 */
 .evidence-mention { font-weight: 600; }
 .lef-level { margin: 0 0 8px; border: 1px solid var(--border); border-radius: var(--radius-small); }
 .lef-level summary { padding: 8px 12px; cursor: pointer; font-weight: 500; }
@@ -1396,6 +1397,31 @@ tbody td .icon-button, tbody td select { vertical-align: middle; }
 .submitted-table th, .submitted-table td { padding: 4px 12px 4px 0; text-align: left; }
 .submitted-table thead th { font-size: 12px; font-weight: 600; color: var(--text-muted); }
 .submitted-table input[type=color] { width: 44px; height: 30px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; }
+
+/* Spec 054: Exporteren in the side panel (design/02-04) and the button next to Bewerken. */
+.timeline-head .head-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.export-panel { display: grid; gap: 18px; }
+.export-panel p { margin: 0; }
+.export-form { display: grid; gap: 18px; }
+.export-period { display: flex; gap: 12px; }
+.export-field { display: grid; gap: 4px; font-weight: 600; font-size: 14px; }
+.export-field input { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-small); font: inherit; font-weight: 400; width: 100%; }
+.export-field input.is-required { border-color: var(--accent); }
+.export-hint { font-weight: 400; font-size: 13px; color: var(--text-muted); }
+.export-name { padding: 10px 12px; border-radius: var(--radius-small); background: var(--page); font-family: var(--mono); font-size: 13px; word-break: break-all; }
+.export-name-plain { background: transparent; padding: 0; }
+.export-notice { padding: 12px 14px; border-radius: var(--radius-small); background: #f2eac1; color: #5e4f1f; font-size: 14px; display: grid; gap: 6px; }
+.export-contents { margin: 0; padding-left: 18px; font-size: 14px; }
+.export-actions { display: flex; gap: 10px; }
+.export-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 14px; }
+.export-steps li { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; }
+.export-steps .done { color: #406b52; font-weight: 700; }
+.export-steps .busy { color: #2f4f86; font-weight: 700; }
+.export-steps .todo { color: var(--text-muted); }
+.export-bar { height: 8px; border-radius: 4px; background: var(--page); overflow: hidden; }
+.export-bar span { display: block; height: 100%; background: #849bc7; transition: width 0.4s; }
+.export-done { padding: 12px 14px; border-radius: var(--radius-small); background: #dae9dd; color: #2f5a41; font-size: 14px; display: grid; gap: 4px; }
+.button.is-busy { background: #d6e2f5; color: #2f4f86; border-color: #d6e2f5; }
 
 /* Notities (spec 058) */
 .note-new { display: grid; gap: 12px; }

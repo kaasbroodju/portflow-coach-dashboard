@@ -81,3 +81,4 @@ Geen eigen ontwerp; in de stijl van de studentpagina ([spec 032](../032-studentp
 - 2026-11-23 – op verzoek van de gebruiker: op de evaluatiepagina staan in de bewijsstukkentijdlijn nu ook de rijen Feedbackvraag en Reactie, zoals op de studentpagina, beperkt tot de gevraagde vaardigheden (`feedback.rows(..., skills)`). Test in `tests/test_evaluation_page.py`
 - 2026-11-23 – F4 gewijzigd op verzoek van de gebruiker: "Behaald" naast "Student vraagt" weggehaald (verwarrend)
 - 2026-11-23 – F1 gewijzigd op verzoek van de gebruiker: het kruimelpad toont ook de naam van de student ("Evaluaties › Lotte de Vries › <titel>", verzonnen naam), met een link naar de studentpagina
+- 2026-12-05 – aangevuld vanuit [spec 037](../037-evaluaties-lezen/spec.md), F9: onder de toelichting van de student staan ook de algemene toelichtingen bij de zelfevaluatie en de beoordelingen; bij een verzoek aan een ander de toelichting bij het verzoek, als Portflow die geeft
