@@ -13,7 +13,7 @@ import re
 import uuid
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Callable
 
 from . import db, portflow_api, portflow_link, staff, student_intake
@@ -25,6 +25,7 @@ MAX_WORKERS = 8  # architectuur.md#verversen
 S_LAST_FETCH = "fetch_last_finished"
 S_REQUESTS_FETCHED = "requests_last_fetched"   # spec 030, F5
 S_LAST_FETCH_FAILED = "fetch_last_failed"   # JSON list of student names
+HOURLY = timedelta(hours=1)   # spec 063, F7
 S_LAST_CHANGED = "fetch_last_changed"      # spec 047, F6: students fetched fully ('' after Shift+click)
 
 MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli",
@@ -284,6 +285,7 @@ class Fetcher:
         self.skipped = 0                 # spec 047: students left alone in this round (unchanged)
         self.full = False                # spec 047, F4: Shift+click round
         self.after_round = None          # spec 060, F2: called after a completed round
+        self.started_at: datetime | None = None   # spec 063, F7: when the last round started
         self._lock = threading.Lock()
 
     # Starting -------------------------------------------------------------
@@ -300,10 +302,28 @@ class Fetcher:
         with self._lock:
             if self.running:
                 return False
+            self.started_at = self.now()     # spec 063, F7: the hour counts from the last round
             self.running, self.done, self.total = True, 0, 0
             self.round, self.fetched, self.skipped, self.full = uuid.uuid4().hex, set(), 0, full
         self.spawn(lambda: self._run(token, student_ids, screen, full))
         return True
+
+    def hourly_due(self) -> bool:
+        """Spec 063, F7: an hour after the last round (by hand or by itself, also one that failed),
+        only while connected with a token that is still valid and nothing runs. Never before the
+        first round (spec 019 starts that one) and never at start-up (spec 005, F5)."""
+        connection = self.connection
+        now = self.now()
+        if self.running or not connection.token or getattr(connection, "busy", False):
+            return False
+        expires = getattr(connection, "expires", None)
+        if expires is not None and expires <= now:
+            return False
+        last = db.get_setting(self.database, S_LAST_FETCH)
+        if not last:
+            return False
+        moments = [datetime.fromisoformat(last)] + ([self.started_at] if self.started_at else [])
+        return now - max(moments) >= HOURLY
 
     def start_first(self) -> bool:
         """Spec 019, F2: after the very first connection the first round starts by itself."""

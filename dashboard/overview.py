@@ -631,5 +631,14 @@ def valid_filters(conn: sqlite3.Connection, chosen: dict[str, str], default_grou
     return result
 
 
+def auto_refresh_students(conn: sqlite3.Connection, user: str | None, today: date) -> list[int]:
+    """Spec 063, F7: the students the hourly round fetches: those of Overzicht with its saved
+    filters (spec 023), as the page shows them without a search term."""
+    chosen = saved_filters(conn, "overview")
+    args = valid_filters(conn, chosen, default_grouping(conn), user, "overview")
+    args.pop("groep")
+    return [row["id"] for row in apply_filters(student_rows(conn, today), args, user)]
+
+
 def user_name(database: str) -> str | None:
     return db.get_setting(database, "portflow_user_name")

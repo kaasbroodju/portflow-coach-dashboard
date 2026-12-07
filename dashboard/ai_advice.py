@@ -654,13 +654,18 @@ def progress_view(job: dict, now: float) -> dict:
 # Running in the background (F4) ------------------------------------------------------------------------
 
 class Jobs:
-    """One advice at a time per request; the page polls the status."""
+    """One advice at a time per request; /events sends the status to the page (spec 063)."""
 
     def __init__(self, database: str, token_source):
         self.database = database
         self.token_source = token_source     # () -> Portflow token or None
         self.lock = threading.Lock()
         self.jobs: dict[int, dict] = {}
+
+    def ids(self) -> list[int]:
+        """Spec 063: the requests with an advice job in this session (running or ended)."""
+        with self.lock:
+            return list(self.jobs)
 
     def status(self, request_id: int) -> dict | None:
         with self.lock:

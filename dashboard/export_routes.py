@@ -23,8 +23,22 @@ def _student(student_id: int):
     return row
 
 
+def panel_html(student_id: int) -> str:
+    """Spec 063: the panel of the student whose export runs, sent along with every change."""
+    return render_template("_export_panel.html", **_panel_context(student_id))
+
+
 def _panel(student_id: int, message: str | None = None, values: dict | None = None):
     """F1, F3, F4: the panel shows the form, the progress or the outcome of this student's export."""
+    context = _panel_context(student_id, message, values)
+    student = context["student"]
+    if request.headers.get("X-Requested-With") == "fetch":
+        return render_template("_export_panel.html", **context)
+    return render_template("feedback_page.html", page={"title": "Exporteren", "label": f"Exporteren · {student['name']}"},
+                           active="overview", panel_template="_export_panel.html", student_id=student_id, **context)
+
+
+def _panel_context(student_id: int, message: str | None = None, values: dict | None = None) -> dict:
     student = _student(student_id)
     exports = _exports()
     status = exports.status(student_id)
@@ -36,10 +50,7 @@ def _panel(student_id: int, message: str | None = None, values: dict | None = No
         "zip_example": zip_name(student["name"], (student["student_number"] or "").strip() or "studentnummer",
                                 date.today()) + ".zip",
     }
-    if request.headers.get("X-Requested-With") == "fetch":
-        return render_template("_export_panel.html", **context)
-    return render_template("feedback_page.html", page={"title": "Exporteren", "label": f"Exporteren · {student['name']}"},
-                           active="overview", panel_template="_export_panel.html", student_id=student_id, **context)
+    return context
 
 
 @bp.get("/studenten/<int:student_id>/exporteren")

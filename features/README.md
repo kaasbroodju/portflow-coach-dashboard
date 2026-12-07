@@ -130,6 +130,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 060 | [Vergelijkbare eerdere evaluaties (embeddings)](060-vergelijkbare-evaluaties/spec.md) | `in bouw` (gebouwd en getest met nepmodel; nog te proberen met bge-m3, echte gegevens en op een Mac) |
 | 061 | [AI-overzicht in plaats van niveau-advies](061-ai-overzicht/spec.md) | `in bouw` (gebouwd en getest; nog te proberen met een echt model) |
 | 062 | [Thema's beheren](062-themas-beheren/spec.md) | `in bouw` (gebouwd en getest met nepmodel; grens nog te proberen met echte gegevens) |
+| 063 | [Live bijwerken zonder polling (SSE)](063-live-updates-sse/spec.md) | `in bouw` (gebouwd en getest; herstarten, uurlijkse ronde met echte gegevens en een echte update nog te proberen) |
 
 ## Kandidaten
 

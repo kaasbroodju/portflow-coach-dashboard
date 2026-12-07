@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from flask import Flask, abort, request
 
-from . import ai_advice, ai_routes, browsers, db, embeddings, evidence_files, excel_routes, export_routes, ollama, hide_names, paths, portflow_routes, routes, update_routes, updates
+from . import ai_advice, ai_routes, browsers, db, embeddings, events, evidence_files, excel_routes, export_routes, ollama, hide_names, paths, portflow_routes, routes, update_routes, updates
 from .portflow_connection import PortflowConnection
 from .portflow_fetch import Fetcher
 from .portflow_token import TokenStore
@@ -49,6 +49,7 @@ def create_app(
     app.register_blueprint(update_routes.bp)  # spec 020
     app.register_blueprint(ai_routes.bp)      # spec 040
     app.register_blueprint(export_routes.bp)  # spec 054
+    events.init_app(app)                      # spec 063: live updates over /events
     app.extensions["exports"] = Exports(app.config["DATABASE"], app.extensions["portflow"])
     app.extensions["ai_jobs"] = ai_advice.Jobs(app.config["DATABASE"], lambda: app.extensions["portflow"].token)
     app.extensions["ollama_pull"] = ollama.Pull()
@@ -62,7 +63,7 @@ def create_app(
         browsers.import_installer_choice(app.config["DATABASE"])   # spec 045, F3
         evidence_files.clean_up(app.config["DATABASE"])   # spec 038, F7
         clean_up_exports(app.config["DATABASE"])          # spec 054, F4
-        start_portflow(app.extensions["portflow"])
+        start_portflow(app.extensions["portflow"], lambda: hourly_refresh(app))
         app.extensions["updater"].start_checking()
 
     @app.before_request
@@ -78,13 +79,39 @@ def create_app(
     return app
 
 
-def start_portflow(connection: PortflowConnection) -> None:
-    """Connect at start-up (spec 003, F6) and check every 30 s whether to refresh (F7)."""
+def start_portflow(connection: PortflowConnection, every_tick=None) -> None:
+    """Connect at start-up (spec 003, F6) and check every 30 s whether to refresh (F7) and
+    whether the hourly round is due (spec 063, F7)."""
 
     def loop():
         connection.start_up()
         while True:
             time.sleep(TICK_SECONDS)
             connection.tick()
+            if every_tick:
+                try:
+                    every_tick()
+                except Exception:
+                    pass   # the hourly round must never stop the token refresh
 
     threading.Thread(target=loop, daemon=True).start()
+
+
+def hourly_refresh(app: Flask) -> bool:
+    """Spec 063, F7: once an hour a normal round for the students of Overzicht with its saved
+    filters; only with a valid token, never with a login window. Returns whether one started."""
+    fetcher = app.extensions["fetcher"]
+    if not fetcher.hourly_due():
+        return False
+    from datetime import date
+    from .overview import auto_refresh_students
+    conn = db.connect(app.config["DATABASE"])
+    try:
+        with app.app_context():
+            ids = auto_refresh_students(conn, app.extensions["portflow"].user_name, date.today())
+    finally:
+        conn.close()
+    started = fetcher.start(ids, screen=True)
+    if started:
+        events.notify(app)
+    return started

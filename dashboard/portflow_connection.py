@@ -253,6 +253,11 @@ class PortflowConnection:
             self.state = State.EXPIRED
 
     @property
+    def busy(self) -> bool:
+        """Logging in or refreshing the token right now (a browser window may be open)."""
+        return self._busy
+
+    @property
     def token(self) -> str | None:
         """For API calls only; never pass this to templates or logs."""
         return self._token if self.state in (State.CONNECTED, State.REFRESHING, State.NEEDS_LOGIN) else None
