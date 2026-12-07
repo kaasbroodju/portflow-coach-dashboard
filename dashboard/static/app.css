@@ -80,7 +80,7 @@ a { color: inherit; }
 
 .main { flex: 1; min-width: 0; }
 
-.content { max-width: 1440px; padding: 24px 48px 64px; }
+.content { padding: 24px 48px 64px; }   /* full width, the same margin left and right (spec 065) */
 
 /* Sidebar --------------------------------------------------------------- */
 
@@ -95,7 +95,6 @@ a { color: inherit; }
 .wordmark-prompt { color: var(--mint); }
 .wordmark-sub { display: block; padding-left: 2.4ch; font-size: 13px; color: var(--sidebar-muted); }
 
-.sidebar-eyebrow { padding: 0 10px 10px; color: var(--sidebar-muted); }
 
 .nav { margin: 0; padding: 0; list-style: none; }
 
@@ -114,16 +113,6 @@ a { color: inherit; }
 .nav-item:hover { background: rgba(255, 255, 255, 0.06); color: var(--sidebar-text-strong); }
 .nav-item.is-active { background: var(--sidebar-active); color: var(--sidebar-text-strong); }
 
-.sidebar-user {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: auto;
-  padding: 16px 10px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  color: var(--sidebar-text-strong);
-}
-
 .avatar {
   display: inline-flex;
   align-items: center;
@@ -140,6 +129,7 @@ a { color: inherit; }
 .avatar { background: #5e8c74; color: #fff; font-size: 14px; letter-spacing: 0.02em; }
 .avatar-neutral { background: #3d5048; color: #dfe7e3; }
 .topbar .avatar-neutral { background: var(--sidebar); }
+.avatar-photo { object-fit: cover; background: var(--page); }   /* spec 064, F3 */
 
 /* Top bar --------------------------------------------------------------- */
 
@@ -702,7 +692,39 @@ tbody th.col-student > .student-text { display: inline-flex; vertical-align: mid
 .nav-group[open] .nav-chevron { transform: rotate(90deg); }
 .nav-sub { padding-left: 18px; }
 .nav-sub .nav-item { padding-top: 8px; padding-bottom: 8px; font-size: 15px; }
-.sidebar nav { min-height: 0; overflow-y: auto; }
+.sidebar nav { min-height: 0; overflow-y: auto; overflow-x: hidden; }
+
+/* Zijbalk inklappen (spec 065) ----------------------------------------------------------- */
+
+/* No text wraps in the sidebar: hidden labels would otherwise wrap in the narrow sidebar and push everything down. */
+.sidebar { overflow-x: hidden; white-space: nowrap; }
+.sidebar .nav-item { position: relative; }
+.sidebar-toggle-form { margin: auto 0 0; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.sidebar-toggle { width: 100%; margin: 0; border: 0; background: none; font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.sidebar-toggle .when-expanded, .is-collapsed .sidebar-toggle .when-collapsed { display: inline-flex; }
+.sidebar-toggle .when-collapsed, .is-collapsed .sidebar-toggle .when-expanded { display: none; }
+
+/* F3: collapsed = only icons. Everything keeps the same place in the collapsed state with and
+   without hover (no layout shift): same padding, no indent under Beheer, counter on the icon.
+   F4: hover or keyboard focus = full width over the content. */
+/* Collapsed, the sidebar is a fixed layer and the content keeps a fixed margin: whatever the
+   sidebar does, the content never moves (also not by rounding at a GUI scale such as 125%). */
+.is-collapsed .sidebar { position: fixed; top: 0; left: 0; bottom: 0; z-index: 40; width: 72px; padding-left: 14px; padding-right: 14px; }
+.is-collapsed .main { margin-left: 72px; }
+.is-collapsed .nav-sub { padding-left: 0; }
+.is-collapsed .wordmark { padding-left: 8px; padding-right: 0; }
+.sidebar .nav-label { transition: opacity 0.1s ease; }
+.is-collapsed .sidebar .nav-label { opacity: 0; }
+/* The counter on the icon, within the 44 px of a collapsed menu item (also with two digits). */
+.is-collapsed .nav-count { position: absolute; top: 2px; left: 22px; min-width: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+/* Not right after "Inklappen" (is-resting). */
+.shell.is-collapsed:not(.is-resting) .sidebar { transition: width 0.15s ease, box-shadow 0.15s ease; }
+.shell.is-collapsed:not(.is-resting) .sidebar:is(:hover, :has(:focus-visible)) {
+  width: 260px; box-shadow: 6px 0 24px rgba(0, 0, 0, 0.25); transition-delay: 0.2s; }
+.shell.is-collapsed:not(.is-resting) .sidebar:is(:hover, :has(:focus-visible)) .nav-label { opacity: 1; transition-delay: 0.3s; }
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .sidebar .nav-label { transition-duration: 0.01ms !important; }
+}
 
 /* Student bewerken (spec 011) ------------------------------------------------------------ */
 
@@ -956,6 +978,10 @@ html.js .noscript-hint { display: none; }
 .to-review-skills { display: flex; flex-wrap: wrap; gap: 4px; }
 .to-review-skills .mark-assessment { margin-left: 0; }
 .skill-code { padding: 1px 7px; border-radius: 6px; background: #d6e2f5; color: #2f4f86; font-size: 12px; font-weight: 600; }
+/* Spec 066: the LEF colour of the category (docs/design-system.md), light background and dark text. */
+.skill-code.skill-product { background: #e1e5ee; color: #3d4a68; }    /* #909DB9 */
+.skill-code.skill-social { background: #e6eadf; color: #4a5636; }     /* #A6B392 */
+.skill-code.skill-personal { background: #f2e5da; color: #74482b; }   /* #CBA084 */
 .to-review-date { color: var(--text-muted); font-size: 13px; }
 .to-review-waiting { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* Spec 052, F4: Te beoordelen door collega has a column "bij …" */
@@ -967,18 +993,24 @@ html.js .noscript-hint { display: none; }
 .update-banner > a { font-weight: 600; }
 .update-banner form { margin: 0; }
 .update-banner form:first-of-type { margin-left: auto; }
-.sidebar-menu { margin-top: auto; position: relative; }
-.sidebar-menu > summary { list-style: none; cursor: pointer; }
-.sidebar-menu > summary::-webkit-details-marker { display: none; }
-.sidebar-menu > summary:hover .sidebar-user-name { color: #fff; text-decoration: underline; }
-.sidebar-menu-panel { position: absolute; bottom: calc(100% + 8px); left: 0; right: 0; padding: 6px;
+/* Spec 064: the user menu behind the avatar in the top bar (before: bottom of the sidebar). */
+.user-menu { position: relative; }
+.user-menu > summary { display: flex; list-style: none; cursor: pointer; border-radius: 50%; }
+.user-menu > summary::-webkit-details-marker { display: none; }
+.user-menu > summary:hover .avatar, .user-menu[open] > summary .avatar { box-shadow: 0 0 0 3px var(--border); }
+.user-menu > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.user-menu-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; width: 260px; padding: 6px;
   background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-small);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); }
-.sidebar-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 6px;
+.user-menu-name { margin: 4px 10px 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 6px;
   background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.sidebar-menu-item:hover { background: var(--page); }
-.sidebar-menu-panel form { margin: 0; }
-.sidebar-version { margin: 4px 10px 4px; font-size: 12px; color: var(--text-muted); }
+.user-menu-item:hover { background: var(--page); }
+a.user-menu-item { text-decoration: none; }
+.user-menu-item.is-active { background: var(--page); font-weight: 600; }
+.user-menu-panel form { margin: 0; }
+.user-menu-version { margin: 4px 10px 4px; font-size: 12px; color: var(--text-muted); }
 .release-note-text h3 { margin: 18px 0 6px; font-size: 16px; }
 .release-note-text ul { margin: 6px 0; padding-left: 22px; }
 .release-note .actions { display: flex; align-items: center; gap: 10px; margin-top: 20px; }

@@ -267,7 +267,7 @@
     <h3>Aanvulling per vaardigheid</h3>
     <p class="muted">Gaat alleen mee als die vaardigheid in het verzoek zit. Bijvoorbeeld: "Let bij PL op of de student de planning met de opdrachtgever afstemt."</p>
     {% for code in skills %}
-    <label class="prompt-skill"><span><span class="skill-code">{{ code }}</span> {{ skill_names[code] }}</span>
+    <label class="prompt-skill"><span><span class="skill-code skill-{{ skill_category.get(code) }}">{{ code }}</span> {{ skill_names[code] }}</span>
       <textarea name="opdracht_{{ code }}" rows="2">{{ skill_prompts.get(code, "") }}</textarea></label>
     {% endfor %}
     <div class="prompt-actions">

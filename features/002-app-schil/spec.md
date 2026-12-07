@@ -145,3 +145,7 @@ Dit is de eerste code van het project. De technische keuzes staan in [architectu
 - 2026-11-11 – op verzoek van de gebruiker: "Werkruimte" vervalt in het kruimelpad en de uitleg bij het ⓘ-icoon vervalt helemaal; de uitlegteksten zijn uit de code gehaald (F8)
 - 2026-11-11 – op verzoek van de gebruiker: op het Overzicht vervallen de datum en de subkop "Studentenoverzicht"; "Beheer" en de titel hebben dezelfde lettergrootte, met de ouder gedempt en de huidige pagina halfvet in plaats van een klein kopje in hoofdletters (F8)
 - 2026-11-11 – aangepast door [spec 027](../027-beheerbalk/spec.md): op de Beheer-pagina's staat de primaire knop in de beheerbalk (F8)
+- 2026-12-07 – F6 en F7: de gebruiker en zijn menu staan nu rechtsboven achter de avatar, met de Portflow-foto ([spec 064](../064-gebruikersmenu-rechtsboven/spec.md))
+- 2026-12-07 – F17: Instellingen staat niet meer in de zijbalk maar in het gebruikersmenu; de zijbalk kan inklappen ([spec 065](../065-zijbalk-inklappen/spec.md))
+- 2026-12-07 – F5: het kopje "Werkruimte" vervalt ([spec 065](../065-zijbalk-inklappen/spec.md), F8)
+- 2026-12-07 – de content heeft geen maximale breedte meer ([spec 065](../065-zijbalk-inklappen/spec.md))

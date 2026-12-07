@@ -46,7 +46,7 @@
     </div>
     {% for s in data.skills %}
     <div class="evaluation-self-skill cat-line-{{ s.category }}" id="vaardigheid-{{ s.code }}" data-live="eval-self-{{ s.code }}">
-      <h3><span class="skill-code">{{ s.code }}</span> {{ s.name }}
+      <h3><span class="skill-code skill-{{ skill_category.get(s.code) }}">{{ s.code }}</span> {{ s.name }}
         <span class="muted">· vraagt {{ level_text(s.claimed) }}{% if s.self_date %} · {{ s.self_date }}{% endif %}</span></h3>
       {% if s.self_text %}<div class="evidence-text evaluation-self-text">{{ s.self_text|safe }}</div>
       {% else %}<p class="muted">Geen tekst bij de zelfevaluatie.</p>{% endif %}
@@ -72,7 +72,7 @@
   <div class="eval-tab-panel" data-tab-panel="vergelijkbaar" role="tabpanel" hidden>
     {% for s in data.skills %}
     <div class="evaluation-similar-skill cat-line-{{ s.category }}">
-      <h3><span class="skill-code">{{ s.code }}</span> {{ s.name }}</h3>
+      <h3><span class="skill-code skill-{{ skill_category.get(s.code) }}">{{ s.code }}</span> {{ s.name }}</h3>
       {{ similar_block(s.code, similar, similar_busy) }}
       {{ themes_block(s.code, similar) }}
     </div>
@@ -91,7 +91,7 @@
     {% for s in data.skills %}
     {% set own = data.draft.get(s.code) or {} %}
     <fieldset class="assessment-skill cat-line-{{ s.category }}">
-      <legend><span class="skill-code">{{ s.code }}</span> {{ s.name }}</legend>
+      <legend><span class="skill-code skill-{{ skill_category.get(s.code) }}">{{ s.code }}</span> {{ s.name }}</legend>
       <p class="muted assessment-meta">{{ s.assessor }} beoordeelt · student vraagt {{ level_text(s.claimed) }}</p>
       {# F5: the levels below each other as "N · title"; the chosen one also shows its LEF text,
          literally from docs/vaardigheden-niveaus-LEF.md #}
@@ -120,7 +120,7 @@
   <p class="muted assessment-hint">{% if r.open %}Dit verzoek staat bij een collega; je kunt het hier niet invullen.{% else %}Dit verzoek is al beoordeeld.{% endif %}</p>
   {% for s in data.skills %}
   <section class="assessment-skill cat-line-{{ s.category }}">
-    <h3><span class="skill-code">{{ s.code }}</span> {{ s.name }}</h3>
+    <h3><span class="skill-code skill-{{ skill_category.get(s.code) }}">{{ s.code }}</span> {{ s.name }}</h3>
     <p class="muted assessment-meta">{{ s.assessor }} beoordeelt · student vraagt {{ level_text(s.claimed) }}</p>
     {% for e in s.assessed_here %}
     <div class="feedback-message feedback-msg-reply">

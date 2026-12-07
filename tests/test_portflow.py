@@ -31,12 +31,16 @@ class FakeApi:
     def __init__(self):
         self.valid = set()
         self.status_for_unknown = 401
+        self.picture = None   # spec 064: (media type, bytes) or None
 
     def check_token(self, token):
         return 200 if token in self.valid else self.status_for_unknown
 
     def own_name(self, token, portfolio_id):
         return "Anna van der Berg"
+
+    def own_picture(self, token, portfolio_id):
+        return self.picture
 
     def own_portfolio_error(self, token, portfolio_id):
         return None if portfolio_id == "23588" else "Niet je eigen portfolio."
@@ -130,6 +134,33 @@ class TestConnect(ConnectionTestCase):
         names = [r["name"] for r in conn.execute("SELECT name FROM staff")]
         conn.close()
         self.assertIn("Anna van der Berg", names)
+
+    def test_connect_saves_picture_and_keeps_it_when_download_fails(self):  # spec 064, F3, F4
+        self.api.picture = ("image/png", b"\x89PNG-eerste")
+        self.browser.script = [self.ok()]
+        self.conn.connect()
+        self.assertEqual(self.conn.user_picture(), ("image/png", b"\x89PNG-eerste"))
+        first = self.conn.status()["user_picture"]
+        self.assertTrue(first)
+        self.api.picture = ("image/jpeg", b"jpeg-nieuw")   # F4: a new picture in Portflow
+        self.browser.script = [self.ok()]
+        self.conn.connect()
+        self.assertEqual(self.conn.user_picture(), ("image/jpeg", b"jpeg-nieuw"))
+        self.assertNotEqual(self.conn.status()["user_picture"], first)
+        self.api.picture = None   # download failed: the old picture stays
+        self.browser.script = [self.ok()]
+        self.conn.connect()
+        self.assertEqual(self.conn.user_picture(), ("image/jpeg", b"jpeg-nieuw"))
+
+    def test_start_up_with_valid_token_fetches_picture(self):  # spec 064, F4
+        token = self.fresh_token()
+        self.store.save(token)
+        db.set_setting(self.database, "portflow_portfolio_id", "23588")
+        self.api.picture = ("image/png", b"\x89PNG-start")
+        self.conn.start_up()
+        self.assertEqual(self.conn.state, State.CONNECTED)
+        self.assertEqual(self.browser.calls, [])   # no login needed
+        self.assertEqual(self.conn.user_picture(), ("image/png", b"\x89PNG-start"))
 
     def test_only_one_attempt_at_a_time(self):  # F3
         started = threading.Event()
@@ -339,7 +370,33 @@ class TestRoutes(ConnectionTestCase):
         html = self.client.get("/").get_data(as_text=True)
         self.assertIn("Ingelogd als", html)
         self.assertIn("Verbinding verbreken", html)
-        self.assertIn("AB", html)  # initials in the sidebar
+        self.assertIn("AB", html)  # initials in the top bar
+
+    def test_user_menu_in_top_bar(self):  # spec 064, F1, F2
+        html = self.client.get("/").get_data(as_text=True)
+        sidebar = html[html.index('<aside class="sidebar">'):html.index("</aside>")]
+        self.assertNotIn("Dashboard afsluiten", sidebar)
+        self.assertNotIn("Namen verbergen", sidebar)
+        topbar = html[html.index('<header class="topbar">'):html.index("</header>")]
+        self.assertIn('id="user-menu"', topbar)
+        for text in ("Gebruiker", "Namen verbergen", "Dashboard afsluiten", "Versie "):
+            self.assertIn(text, topbar)
+        self.conn.paste_token(self.fresh_token(), "23588")
+        topbar = self.client.get("/").get_data(as_text=True).split('<header class="topbar">')[1].split("</header>")[0]
+        self.assertIn('<p class="user-menu-name" id="user-menu-name">', topbar)
+        self.assertIn("Anna van der Berg", topbar)
+
+    def test_picture_in_top_bar(self):  # spec 064, F3
+        self.assertEqual(self.client.get("/portflow/foto").status_code, 404)
+        self.conn.paste_token(self.fresh_token(), "23588")
+        self.assertNotIn("avatar-photo", self.client.get("/").get_data(as_text=True))   # no picture: initials
+        self.api.picture = ("image/png", b"\x89PNG-foto")
+        self.conn.paste_token(self.fresh_token(), "23588")
+        html = self.client.get("/").get_data(as_text=True)
+        self.assertRegex(html, r'<img class="avatar avatar-photo" src="/portflow/foto\?v=[0-9a-f]+"')
+        response = self.client.get("/portflow/foto")
+        self.assertEqual((response.status_code, response.mimetype, response.data), (200, "image/png", b"\x89PNG-foto"))
+        self.assertIn("avatar-photo", self.client.get("/portflow/status").get_json()["avatar_html"])
 
     def test_expired_banner(self):  # F10
         self.conn._set_token(self.fresh_token(), NOW - timedelta(minutes=1))

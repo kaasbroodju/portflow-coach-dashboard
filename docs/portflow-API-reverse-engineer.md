@@ -292,6 +292,13 @@ curl -s "https://portfolio.drieam.app/api/v1/portfolios/23588" \
 zijn vermoedelijk meer velden in de echte respons (bv. goal-samenvattingen), maar die
 worden door deze scripts niet gelezen.
 
+**Gecontroleerd op 2026-12-07:** `user` bevat `id`, `name`, `current_role`, `user_type`,
+`lms_id`, `pronouns`, `custom_pronouns` en `profile_picture_url`. Die laatste is een
+pre-signed S3-link (host `portflow-euw1-production-storage.s3.eu-west-1.amazonaws.com`,
+`X-Amz-Expires=1800`, dus 30 minuten geldig) naar de profielfoto, bijvoorbeeld een PNG.
+Het dashboard downloadt de foto zonder token en slaat de afbeelding zelf op
+([spec 064](../features/064-gebruikersmenu-rechtsboven/spec.md)).
+
 ---
 
 ### 4.4 `GET /portfolios/{portfolio_id}/goals` — doelen/vaardigheden/beroepstaken

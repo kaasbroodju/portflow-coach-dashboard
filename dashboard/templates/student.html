@@ -42,7 +42,7 @@
       </span>
       <span class="to-review-skills">
         {% if r.full_assessment %}<span class="mark-assessment">Assessment ingeleverd</span>
-        {% else %}{% for code in r.skills %}<span class="skill-code" title="{{ skill_names[code] }}">{{ code }}</span>{% endfor %}{% endif %}
+        {% else %}{% for code in r.skills %}<span class="skill-code skill-{{ skill_category.get(code) }}" title="{{ skill_names[code] }}">{{ code }}</span>{% endfor %}{% endif %}
       </span>
       <span class="to-review-date">{% if r.submitted_text %}ingediend {{ r.submitted_text }}{% endif %}</span>
       <span class="to-review-waiting">{{ r.waiting }}</span>
@@ -68,7 +68,7 @@
       <span class="to-review-skills assessed-skills">
         {% if r.full_assessment %}<span class="mark-assessment">Assessment</span>{% endif %}
         {% for sk in r.skills %}<span class="assessed-skill" title="{{ skill_names[sk.code] }}: {% if sk.level is none %}zonder niveau{% else %}niveau {{ sk.level }}{% endif %}, door {{ sk.assessor }}{% if not sk.counts %} · telt niet mee{% endif %}">
-          <span class="skill-code">{{ sk.code }}</span>{% if sk.level is none %}<span class="muted assessed-none">zonder niveau</span>{% else %}<span class="level assessed-level">{{ sk.level }}</span>{% endif %}{% if not sk.counts %}<span class="muted assessed-not-counted">telt niet mee</span>{% endif %}</span>{% endfor %}
+          <span class="skill-code skill-{{ skill_category.get(sk.code) }}">{{ sk.code }}</span>{% if sk.level is none %}<span class="muted assessed-none">zonder niveau</span>{% else %}<span class="level assessed-level">{{ sk.level }}</span>{% endif %}{% if not sk.counts %}<span class="muted assessed-not-counted">telt niet mee</span>{% endif %}</span>{% endfor %}
       </span>
       <span class="to-review-date">beoordeeld {{ r.assessed_text }}{% if r.submitted_text %}<br><span class="muted">ingediend {{ r.submitted_text }}</span>{% endif %}</span>
     </a></li>

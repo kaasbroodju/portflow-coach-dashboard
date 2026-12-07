@@ -131,6 +131,9 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 061 | [AI-overzicht in plaats van niveau-advies](061-ai-overzicht/spec.md) | `in bouw` (gebouwd en getest; nog te proberen met een echt model) |
 | 062 | [Thema's beheren](062-themas-beheren/spec.md) | `in bouw` (gebouwd en getest met nepmodel; grens nog te proberen met echte gegevens) |
 | 063 | [Live bijwerken zonder polling (SSE)](063-live-updates-sse/spec.md) | `in bouw` (gebouwd en getest; herstarten, uurlijkse ronde met echte gegevens en een echte update nog te proberen) |
+| 064 | [Gebruikersmenu rechtsboven met Portflow-foto](064-gebruikersmenu-rechtsboven/spec.md) | `klaar` (nog niet in de browser bekeken) |
+| 065 | [Zijbalk inklappen](065-zijbalk-inklappen/spec.md) | `klaar` (hover alleen nagebootst in screenshots) |
+| 066 | [Vaardigheidsbadges in de LEF-kleur](066-vaardigheidsbadges-kleur/spec.md) | `klaar` |
 
 ## Kandidaten
 

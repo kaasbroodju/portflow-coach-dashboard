@@ -44,6 +44,9 @@ class FakeApi:
     def own_name(self, token, portfolio_id):
         return "Anna Coach"
 
+    def own_picture(self, token, portfolio_id):
+        return None
+
     def shared_with_me(self, token):
         return self.shares_status, self.shares
 
