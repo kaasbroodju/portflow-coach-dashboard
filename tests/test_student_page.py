@@ -126,7 +126,7 @@ class TestPage(StudentPageCase):
         section = self.html().split('id="student-open-title"')[1]
         self.assertIn("Eindassessment", section)
         self.assertIn("Assessment ingeleverd", section)
-        self.assertNotIn('class="skill-code"', section)
+        self.assertNotIn('class="skill-code', section)
 
     def test_empty_states(self):   # F6
         html = self.html()

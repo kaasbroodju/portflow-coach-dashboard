@@ -8,6 +8,8 @@ pages only read `status()`. The token itself never leaves this module and the
 TokenStore.
 """
 
+import base64
+import hashlib
 import threading
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
@@ -50,6 +52,7 @@ S_CANVAS_URL = "portflow_canvas_url"
 S_ALWAYS_VISIBLE = "portflow_always_visible"
 S_PORTFOLIO_ID = "portflow_portfolio_id"
 S_USER_NAME = "portflow_user_name"
+S_USER_PICTURE = "portflow_user_picture"   # spec 064: "<media type>;<base64>"
 S_LAST_REFRESH = "portflow_last_refresh"
 S_LAST_REFRESH_KIND = "portflow_last_refresh_kind"
 
@@ -73,6 +76,11 @@ def initials(name: str | None) -> str:
     parts = [p for p in (name or "").replace("-", " ").split() if p.lower() not in skip]
     letters = [p[0].upper() for p in parts if p[0].isalpha()]
     return "".join(letters[:1] + letters[1:][-1:])
+
+
+def picture_version(stored: str | None) -> str | None:
+    """Short fingerprint of the stored picture (spec 064): changes the image address when it changes."""
+    return hashlib.sha1(stored.encode()).hexdigest()[:10] if stored else None
 
 
 def remaining(until: datetime, now: datetime) -> str:
@@ -145,6 +153,9 @@ class PortflowConnection:
         if token and expiry and expiry > self.now():
             self._set_token(token, expiry)
             self.state = State.CONNECTED
+            portfolio_id = self.setting(S_PORTFOLIO_ID)
+            if portfolio_id:   # spec 064, F4: also at start-up, when no new login is needed
+                self.spawn(lambda: self._save_picture(token, portfolio_id))
             self._connected()
         elif token:
             self._set_token(token, expiry)
@@ -310,6 +321,7 @@ class PortflowConnection:
             "user_name": self.user_name,
             "browser": self.browser_name(),                     # spec 045, F8
             "user_initials": initials(self.user_name),
+            "user_picture": picture_version(self.setting(S_USER_PICTURE)),   # spec 064
             "portfolio_id": self.setting(S_PORTFOLIO_ID),
             "valid_until": local_time(self.expires, now) if valid else None,
             "remaining": remaining(self.expires, now) if valid else None,
@@ -374,10 +386,28 @@ class PortflowConnection:
             if name:
                 db.set_setting(self.database, S_USER_NAME, name)
                 db.add_user_as_coach(self.database, name)
+            self._save_picture(result.token, portfolio_id)
         db.set_setting(self.database, S_LAST_REFRESH, self.now().isoformat())
         db.set_setting(self.database, S_LAST_REFRESH_KIND, kind)
         self.state, self.message = State.CONNECTED, None
         self._connected()
+
+    def _save_picture(self, token: str, portfolio_id: str) -> None:
+        """Spec 064, F4: fetched again at every (re)connect; a failed download keeps the old one."""
+        picture = self.api.own_picture(token, portfolio_id)
+        if picture:
+            media_type, body = picture
+            db.set_setting(self.database, S_USER_PICTURE, f"{media_type};{base64.b64encode(body).decode()}")
+
+    def user_picture(self) -> tuple[str, bytes] | None:
+        value = self.setting(S_USER_PICTURE)
+        if not value or ";" not in value:
+            return None
+        media_type, data = value.split(";", 1)
+        try:
+            return media_type, base64.b64decode(data)
+        except ValueError:
+            return None
 
     def _connected(self) -> None:
         if self.after_connect:

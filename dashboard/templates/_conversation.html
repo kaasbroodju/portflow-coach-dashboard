@@ -1,7 +1,7 @@
 {# Building blocks of the side panel (specs 035, 036, 037). #}
 {% macro evidence_head(t) %}
   <p class="feedback-evidence"><strong>{{ t.evidence }}</strong>{% if t.kind %} <span class="muted">({{ t.kind }})</span>{% endif %}
-    {% for code in t.skills %}<span class="skill-code" title="{{ skill_names[code] }}">{{ code }}</span>{% endfor %}</p>
+    {% for code in t.skills %}<span class="skill-code skill-{{ skill_category.get(code) }}" title="{{ skill_names[code] }}">{{ code }}</span>{% endfor %}</p>
   {% if t.raw_kind == "free_text" %}{# spec 036, F1: the text of the evidence comes first #}
   <div class="feedback-message feedback-msg-evidence">
     <p class="feedback-meta">Bewijsstuk (tekst)</p>
@@ -86,7 +86,7 @@
   {% endif %}
   {% for s in r.skills %}
   <section class="evaluation-skill">
-    <h3 class="evaluation-skill-title"><span class="skill-code">{{ s.code }}</span> {{ s.name }}</h3>
+    <h3 class="evaluation-skill-title"><span class="skill-code skill-{{ skill_category.get(s.code) }}">{{ s.code }}</span> {{ s.name }}</h3>
     {% for e in s.self %}
     <div class="feedback-message feedback-msg-request">
       <p class="feedback-meta"><strong>{{ e.author }}</strong> · zelfevaluatie{% if e.level %} · niveau {{ e.level }}{% endif %}{% if e.date %} · {{ e.date }}{% endif %}</p>

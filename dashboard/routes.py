@@ -63,7 +63,8 @@ PAGES = [
      "placeholder": None},
     {"endpoint": "settings", "path": "/instellingen", "label": "Instellingen", "icon": "sliders",
      "title": "Instellingen",
-     "placeholder": None},
+     "placeholder": None,
+     "sidebar": False},   # spec 065, F1: in the user menu at the top right
 ]
 # Spec 002, F17: the management pages sit in one collapsible group "Beheer", in this order.
 MENU_ORDER = ["overview", "evaluations", "notes",   # spec 058, F1: after Evaluaties, not under Beheer
@@ -123,6 +124,7 @@ def shell_context():
         "app_version": VERSION,                                              # spec 020, R1
         "beta": current_app.extensions["updater"].beta(),                    # spec 020, B7
         "hide_names": hide_names.is_on(),                                    # spec 033
+        "sidebar_collapsed": db.get_setting(current_app.config["DATABASE"], db.S_SIDEBAR_COLLAPSED) == "1",   # spec 065
         "browser_missing": browsers.dashboard_choice(current_app.config["DATABASE"]).missing,   # spec 045, F10
     }
 
@@ -401,6 +403,17 @@ def save_week_kinds():
 def toggle_names():
     """Spec 033, F1: switch hiding the names of students on or off (until a restart, F6)."""
     hide_names.set_on(current_app._get_current_object(), request.form.get("aan") == "1")
+    target = request.form.get("next") or ""
+    return redirect(target if target.startswith("/") and not target.startswith("//") else url_for("pages.overview"))
+
+
+@bp.post("/zijbalk")
+def toggle_sidebar():
+    """Spec 065, F2, F6, F7: collapse or expand the sidebar; app.js sends it without reloading."""
+    db.set_setting(current_app.config["DATABASE"], db.S_SIDEBAR_COLLAPSED,
+                   "1" if request.form.get("ingeklapt") == "1" else "0")
+    if request.headers.get("X-Fetch") == "1":
+        return "", 204
     target = request.form.get("next") or ""
     return redirect(target if target.startswith("/") and not target.startswith("//") else url_for("pages.overview"))
 

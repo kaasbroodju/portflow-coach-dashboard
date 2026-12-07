@@ -1,7 +1,9 @@
-{# Avatar in the top bar (spec 003, F2). #}
+{# Avatar in the top bar (spec 003, F2): the Portflow picture, otherwise initials (spec 064, F3). #}
 {% from "_icons.html" import icon %}
-{% if portflow.user_name %}
+{% if portflow.user_picture %}
+<img class="avatar avatar-photo" src="{{ url_for('portflow.picture', v=portflow.user_picture) }}" alt="" title="{{ portflow.user_name or 'Gebruiker' }}">
+{% elif portflow.user_name %}
 <span class="avatar" title="{{ portflow.user_name }}">{{ portflow.user_initials }}</span>
 {% else %}
-<span class="avatar avatar-neutral">{{ icon("user") }}</span>
+<span class="avatar avatar-neutral" title="Gebruiker">{{ icon("user") }}</span>
 {% endif %}

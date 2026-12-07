@@ -177,14 +177,14 @@ const live = (() => {
     }
   }
 
+  // The Portflow status panel and the user menu (spec 064) close on Escape or a click outside.
   function closePanelOnEscapeOrOutsideClick() {
+    const panels = () => [statusEl(), document.getElementById("user-menu")].filter((p) => p?.open);
     document.addEventListener("keydown", (event) => {
-      const panel = statusEl();
-      if (event.key === "Escape" && panel?.open) panel.open = false;
+      if (event.key === "Escape") panels().forEach((panel) => { panel.open = false; });
     });
     document.addEventListener("click", (event) => {
-      const panel = statusEl();
-      if (panel?.open && !panel.contains(event.target)) panel.open = false;
+      panels().forEach((panel) => { if (!panel.contains(event.target)) panel.open = false; });
     });
   }
 
@@ -268,7 +268,7 @@ const live = (() => {
     if (fingerprint !== null && status.fingerprint !== fingerprint && !typing) {
       replace("portflow-status", status.status_html, true);
       replace("portflow-banner", status.banner_html);
-      replace("sidebar-user", status.user_html);
+      replace("user-menu-name", status.user_html);
       replace("topbar-avatar", status.avatar_html);
       updateRefresh(status.refresh_html);
       fillNext(["portflow-status", "portflow-banner", "refresh"]);
@@ -279,6 +279,29 @@ const live = (() => {
   if (statusEl()) {
     closePanelOnEscapeOrOutsideClick();
     live.on("portflow", apply);
+  }
+
+  // Spec 065, F2: collapse or expand the sidebar without reloading the page; the server remembers it (F6).
+  const sidebarToggle = document.querySelector("[data-sidebar-toggle]");
+  if (sidebarToggle) {
+    const shell = document.getElementById("shell");
+    const sidebar = sidebarToggle.closest(".sidebar");
+    sidebarToggle.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const collapse = !shell.classList.contains("is-collapsed");
+      shell.classList.toggle("is-collapsed", collapse);
+      // F4: do not open over the content again until the mouse has left the sidebar.
+      if (collapse) shell.classList.add("is-resting");
+      const button = sidebarToggle.querySelector("button");
+      button.setAttribute("aria-expanded", collapse ? "false" : "true");
+      button.title = collapse ? "Uitklappen" : "Inklappen";
+      button.blur();
+      const data = new FormData(sidebarToggle);
+      data.set("ingeklapt", collapse ? "1" : "0");
+      fetch(sidebarToggle.action, { method: "POST", body: data, headers: { "X-Fetch": "1" } }).catch(() => {});
+      sidebarToggle.querySelector("input[name=ingeklapt]").value = collapse ? "0" : "1";   // the next click does the opposite
+    });
+    sidebar.addEventListener("mouseleave", () => shell.classList.remove("is-resting"));
   }
 
   // Spec 041 (before: spec 019, F14): "Verversen" fetches only the students on the screen: the list

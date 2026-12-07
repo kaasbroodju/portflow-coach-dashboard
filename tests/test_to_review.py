@@ -138,7 +138,13 @@ class TestList(ToReviewCase):
         self.assertTrue(r["full_assessment"])
         section = self.html().split('id="to-review-title"')[1]
         self.assertIn("Assessment ingeleverd", section)
-        self.assertNotIn('class="skill-code"', section)
+        self.assertNotIn('class="skill-code', section)
+
+    def test_skill_badges_in_category_colour(self):   # spec 066, F1
+        self.request(1, 1, skills=("KO", "PL", "RE"))
+        section = self.html().split('id="to-review-title"')[1]
+        for code, category in (("KO", "product"), ("PL", "social"), ("RE", "personal")):
+            self.assertRegex(section, rf'<span class="skill-code skill-{category}" title="[^"]+">{code}</span>')
 
     def test_waiting_text(self):   # F1
         self.assertEqual([requests_to_review.waiting_text(d) for d in (0, 1, 5)], ["vandaag", "1 dag", "5 dagen"])

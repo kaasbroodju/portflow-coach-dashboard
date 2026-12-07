@@ -42,7 +42,7 @@
 
 {% for s in skills %}
 <section class="card theme-skill" id="thema-{{ s.code }}">
-  <h2><span class="skill-code">{{ s.code }}</span> {{ s.name }} <span class="muted theme-kind">· {% if s.own %}jouw thema's{% elif s.themes %}automatisch voorstel{% else %}nog geen thema's{% endif %}</span></h2>
+  <h2><span class="skill-code skill-{{ skill_category.get(s.code) }}">{{ s.code }}</span> {{ s.name }} <span class="muted theme-kind">· {% if s.own %}jouw thema's{% elif s.themes %}automatisch voorstel{% else %}nog geen thema's{% endif %}</span></h2>
   {% if not s.themes and not s.own %}
   <p class="muted">{% if not s.enough %}Nog te weinig beoordelingen voor een automatisch voorstel ({{ s.count }} van de minstens 10).{% else %}Het voorstel wordt gemaakt bij de volgende keer bijwerken.{% endif %} Je kunt wel zelf een thema toevoegen.</p>
   {% endif %}

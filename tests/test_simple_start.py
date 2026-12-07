@@ -57,6 +57,9 @@ class FakeApi:
     def own_name(self, token, portfolio_id):
         return "Marieke Ploeg"
 
+    def own_picture(self, token, portfolio_id):
+        return None
+
     def goals(self, token, portfolio_id, **retry):
         self.fetched.append(portfolio_id)
         return 200, GOALS

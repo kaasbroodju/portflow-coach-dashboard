@@ -2,7 +2,7 @@
 
 from urllib.parse import urlencode
 
-from flask import Blueprint, current_app, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, current_app, jsonify, redirect, render_template, request, url_for
 
 bp = Blueprint("portflow", __name__, url_prefix="/portflow")
 
@@ -47,14 +47,25 @@ def live_status(next_path: str = "/", raw: tuple[dict, dict] | None = None) -> d
         fetch_round=fetch["round"],
         fetch_students=fetch["fetched"],
         fingerprint="|".join(str(portflow[k]) for k in
-                             ("state", "sub", "message", "user_name", "last_refresh", "busy"))
+                             ("state", "sub", "message", "user_name", "user_picture", "last_refresh", "busy"))
                     + "|" + fetch["text"] + str(fetch["can_start"]),
         status_html=render_template("_portflow_status.html", **context),
         refresh_html=render_template("_refresh.html", **context),
         banner_html=render_template("_portflow_banner.html", **context),
-        user_html=render_template("_sidebar_user.html", **context),
+        user_html=render_template("_user_menu_name.html", **context),
         avatar_html=render_template("_topbar_avatar.html", **context),
     )
+
+
+@bp.get("/foto")
+def picture():
+    """Spec 064, F3: the user's own Portflow picture, served from the local database."""
+    found = connection().user_picture()
+    if not found:
+        abort(404)
+    media_type, body = found
+    # The address carries a version (?v=...), so the browser may keep it.
+    return Response(body, mimetype=media_type, headers={"Cache-Control": "private, max-age=31536000"})
 
 
 @bp.post("/verbinden")

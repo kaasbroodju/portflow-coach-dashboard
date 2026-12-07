@@ -74,10 +74,10 @@
     {% for s in advice.skills %}
     <article class="ai-advice-skill">
       {% if not s.legacy %}
-      <h3><span class="skill-code">{{ s.code }}</span> {{ s.name }}{% if advice_assessors.get(s.code) %} <span class="muted">· {{ advice_assessors[s.code] }}</span>{% endif %}</h3>
+      <h3><span class="skill-code skill-{{ skill_category.get(s.code) }}">{{ s.code }}</span> {{ s.name }}{% if advice_assessors.get(s.code) %} <span class="muted">· {{ advice_assessors[s.code] }}</span>{% endif %}</h3>
       <div class="ai-md">{{ s.text|markdown }}</div>{# spec 059 #}
       {% else %}
-      <h3><span class="skill-code">{{ s.code }}</span> {{ s.name }}
+      <h3><span class="skill-code skill-{{ skill_category.get(s.code) }}">{{ s.code }}</span> {{ s.name }}
         {% if s.own %}<span class="ai-advice-own" title="Jouw oordeel">jij: niveau {{ s.own.level }}</span>{% endif %}
         <span class="ai-advice-level{% if not s.own %} is-alone{% endif %}" title="Voorgesteld niveau (AI)">advies: niveau {{ s.level }}</span></h3>
       <div class="ai-md">{{ s.reasoning|markdown }}</div>{# spec 059 #}

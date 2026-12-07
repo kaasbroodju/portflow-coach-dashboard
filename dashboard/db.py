@@ -550,6 +550,9 @@ def _migrate_student_guilds(conn: sqlite3.Connection, student_columns: set[str])
         conn.execute("DROP TABLE student_secondary_roles")
 
 
+S_SIDEBAR_COLLAPSED = "sidebar_collapsed"   # spec 065, F6: "1" = collapsed
+
+
 def get_setting(path: str, key: str, default: str | None = None) -> str | None:
     """Read a setting; usable outside a request (for example in a background thread)."""
     conn = connect(path)

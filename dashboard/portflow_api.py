@@ -13,6 +13,7 @@ TIMEOUT_S = 15
 RETRIES = 3        # architectuur.md#portflow-api: other errors get 3 attempts
 RETRY_DELAY_S = 5.0
 SHARES_PAGE_SIZE = 50
+PICTURE_MAX_BYTES = 1_000_000   # spec 064: larger pictures are not kept
 PAGE_SIZE = 50     # get_all_pages: a shorter page is the last one (spec 047)
 
 
@@ -53,17 +54,46 @@ def own_portfolio(token: str, portfolio_id: str) -> tuple[int, dict | None]:
     return status, data if isinstance(data, dict) else None
 
 
-def own_name(token: str, portfolio_id: str) -> str | None:
-    """Name of the logged-in user, read from their own portfolio."""
+def _own_user(token: str, portfolio_id: str) -> dict | None:
     status, data = own_portfolio(token, portfolio_id)
     if status != 200 or not data:
         return None
-    user = data.get("user") or {}
+    user = data.get("user")
+    return user if isinstance(user, dict) else {}
+
+
+def own_name(token: str, portfolio_id: str) -> str | None:
+    """Name of the logged-in user, read from their own portfolio."""
+    user = _own_user(token, portfolio_id)
+    if user is None:
+        return None
     for key in ("name", "full_name", "email"):
         value = user.get(key)
         if isinstance(value, str) and value.strip():
             return value.strip()
     return None
+
+
+def own_picture(token: str, portfolio_id: str) -> tuple[str, bytes] | None:
+    """Spec 064, F3: the profile picture of the logged-in user as (media type, bytes).
+
+    `profile_picture_url` is a temporary pre-signed S3 link, so the picture itself is
+    downloaded. The token is not sent to S3. None if there is no usable picture.
+    """
+    user = _own_user(token, portfolio_id) or {}
+    url = user.get("profile_picture_url")
+    if not isinstance(url, str) or not url.startswith("https://"):
+        return None
+    request = urllib.request.Request(url, headers={"Accept": "image/*", "User-Agent": "Mozilla/5.0"})
+    try:
+        with _opener.open(request, timeout=TIMEOUT_S) as response:
+            media_type = response.headers.get_content_type()
+            body = response.read(PICTURE_MAX_BYTES + 1)
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return None
+    if not media_type.startswith("image/") or not body or len(body) > PICTURE_MAX_BYTES:
+        return None
+    return media_type, body
 
 
 def own_portfolio_error(token: str, portfolio_id: str) -> str | None:

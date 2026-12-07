@@ -9,20 +9,20 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body class="scheme-{{ level_scheme or 'openict' }}"{% if submitted_css %} style="{{ submitted_css }}"{% endif %}>{# spec 046, F9 #}
-<div class="shell">
+<div class="shell{% if sidebar_collapsed %} is-collapsed{% endif %}" id="shell">{# spec 065 #}
   <aside class="sidebar">
     <a class="wordmark" href="{{ url_for('pages.overview') }}" aria-label="Portflow coach dashboard">
-      <span class="wordmark-name"><span class="wordmark-prompt">&gt;_</span> portflow</span>
-      <span class="wordmark-sub">coach dashboard</span>
+      <span class="wordmark-name"><span class="wordmark-prompt">&gt;_</span><span class="nav-label"> portflow</span></span>
+      <span class="wordmark-sub nav-label">coach dashboard</span>
     </a>
 
-    <p class="eyebrow sidebar-eyebrow">Werkruimte</p>
     <nav aria-label="Hoofdmenu">
       {% macro nav_link(item) -%}
           <a class="nav-item{% if item.endpoint == active %} is-active{% endif %}"
              href="{{ url_for('pages.' + item.endpoint) }}"
+             title="{{ item.label }}"{# spec 065: the name next to an icon without label #}
              {% if item.endpoint == active %}aria-current="page"{% endif %}>
-            {{ icon(item.icon) }}<span>{{ item.label }}</span>
+            {{ icon(item.icon) }}<span class="nav-label">{{ item.label }}</span>
             {%- if item.endpoint == "evaluations" %}<span class="live" data-live="nav-count">{# spec 041, F7 #}
             {%- if to_review_count %}{# spec 030, F6 #}
             <span class="nav-count" title="{{ to_review_count }} evaluatieverzoek{{ 'en' if to_review_count != 1 }} wacht{{ 'en' if to_review_count != 1 }} op jouw beoordeling">{{ to_review_count }}</span>
@@ -31,14 +31,14 @@
       {%- endmacro %}
       {% set group_items = pages|selectattr("group")|list %}
       <ul class="nav">
-        {% for item in pages %}
+        {% for item in pages if item.sidebar is not sameas false %}{# spec 065, F1 #}
         {% if not item.group %}
         <li>{{ nav_link(item) }}</li>
         {% elif item is sameas group_items[0] %}
         {# Spec 002, F17: closed, except on a page inside the group. #}
         <li>
           <details class="nav-group" {% if active in group_items|map(attribute="endpoint")|list %}open{% endif %}>
-            <summary class="nav-item">{{ icon("grid") }}<span>Beheer</span><span class="nav-chevron" aria-hidden="true">›</span></summary>
+            <summary class="nav-item" title="Beheer">{{ icon("grid") }}<span class="nav-label">Beheer</span><span class="nav-chevron nav-label" aria-hidden="true">›</span></summary>
             <ul class="nav nav-sub">
               {% for sub in group_items %}<li>{{ nav_link(sub) }}</li>{% endfor %}
             </ul>
@@ -49,26 +49,16 @@
       </ul>
     </nav>
 
-    {# Spec 020, I5: the user menu with "Dashboard afsluiten". #}
-    <details class="sidebar-menu">
-      <summary class="sidebar-user" id="sidebar-user">
-        {% include "_sidebar_user.html" %}
-      </summary>
-      <div class="sidebar-menu-panel">
-        {# Spec 033: hide the names of students, for demonstrations and screenshots. #}
-        <form method="post" action="{{ url_for('pages.toggle_names') }}">
-          <input type="hidden" name="aan" value="{{ '0' if hide_names else '1' }}">
-          <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
-          <button class="sidebar-menu-item" type="submit" role="switch" aria-checked="{{ 'true' if hide_names else 'false' }}">
-            {{ icon("eye-off") }}<span>Namen verbergen</span><span class="menu-switch{% if hide_names %} is-on{% endif %}" aria-hidden="true"></span>
-          </button>
-        </form>
-        <form method="post" action="{{ url_for('updates.stop') }}">
-          <button class="sidebar-menu-item" type="submit">{{ icon("power") }}<span>Dashboard afsluiten</span></button>
-        </form>
-        <p class="sidebar-version">Versie {{ app_version }}{% if beta %} + beta {{ beta.commit[:7] }}{% endif %}</p>
-      </div>
-    </details>
+    {# Spec 065, F2, F7: collapse or expand; without JavaScript a normal form post. #}
+    <form class="sidebar-toggle-form" method="post" action="{{ url_for('pages.toggle_sidebar') }}" data-sidebar-toggle>
+      <input type="hidden" name="ingeklapt" value="{{ '0' if sidebar_collapsed else '1' }}">
+      <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+      <button class="nav-item sidebar-toggle" type="submit" aria-expanded="{{ 'false' if sidebar_collapsed else 'true' }}"
+              title="{{ 'Uitklappen' if sidebar_collapsed else 'Inklappen' }}">
+        <span class="when-expanded">{{ icon("chevrons-left") }}</span><span class="when-collapsed">{{ icon("chevrons-right") }}</span>
+        <span class="nav-label when-expanded">Inklappen</span><span class="nav-label when-collapsed">Uitklappen</span>
+      </button>
+    </form>
   </aside>
 
   <div class="main">
@@ -94,7 +84,27 @@
       </nav>
       {% include "_portflow_status.html" %}
       <div id="refresh">{% include "_refresh.html" %}</div>
-      <span id="topbar-avatar">{% include "_topbar_avatar.html" %}</span>
+      {# Spec 064 (before: bottom of the sidebar, spec 020, I5): the user menu behind the avatar. #}
+      <details class="user-menu" id="user-menu">
+        <summary aria-label="Gebruikersmenu"><span id="topbar-avatar">{% include "_topbar_avatar.html" %}</span></summary>
+        <div class="user-menu-panel">
+          <p class="user-menu-name" id="user-menu-name">{% include "_user_menu_name.html" %}</p>
+          {# Spec 065, F1: before in the sidebar. #}
+          <a class="user-menu-item{% if active == 'settings' %} is-active{% endif %}" href="{{ url_for('pages.settings') }}"{% if active == 'settings' %} aria-current="page"{% endif %}>{{ icon("sliders") }}<span>Instellingen</span></a>
+          {# Spec 033: hide the names of students, for demonstrations and screenshots. #}
+          <form method="post" action="{{ url_for('pages.toggle_names') }}">
+            <input type="hidden" name="aan" value="{{ '0' if hide_names else '1' }}">
+            <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+            <button class="user-menu-item" type="submit" role="switch" aria-checked="{{ 'true' if hide_names else 'false' }}">
+              {{ icon("eye-off") }}<span>Namen verbergen</span><span class="menu-switch{% if hide_names %} is-on{% endif %}" aria-hidden="true"></span>
+            </button>
+          </form>
+          <form method="post" action="{{ url_for('updates.stop') }}">
+            <button class="user-menu-item" type="submit">{{ icon("power") }}<span>Dashboard afsluiten</span></button>
+          </form>
+          <p class="user-menu-version">Versie {{ app_version }}{% if beta %} + beta {{ beta.commit[:7] }}{% endif %}</p>
+        </div>
+      </details>
     </header>
 
     <div id="portflow-banner">{% include "_portflow_banner.html" %}</div>
