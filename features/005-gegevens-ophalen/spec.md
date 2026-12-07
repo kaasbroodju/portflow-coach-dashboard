@@ -43,7 +43,7 @@ Het studentenoverzicht (spec 001) haalt zelf niets op; deze spec doet dat. Hoe d
 
 ### Wanneer
 
-- [x] **F5 – Alleen handmatig.** De app haalt **niet** vanzelf op: niet bij het starten en niet na het toevoegen van studenten. De pagina's tonen altijd de laatst bewaarde gegevens.
+- [x] **F5 – Alleen handmatig.** De app haalt **niet** vanzelf op: niet bij het starten en niet na het toevoegen van studenten. De pagina's tonen altijd de laatst bewaarde gegevens. *Gewijzigd 2026-12-07 door [spec 063](../063-live-updates-sse/spec.md), F7: terwijl de app draait, haalt hij elk uur vanzelf de studenten van Overzicht op.*
   - *Acceptatie:* de app start met een geldig token → er worden geen evaluaties opgehaald; na het toevoegen van 3 studenten ook niet.
 - [x] **F6 – Knop "Verversen".** In de bovenbalk staat naast de Portflow-status ([spec 003](../003-portflow-verbinden/spec.md), F12) een knop **"Verversen"**. Een klik start een ophaalronde voor alle gevolgde studenten. *Gewijzigd 2026-11-23 door [spec 041](../041-verversen-contextueel/spec.md): op een pagina met studenten alleen de studenten van het scherm.* Tijdens een ronde is de knop uitgeschakeld; een tweede ronde start niet zolang de eerste loopt.
   - *Acceptatie:* twee keer snel klikken start één ronde.

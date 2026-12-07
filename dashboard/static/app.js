@@ -1,5 +1,115 @@
 // Portflow coach dashboard: small enhancements; every page also works without JavaScript.
 
+// Spec 063: live updates over Server-Sent Events (/events). The server sends the whole state of a
+// kind ("portflow", "update", "pull", "embeddings", "export", "advice:<id>") when it changes, and
+// all of them when the connection opens. One tab (the leader) keeps the connection open and passes
+// every message on to the other tabs over a BroadcastChannel; a browser allows only six open
+// connections to the dashboard, so one per tab would block the pages from about six tabs on.
+// The leader sends a heartbeat every 2 s; a tab that hears none for 6 s becomes the leader. When two
+// tabs lead, the visible one stays (else the lowest id); a closing leader hands over at once.
+// Parts of the page use it with live.on(kind, handler); a handler gets the newest state, also a
+// state it already had, so a handler reacts to what the state is, not to the message itself.
+const live = (() => {
+  "use strict";
+  const HEARTBEAT_MS = 2000;
+  const SILENCE_MS = 6000;
+  const handlers = [];
+  const last = new Map();   // key -> the newest state of that kind
+  const matches = (prefix, key) => key === prefix || key.startsWith(`${prefix}:`);
+  const deliver = (key, data) => {
+    last.set(key, data);
+    handlers.forEach(([prefix, handler]) => {
+      if (!matches(prefix, key)) return;
+      try { handler(data, key); } catch (error) { console.error(error); }
+    });
+  };
+  const on = (prefix, handler) => {
+    handlers.push([prefix, handler]);
+    last.forEach((data, key) => { if (matches(prefix, key)) handler(data, key); });   // a part loaded later
+  };
+
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const channel = "BroadcastChannel" in window ? new BroadcastChannel("dashboard-live") : null;
+  const send = (message) => { if (channel) channel.postMessage(message); };
+  const visible = () => !document.hidden;
+  let source = null;
+  let leading = false;
+  let beat = null;
+  let claim = null;
+  let heard = 0;   // when the last heartbeat of a leader came in
+
+  const pass = (key, data) => { deliver(key, data); send({ type: "event", key, data }); };
+  const open = () => {
+    source = new EventSource("/events");
+    source.onmessage = (event) => {
+      const message = JSON.parse(event.data);
+      pass(message.key, message.data);
+    };
+    source.onopen = () => pass("connection", { up: true });
+    source.onerror = () => {
+      pass("connection", { up: false });
+      // The browser tries again by itself, except after an answer that is not an event stream.
+      if (source && source.readyState === EventSource.CLOSED) {
+        source = null;
+        setTimeout(() => { if (leading && !source) open(); }, 3000);
+      }
+    };
+  };
+  const heartbeat = () => send({ type: "beat", id, visible: visible() });
+  const lead = () => {
+    clearTimeout(claim);
+    claim = null;
+    if (leading) return;
+    leading = true;
+    open();
+    heartbeat();
+    beat = setInterval(heartbeat, HEARTBEAT_MS);
+  };
+  const follow = () => {
+    if (!leading) return;
+    leading = false;
+    clearInterval(beat);
+    if (source) source.close();
+    source = null;
+    heard = Date.now();
+  };
+  const claimSoon = (spread) => {
+    if (leading || claim) return;
+    claim = setTimeout(lead, Math.random() * spread);
+  };
+  // The other leader stays when it is visible and this tab is not; with equal visibility the lowest id.
+  const otherWins = (message) => (message.visible !== visible() ? message.visible : message.id < id);
+
+  if (!channel) {
+    lead();
+  } else {
+    channel.onmessage = ({ data: message }) => {
+      if (message.type === "beat") {
+        heard = Date.now();
+        clearTimeout(claim);
+        claim = null;
+        if (leading && message.id !== id && otherWins(message)) follow();
+      } else if (message.type === "event") {
+        deliver(message.key, message.data);
+      } else if (message.type === "hello" && leading) {
+        heartbeat();   // there is a leader: the new tab need not claim
+        last.forEach((data, key) => send({ type: "event", key, data }));
+      } else if (message.type === "bye" && !leading) {
+        heard = 0;
+        claimSoon(300);
+      }
+    };
+    setInterval(() => { if (!leading && Date.now() - heard > SILENCE_MS) claimSoon(1000); }, 1000);
+    window.addEventListener("pagehide", () => { if (leading) { send({ type: "bye", id }); follow(); } });
+    window.addEventListener("pageshow", (event) => { if (event.persisted) send({ type: "hello", id }); });
+    // Back to this tab: ask for the newest state (F6).
+    document.addEventListener("visibilitychange", () => { if (visible() && !leading) send({ type: "hello", id }); });
+    send({ type: "hello", id });
+    claim = setTimeout(lead, 300 + Math.random() * 300);   // nobody answered: lead
+  }
+  return { on };
+})();
+
 (() => {
   "use strict";
 
@@ -108,77 +218,67 @@
     }
   }
 
-  let pollTimer = null;
-  let polling = false;
-  let pollAgain = false;   // a check was asked for while one was running: do it right after
+  // Spec 063: the forms in these parts return to the page they were sent from; the server makes the
+  // same HTML for every tab, so the "next" fields get the path of this tab here.
+  function fillNext(ids) {
+    ids.forEach((id) => {
+      document.getElementById(id)?.querySelectorAll("input[name=next]").forEach((input) => { input.value = location.pathname; });
+    });
+  }
 
-  async function poll() {
-    if (polling) { pollAgain = true; return; }
-    polling = true;
-    clearTimeout(pollTimer);
-    let delay = 60000;
-    try {
-      const path = encodeURIComponent(location.pathname);
-      const response = await fetch(`/portflow/status?pad=${path}`, { headers: { Accept: "application/json" } });
-      const status = await response.json();
-      delay = status.poll_ms;
-
-      // "Uit Portflow kiezen" (spec 004, F5): once a login/refresh attempt that was
-      // running finishes (success or failure), reload so the page shows the result
-      // (the share list, or an updated message) without an extra click.
-      const busyNow = status.state === "logging_in" || status.state === "refreshing";
-      if (reloadWatchEl() && wasBusy === true && !busyNow) {
-        location.reload();
-        return;
-      }
-      wasBusy = busyNow;
-
-      // Spec 041, F7: which students of this round are done. On the first check after loading a
-      // page, only a Verversen of the last ten minutes counts (the page may be its result).
-      const firstCheck = liveRound === null;
-      const recent = Date.now() - Number(sessionStorage.getItem(REFRESH_KEY) || 0) < 600000;
-      if (firstCheck || status.fetch_round !== liveRound) {
-        liveDone = new Set(firstCheck && !recent ? status.fetch_students : []);
-        liveRound = status.fetch_round;
-      }
-      const roundEnded = !status.fetch_running && (wasFetching === true || (firstCheck && recent && status.fetch_round));
-      wasFetching = status.fetch_running;
-
-      // Spec 005, F9: a page without students (nothing fetched yet) reloads once the round is done.
-      if (roundEnded && document.querySelector("[data-reload-after-fetch]")) {
-        sessionStorage.removeItem(REFRESH_KEY);
-        location.reload();
-        return;
-      }
-      const onPage = pageStudents();
-      const fresh = status.fetch_students.filter((id) => !liveDone.has(id));
-      fresh.forEach((id) => liveDone.add(id));
-      if (fresh.some((id) => onPage.has(id))) liveUpdate(false);
-      if (roundEnded) {
-        sessionStorage.removeItem(REFRESH_KEY);
-        liveUpdate(true);   // also the parts about more students: Te beoordelen, the counter in the menu
-      }
-
-      const typing = statusEl()?.contains(document.activeElement) && document.activeElement.matches("input, textarea");
-      if (fingerprint !== null && status.fingerprint !== fingerprint && !typing) {
-        replace("portflow-status", status.status_html, true);
-        replace("portflow-banner", status.banner_html);
-        replace("sidebar-user", status.user_html);
-        replace("topbar-avatar", status.avatar_html);
-        updateRefresh(status.refresh_html);
-      }
-      if (!typing) fingerprint = status.fingerprint;
-    } catch {
-      // The app may be restarting; try again later.
+  // Spec 063: the server sends the status of the connection and the fetch round when it changes.
+  function apply(status) {
+    // "Uit Portflow kiezen" (spec 004, F5): once a login/refresh attempt that was
+    // running finishes (success or failure), reload so the page shows the result
+    // (the share list, or an updated message) without an extra click.
+    const busyNow = status.state === "logging_in" || status.state === "refreshing";
+    if (reloadWatchEl() && wasBusy === true && !busyNow) {
+      location.reload();
+      return;
     }
-    polling = false;
-    pollTimer = setTimeout(poll, pollAgain ? 0 : delay);
-    pollAgain = false;
+    wasBusy = busyNow;
+
+    // Spec 041, F7: which students of this round are done. On the first status after loading a
+    // page, only a Verversen of the last ten minutes counts (the page may be its result).
+    const firstCheck = liveRound === null;
+    const recent = Date.now() - Number(sessionStorage.getItem(REFRESH_KEY) || 0) < 600000;
+    if (firstCheck || status.fetch_round !== liveRound) {
+      liveDone = new Set(firstCheck && !recent ? status.fetch_students : []);
+      liveRound = status.fetch_round;
+    }
+    const roundEnded = !status.fetch_running && (wasFetching === true || (firstCheck && recent && status.fetch_round));
+    wasFetching = status.fetch_running;
+
+    // Spec 005, F9: a page without students (nothing fetched yet) reloads once the round is done.
+    if (roundEnded && document.querySelector("[data-reload-after-fetch]")) {
+      sessionStorage.removeItem(REFRESH_KEY);
+      location.reload();
+      return;
+    }
+    const onPage = pageStudents();
+    const fresh = status.fetch_students.filter((id) => !liveDone.has(id));
+    fresh.forEach((id) => liveDone.add(id));
+    if (fresh.some((id) => onPage.has(id))) liveUpdate(false);
+    if (roundEnded) {
+      sessionStorage.removeItem(REFRESH_KEY);
+      liveUpdate(true);   // also the parts about more students: Te beoordelen, the counter in the menu
+    }
+
+    const typing = statusEl()?.contains(document.activeElement) && document.activeElement.matches("input, textarea");
+    if (fingerprint !== null && status.fingerprint !== fingerprint && !typing) {
+      replace("portflow-status", status.status_html, true);
+      replace("portflow-banner", status.banner_html);
+      replace("sidebar-user", status.user_html);
+      replace("topbar-avatar", status.avatar_html);
+      updateRefresh(status.refresh_html);
+      fillNext(["portflow-status", "portflow-banner", "refresh"]);
+    }
+    if (!typing) fingerprint = status.fingerprint;
   }
 
   if (statusEl()) {
     closePanelOnEscapeOrOutsideClick();
-    poll();
+    live.on("portflow", apply);
   }
 
   // Spec 041 (before: spec 019, F14): "Verversen" fetches only the students on the screen: the list
@@ -220,8 +320,8 @@
     // stays as it is; the status check then follows the round and updates the page.
     event.preventDefault();
     form.querySelector("button")?.setAttribute("disabled", "");
+    // The POST wakes /events, which sends the new status (spec 063).
     fetch(form.action, { method: "POST", body: new FormData(form), headers: { "X-Requested-With": "fetch" } })
-      .then(() => { clearTimeout(pollTimer); poll(); })
       .catch(() => form.submit());
   }, true);
 })();
@@ -606,7 +706,8 @@
 (() => {
   "use strict";
 
-  // Spec 020, U3: while updating, ask the app for its version until the new one answers.
+  // Spec 020, U3: while updating, follow the version of the app until the new one answers.
+  // Spec 063: through /events; while the app restarts the connection is gone and comes back by itself.
   const box = document.getElementById("updating");
   const step = document.getElementById("updating-step");
   if (!box || !step) return;
@@ -615,30 +716,42 @@
   const stuck = document.getElementById("updating-stuck");
   const STUCK_AFTER_MS = 3 * 60 * 1000;
   let lastAnswer = Date.now();
-  const poll = async () => {
-    try {
-      const answer = await fetch("/versie", { cache: "no-store" }).then((r) => r.json());
-      lastAnswer = Date.now();
-      if (stuck) stuck.hidden = true;
-      const done = answer.result && answer.result.attempt === attempt && answer.result.ok;   // a beta keeps the number
-      if (answer.version !== oldVersion || done) {
-        window.location.href = "/instellingen#versie";
-        return;
-      }
-      const failed = answer.result && answer.result.attempt === attempt && !answer.result.ok;
-      if (answer.update.error || failed) {
-        step.textContent = failed ? answer.result.message : answer.update.error;
-        box.querySelector("h2").textContent = "Bijwerken is niet gelukt";
-        return;
-      }
-      if (answer.update.step) step.textContent = answer.update.step;
-    } catch (error) {
-      step.textContent = "Opnieuw starten";   // the app is restarting: keep asking
-      if (stuck && Date.now() - lastAnswer > STUCK_AFTER_MS) stuck.hidden = false;   // spec 020, U3
+  let ended = false;
+  live.on("update", (answer) => {
+    if (ended) return;
+    lastAnswer = Date.now();
+    if (stuck) stuck.hidden = true;
+    const done = answer.result && answer.result.attempt === attempt && answer.result.ok;   // a beta keeps the number
+    if (answer.version !== oldVersion || done) {
+      ended = true;
+      window.location.href = "/instellingen#versie";
+      return;
     }
-    window.setTimeout(poll, 2000);
-  };
-  window.setTimeout(poll, 1500);
+    const failed = answer.result && answer.result.attempt === attempt && !answer.result.ok;
+    if (answer.update.error || failed) {
+      ended = true;
+      step.textContent = failed ? answer.result.message : answer.update.error;
+      box.querySelector("h2").textContent = "Bijwerken is niet gelukt";
+      return;
+    }
+    if (answer.update.step) step.textContent = answer.update.step;
+  });
+  let down = false;
+  live.on("connection", (state) => {
+    if (ended) return;
+    if (state.up) {
+      down = false;
+      if (stuck) stuck.hidden = true;
+    } else {
+      if (!down) lastAnswer = Date.now();
+      down = true;
+      step.textContent = "Opnieuw starten";   // the app is restarting: the connection comes back by itself
+    }
+  });
+  // Spec 020, U3: the app has not answered for three minutes: show what to do (a clock in the page).
+  window.setInterval(() => {
+    if (!ended && down && stuck && Date.now() - lastAnswer > STUCK_AFTER_MS) stuck.hidden = false;
+  }, 5000);
 })();
 
 (() => {
@@ -782,24 +895,21 @@
 
   // Spec 040, F4: the AI advice is made in the background; the card shows the progress and
   // replaces itself until it is done. The buttons work without a page reload.
+  // Spec 063: /events sends the card of every advice job when it changes.
   const replaceCard = (html) => {
     const card = document.getElementById("ai-advies");
     if (!card) return;
     card.outerHTML = html;
-    watch();
   };
-  let timer = null;
-  const watch = () => {
-    clearTimeout(timer);
+  let lastCard = null;
+  live.on("advice", (advice) => {
     const card = document.getElementById("ai-advies");
-    if (!card || !card.hasAttribute("data-advice-busy")) return;
-    timer = setTimeout(() => {
-      fetch(card.dataset.advice, { headers: { "X-Requested-With": "fetch" } })
-        .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
-        .then(replaceCard)
-        .catch(() => { timer = setTimeout(watch, 3000); });
-    }, 1500);
-  };
+    if (!card || card.dataset.advice !== advice.url || advice.html === lastCard) return;
+    // Nothing runs, here or there: keep the card as it is (and what is being typed in it).
+    if (!card.hasAttribute("data-advice-busy") && !advice.busy) return;
+    lastCard = advice.html;
+    replaceCard(advice.html);
+  });
   document.addEventListener("submit", (event) => {
     const form = event.target;
     if (!form.matches("[data-advice-form]")) return;
@@ -810,7 +920,6 @@
       .then(replaceCard)
       .catch(() => form.submit());
   });
-  watch();
 
   // Spec 040 (F12 step 3, F28, F29) and spec 042: the scripts of the AI parts. In Instellingen that part
   // arrives after the page (spec 050), so they also run on a piece that was loaded later.
@@ -829,13 +938,23 @@
       text.textContent = s.error || name + (s.total ? `${s.status} · ${gb(s.done)} van ${gb(s.total)} GB` : s.status);
     };
     const buttons = () => pull.querySelectorAll("[data-pull-form] button");
-    const poll = () => {
-      fetch(pull.dataset.pullStatus).then((r) => r.json()).then((s) => {
+    // Spec 063: /events sends the state of the download. This part follows it once a download
+    // runs that it shows: started here, or already running when the page was made.
+    let following = !box.hidden;
+    const follow = (s) => {
+      if (!pull.isConnected || (!following && !s.running)) return;
+      if (s.running) {
+        following = true;
         show(s);
-        if (s.running) setTimeout(poll, 1000);
-        else if (!s.error) window.location.hash = pull.dataset.pullHash || "stap-3", window.location.reload();
-        else buttons().forEach((b) => { b.disabled = false; });
-      }).catch(() => setTimeout(poll, 3000));
+      } else if (!s.error) {
+        following = false;
+        window.location.hash = pull.dataset.pullHash || "stap-3";
+        window.location.reload();
+      } else {
+        following = false;
+        show(s);
+        buttons().forEach((b) => { b.disabled = false; });
+      }
     };
     // F28: in Instellingen there is a form per tested model and one for a name of your own.
     pull.querySelectorAll("[data-pull-form]").forEach((form) => form.addEventListener("submit", (event) => {
@@ -843,23 +962,24 @@
       buttons().forEach((b) => { b.disabled = true; });
       fetch(form.action, { method: "POST", body: new FormData(form), headers: { "X-Requested-With": "fetch" } })
         .then((r) => r.json())
-        .then((s) => { if (s.error && !s.running) { show(s); buttons().forEach((b) => { b.disabled = false; }); } else poll(); })
-        .catch(poll);
+        .then((s) => {
+          if (s.error && !s.running) { show(s); buttons().forEach((b) => { b.disabled = false; }); return; }
+          following = true;
+          follow(s);
+        })
+        .catch(() => { following = true; });
     }));
-    if (!box.hidden) poll();
+    live.on("pull", follow);
   });
 
   // Spec 060, F1: the progress of preparing comparable work; the card reloads when it is done.
   root.querySelectorAll("[data-embed-running]").forEach((job) => {
     const text = job.querySelector("[data-embed-text]");
-    const poll = () => {
-      fetch(job.dataset.embedStatus).then((r) => r.json()).then((s) => {
-        if (!s.running) { window.location.hash = job.dataset.embedHash || "embeddings"; window.location.reload(); return; }
-        if (text) text.textContent = s.step + (s.total ? ` (${s.done} van ${s.total})` : "");
-        setTimeout(poll, 1500);
-      }).catch(() => setTimeout(poll, 3000));
-    };
-    setTimeout(poll, 1500);
+    live.on("embeddings", (s) => {   // spec 063
+      if (!job.isConnected) return;
+      if (!s.running) { window.location.hash = job.dataset.embedHash || "embeddings"; window.location.reload(); return; }
+      if (text) text.textContent = s.step + (s.total ? ` (${s.done} van ${s.total})` : "");
+    });
   });
 
   // Spec 042, F4: copy the whole AI log as plain text.
@@ -1089,34 +1209,26 @@
   if (!button || !panel || !body) return;
   const label = button.querySelector("span");
   const started = new Set();
-  let timer = null;
+  const student = Number(new URL(button.dataset.status, location.href).searchParams.get("student"));
   const exportPanel = () => (panel.hidden ? null : body.querySelector("[data-export-panel]"));
-  const refresh = async () => {
-    const shown = exportPanel();
-    if (!shown) return;
-    const html = await fetch(shown.dataset.url, { headers: { "X-Requested-With": "fetch" }, cache: "no-store" }).then((r) => r.text());
-    if (exportPanel()) body.innerHTML = html;
-  };
-  const poll = async () => {
-    timer = null;
-    let status;
-    try {
-      status = await fetch(button.dataset.status, { cache: "no-store" }).then((r) => r.json());
-    } catch (error) {
-      timer = window.setTimeout(poll, 3000);
-      return;
-    }
-    button.classList.toggle("is-busy", status.running);
-    label.textContent = status.running
+  // Spec 063: /events sends the state of the export (one at a time) with the panel of its student.
+  live.on("export", (status) => {
+    const mine = status.student_id === student;
+    const running = mine && status.running;
+    button.classList.toggle("is-busy", running);
+    label.textContent = running
       ? (status.step === 2 && status.total ? `Exporteren · ${status.done} van ${status.total}` : "Exporteren…")
       : "Exporteren";
-    try { await refresh(); } catch (error) { /* the panel keeps its last state */ }
-    if (status.state === "done" && started.has(status.run)) {
+    const shown = exportPanel();
+    if (shown && mine && status.panel_html
+        && (running || shown.dataset.state !== status.state || shown.dataset.run !== status.run)) {
+      body.innerHTML = status.panel_html;
+    }
+    if (mine && status.state === "done" && started.has(status.run)) {
       started.delete(status.run);
       window.location.href = button.dataset.download;
     }
-    if (status.running) timer = window.setTimeout(poll, 1000);
-  };
+  });
   document.addEventListener("submit", async (event) => {
     const form = event.target.closest("[data-export-form]");
     if (!form) return;
@@ -1131,13 +1243,12 @@
     }
     const shown = body.querySelector("[data-export-panel]");
     if (shown && shown.dataset.run && shown.dataset.state !== "idle") started.add(shown.dataset.run);
-    if (!timer) poll();
   });
   document.addEventListener("click", (event) => {
     const stop = event.target.closest("[data-export-stop]");
     if (stop) {
       stop.disabled = true;
-      fetch(stop.dataset.url, { method: "POST" }).finally(() => { if (!timer) poll(); });
+      fetch(stop.dataset.url, { method: "POST" });   // the new state comes through /events
     }
   });
   const discard = () => {
@@ -1152,7 +1263,6 @@
     const value = number.value.trim();
     name.textContent = name.dataset.exportName.replace(" - studentnummer - ", ` - ${value || "studentnummer"} - `);
   });
-  poll();   // an export of this student may be running already
 })();
 
 (() => {
