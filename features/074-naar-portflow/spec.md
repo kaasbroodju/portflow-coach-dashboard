@@ -1,17 +1,17 @@
-# 074 – Naar Portflow: controleren, als concept versturen en de evaluatie openen
+# 074 – Naar Portflow: controleren en dan als concept versturen, bewerken of indienen
 
-**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
+**Status:** idee <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-12-14
 
 ## Doel
 
-Als **coach** of **gildemeester** wil ik met één knop **Naar Portflow** mijn beoordeling nog even nalopen, als concept in Portflow zetten en de evaluatie in Portflow open krijgen. Daar kies ik alleen nog mijn rol en klik ik op **Evaluatie indienen**.
+Als **coach** of **gildemeester** wil ik mijn beoordeling nalopen voordat ik hem naar Portflow stuur. Daarna kies ik wat er gebeurt: alleen als concept versturen, versturen en verder bewerken in Portflow, of meteen definitief indienen.
 
 Nu zet [spec 073](../073-concept-naar-portflow/spec.md) de beoordeling als concept in Portflow, maar daarna moet ik de evaluatie in Portflow zelf zoeken. Een link vanuit het dashboard kan alleen Portflow in Canvas openen, en dan op mijn eigen portfolio (spec 073, F9). Ook zie ik pas in Portflow of ik een niveau of toelichting ben vergeten.
 
 Deze functie lost beide op:
-- **Controle met samenvatting:** vóór het versturen zie je per vaardigheid wat je invult.
-- **Inlogbrowser die open blijft:** het dashboard sluit de inlogbrowser niet meer na het inloggen, maar houdt hem verborgen. Bij **Naar Portflow** of **Openen in Portflow** komt dat venster naar voren en opent het de evaluatie.
+- **Controle met samenvatting:** vóór elke actie zie je per vaardigheid wat je invult, en bevestig je dat je het zeker weet.
+- **Inlogbrowser die open blijft:** het dashboard sluit de inlogbrowser niet meer na het inloggen, maar houdt hem verborgen. Bij **Bewerken in Portflow** of **Open in Portflow** komt dat venster naar voren en opent het de evaluatie.
 
 Dat dit werkt, is op 2026-12-14 twee keer getest met Chrome ([API §4.16](../../docs/portflow-API-reverse-engineer.md#416-schrijvende-aanroepen-voor-een-beoordeling-gevonden-en-getest-2026-12-14)). Een open evaluatie opende in evaluatiemodus, met de knop Evaluatie indienen.
 
@@ -34,11 +34,26 @@ Bijvangst: zolang de inlogbrowser open blijft, blijft ook de Canvas-sessie besta
 
 ### Knoppen en controle
 
-- [x] **F1 – Knop "Naar Portflow".** Onderaan de zijbalk van de evaluatie (spec 073, F1) staat de knop **Naar Portflow** als hoofdknop. **Naar Portflow als concept** (spec 073) blijft ernaast staan als gewone knop.
+*Herzien op 2026-12-14 na het testen: drie acties in plaats van "Naar Portflow" en "Naar Portflow als concept", en een knop in plaats van de link.*
+
+- [ ] **F1 – Drie acties en een knop om te openen.** Onderaan de zijbalk van de evaluatie (spec 073, F1) staan:
+
+  | Knop | Na bevestiging |
+  |---|---|
+  | **Verstuur naar Portflow als concept** | Niveaus en toelichtingen gaan naar Portflow. De evaluatie wordt niet ingediend; Portflow opent niet. |
+  | **Bewerken in Portflow** | Niveaus en toelichtingen gaan naar Portflow, en de evaluatie opent in Portflow (F8). |
+  | **Indienen in Portflow (definitief)** | Niveaus en toelichtingen gaan naar Portflow, en de evaluatie wordt ingediend (F6). Portflow opent niet. |
+  | **Open in Portflow** | Opent de evaluatie in Portflow, zonder iets te versturen en zonder samenvatting (F7). |
+
+  - Bij elk van de drie acties staat een **i**-icoon. Bij aanwijzen, focussen of aantikken toont het de uitleg uit de tabel hierboven.
+  - Deze knoppen vervangen **Naar Portflow** en **Naar Portflow als concept** (spec 073, F1). Er is geen knop meer die verstuurt zonder samenvatting.
   - De knoppen staan er alleen als het verzoek open is en aan de gebruiker gericht is.
-  - Zonder geldige Portflow-verbinding kun je er niet op klikken, en er staat bij waarom.
-  - *Acceptatie:* een open verzoek aan mij toont beide knoppen, met Naar Portflow als hoofdknop; een verzoek aan een collega of een beoordeeld verzoek toont ze niet.
-- [x] **F2 – Samenvatting vóór het versturen.** Een klik op **Naar Portflow** verstuurt nog niets. Eerst opent een samenvatting. Daarin staat een regel per vaardigheid van het verzoek, in de vaste volgorde (OC … RE):
+  - Zonder geldige Portflow-verbinding kun je op geen van de vier klikken, en er staat bij waarom.
+  - *Acceptatie:*
+    - Een open verzoek aan mij toont de vier knoppen, elk van de drie acties met een i-icoon.
+    - Aanwijzen van het i-icoon bij Indienen toont "Niveaus en toelichtingen gaan naar Portflow, en de evaluatie wordt ingediend. Portflow opent niet."
+    - Een verzoek aan een collega of een beoordeeld verzoek toont de knoppen niet.
+- [x] **F2 – Samenvatting vóór elke actie.** Een klik op een van de drie acties verstuurt nog niets. Eerst opent een samenvatting, met de naam van de actie als titel. Daarin staat een regel per vaardigheid van het verzoek, in de vaste volgorde (OC … RE):
 
   | Vaardigheid | Student vraagt | Jouw niveau | Toelichting | In Portflow nu |
   |---|---|---|---|---|
@@ -54,26 +69,34 @@ Bijvangst: zolang de inlogbrowser open blijft, blijft ook de Canvas-sessie besta
   Boven de vaardigheden staat een regel voor de **algemene toelichting** (spec 073, F0), met hetzelfde icoon.
   - *Acceptatie:* een verzoek met KPM (vraagt 2) en JKO (vraagt 1). Het concept heeft KPM niveau 2 met tekst, en JKO zonder niveau en zonder tekst. De samenvatting toont eerst JKO en dan KPM. Bij JKO staat "niet ingevuld" met het lege icoon, bij KPM "2" met het spraakwolkje.
 - [x] **F3 – Waarschuwen bij ontbrekende onderdelen.** Ontbreekt bij een vaardigheid het **niveau** of de **toelichting**, dan staat bij die regel een waarschuwing, bijvoorbeeld "Geen niveau gekozen" of "Geen toelichting". Bovenaan staat een korte telling, bijvoorbeeld "Bij 1 vaardigheid ontbreekt een niveau."
-  - Versturen mag toch: de waarschuwing is een controle, geen verbod.
+  - Versturen mag toch: de waarschuwing is een controle, geen verbod (voor indienen: zie Open vragen).
   - Is alles ingevuld, dan staat er "Alles is ingevuld."
   - Er komt **geen** waarschuwing bij:
     - een lege algemene toelichting;
     - een niveau dat afwijkt van het gevraagde niveau.
-  - *Acceptatie:* een concept met JKO zonder niveau toont een waarschuwing bij JKO, en **Versturen en openen** blijft aanklikbaar. Een concept met alle niveaus en toelichtingen maar zonder algemene toelichting toont "Alles is ingevuld."
+  - *Acceptatie:* een concept met JKO zonder niveau toont een waarschuwing bij JKO, en de bevestigknop blijft aanklikbaar. Een concept met alle niveaus en toelichtingen maar zonder algemene toelichting toont "Alles is ingevuld."
 - [x] **F4 – Overschrijven in dezelfde stap.** Staat er in Portflow al iets bij een veld, dan staat in de samenvatting bij dat veld een vakje **Overschrijven**, zoals in spec 073, F6. Het vakje is standaard niet aangevinkt. Er komt geen tweede vraagvenster.
   - *Acceptatie:* in Portflow staat al tekst bij OC. Bij OC staat dan een niet-aangevinkt vakje "Overschrijven". Laat je het uit, dan blijft OC in Portflow ongewijzigd.
-- [ ] **F5 – Versturen en openen.** Onder de samenvatting staan **Versturen en openen** en **Terug**.
+- [ ] **F5 – Bevestigen.** Onder de samenvatting staan een bevestigknop en **Terug**.
+  - De vraag "Weet je het zeker?" staat erboven, met wat er gaat gebeuren (de uitleg uit F1).
+  - De bevestigknop heet naar de actie: **Versturen als concept**, **Versturen en bewerken** of **Definitief indienen**.
   - **Terug** sluit de samenvatting zonder iets te versturen.
-  - **Versturen en openen** zet de beoordeling als concept in Portflow (spec 073, F2–F4, F7 en F8). Lukt dat, dan opent het dashboard de evaluatie in Portflow (F8). Staat het openhouden uit (F12), dan toont het in plaats daarvan de link **Openen in Portflow (via Canvas)** (spec 073, F9).
-  - Lukt het versturen niet, dan opent er niets en staat er een melding (spec 073, F8).
-  - *Acceptatie:* na Versturen en openen gebeurt het volgende:
-    - de beoordeling staat als concept in Portflow;
-    - onder het concept staat "Verstuurd naar Portflow op: …";
-    - het Portflow-venster komt naar voren met de evaluatie.
-- [x] **F6 – Nooit indienen.** Ook deze knop dient nooit in (spec 073, F5).
-  - *Acceptatie:* na Naar Portflow is de status van het verzoek in Portflow "in uitvoering", niet "ingediend".
-- [x] **F7 – "Openen in Portflow" opent de evaluatie.** De link **Openen in Portflow** onderaan de zijbalk (spec 073, F9) opent de evaluatie in de inlogbrowser (F8), **zonder** iets te versturen. Staat het openhouden uit (F12), of lukt het openen niet (F11), dan blijft de link werken zoals in spec 073, F9: Portflow via Canvas in een nieuw tabblad.
-  - *Acceptatie:* met het openhouden aan opent een klik op Openen in Portflow de evaluatie in het Portflow-venster, en verandert er niets in Portflow. Met het openhouden uit opent een nieuw tabblad met Portflow in Canvas.
+  - Na bevestigen gaat de beoordeling als concept naar Portflow (spec 073, F2–F4, F7 en F8), daarna:
+    - **concept:** de melding "Staat als concept in Portflow." Portflow opent niet.
+    - **bewerken:** het dashboard opent de evaluatie in Portflow (F8). Staat het openhouden uit (F12), dan toont het de knop **Open in Portflow (via Canvas)** (spec 073, F9).
+    - **indienen:** het dashboard dient in (F6).
+  - Lukt het versturen niet, dan gebeurt er verder niets en staat er een melding (spec 073, F8).
+  - *Acceptatie:*
+    - Na Versturen als concept staat de beoordeling als concept in Portflow, staat onder het concept "Verstuurd naar Portflow op: …", en opent Portflow niet.
+    - Na Versturen en bewerken komt daarnaast het Portflow-venster naar voren met de evaluatie.
+    - Terug verstuurt niets.
+- [ ] **F6 – Indienen (definitief).** Bij **Indienen in Portflow (definitief)** dient het dashboard de beoordeling na het versturen in Portflow in. Het doet dat alleen na **Definitief indienen** in de samenvatting.
+  - In de samenvatting staat bij deze actie duidelijk dat indienen niet ongedaan kan worden: "Na indienen kun je de beoordeling niet meer aanpassen, en ziet de student hem."
+  - Lukt het, dan staat er "Ingediend in Portflow." Het dashboard haalt de gegevens van de student opnieuw op, zodat het verzoek als beoordeeld verschijnt.
+  - Lukt indienen niet (bijvoorbeeld omdat Portflow een onderdeel verplicht vindt), dan meldt het dashboard dat in gewone taal. Het concept staat dan wel al in Portflow; je kunt het afmaken met **Bewerken in Portflow**.
+  - *Acceptatie:* na Definitief indienen is de status van het verzoek in Portflow "ingediend", en staat de beoordeling met de niveaus en toelichtingen uit het dashboard bij de student.
+- [ ] **F7 – Knop "Open in Portflow".** De link wordt een knop **Open in Portflow**. Hij opent de evaluatie in de inlogbrowser (F8), **zonder** samenvatting en zonder iets te versturen. Staat het openhouden uit (F12), of lukt het openen niet (F11), dan werkt hij zoals in spec 073, F9: Portflow via Canvas in een nieuw tabblad, met als tekst **Open in Portflow (via Canvas)**.
+  - *Acceptatie:* met het openhouden aan opent een klik op Open in Portflow de evaluatie in het Portflow-venster, en verandert er niets in Portflow. Met het openhouden uit opent een nieuw tabblad met Portflow in Canvas.
 
 ### De inlogbrowser blijft open
 
@@ -82,72 +105,78 @@ Dit geldt voor alle drie de inlogbrowsers: Chrome, Edge en Firefox ([spec 045](.
 - [x] **F8 – De evaluatie openen in de inlogbrowser.** Het dashboard haalt het venster van de inlogbrowser naar voren ([spec 003](../003-portflow-verbinden/spec.md), F18). Daarin opent het Portflow in Canvas, als dat nog niet open is. Daarna schakelt het binnen Portflow door naar de evaluatie.
   - Portflow staat daarna in evaluatiemodus, met **Evaluatie indienen**.
   - Het tabblad met het dashboard blijft op de evaluatiepagina staan.
-  - *Acceptatie:* na Versturen en openen staat het Portflow-venster vóór de andere vensters. Het toont "Je evalueert het portfolio van …" en het evaluatievenster van dit verzoek. Dit werkt met Chrome, Edge en Firefox.
-- [ ] **F9 – Inlogbrowser blijft verborgen open.** Na het inloggen of verversen (spec 003, F1, F6 en F7) sluit het dashboard de inlogbrowser niet meer. Het venster gaat naar de achtergrond (geminimaliseerd).
+  - *Acceptatie:* na Versturen en bewerken staat het Portflow-venster vóór de andere vensters. Het toont "Je evalueert het portfolio van …" en het evaluatievenster van dit verzoek. Dit werkt met Chrome, Edge en Firefox.
+- [x] **F9 – Inlogbrowser blijft verborgen open.** Na het inloggen of verversen (spec 003, F1, F6 en F7) sluit het dashboard de inlogbrowser niet meer. Het venster gaat naar de achtergrond (geminimaliseerd).
   - Na het **indienen** in Portflow gaat het venster vanzelf weer naar de achtergrond.
   - Na het naar voren halen zonder indienen blijft het venster staan; de gebruiker kan het zelf minimaliseren.
   - *Acceptatie:* na Verbinden met Portflow verdwijnt het venster uit beeld, maar het staat nog in het Dock of de taakbalk. Na Evaluatie indienen in dat venster gaat het weer naar de achtergrond.
 - [x] **F10 – Verversen in het open venster.** Is de inlogbrowser open, dan ververst het dashboard het token daarin: het laadt Portflow in Canvas opnieuw en vangt het nieuwe token op. Er opent geen tweede venster. Moet de gebruiker toch inloggen, dan komt het venster naar voren (spec 003, F18), en daarna gaat het weer naar de achtergrond.
   - *Acceptatie:* bij een open inlogbrowser wordt het token ververst zonder dat er een venster in beeld komt, zolang de Canvas-sessie geldig is.
 - [x] **F11 – Venster gesloten of openen mislukt.**
-  - Sluit de gebruiker het venster zelf, of is het dashboard opnieuw gestart, dan start de volgende actie de inlogbrowser opnieuw, zoals nu. Dat geldt voor verversen, Verbinden, Naar Portflow en Openen in Portflow. Is dan opnieuw inloggen nodig, dan komt het venster naar voren.
-  - Lukt het openen van de evaluatie niet, dan meldt het dashboard dat in gewone taal en toont het de link **Openen in Portflow (via Canvas)** (spec 073, F9). Dat gebeurt als Portflow niet binnen de time-out laadt, of als de route van Portflow is veranderd. Na Versturen en openen is het concept dan wel al verstuurd.
+  - Sluit de gebruiker het venster zelf, of is het dashboard opnieuw gestart, dan start de volgende actie de inlogbrowser opnieuw, zoals nu. Dat geldt voor verversen, Verbinden, Bewerken in Portflow en Open in Portflow. Is dan opnieuw inloggen nodig, dan komt het venster naar voren.
+  - Lukt het openen van de evaluatie niet, dan meldt het dashboard dat in gewone taal en toont het de knop **Open in Portflow (via Canvas)** (spec 073, F9). Dat gebeurt als Portflow niet binnen de time-out laadt, of als de route van Portflow is veranderd. Na Versturen en bewerken is het concept dan wel al verstuurd.
   - *Acceptatie:*
-    - Venster dichtklikken en daarna Naar Portflow: de inlogbrowser start opnieuw en opent de evaluatie, zo nodig na inloggen.
-    - Als het doorschakelen faalt, staat er "Staat als concept in Portflow, maar de evaluatie kon niet worden geopend." met de link naar Canvas.
+    - Venster dichtklikken en daarna Bewerken in Portflow: de inlogbrowser start opnieuw en opent de evaluatie, zo nodig na inloggen.
+    - Als het doorschakelen faalt, staat er "Staat als concept in Portflow, maar de evaluatie kon niet worden geopend." met de knop naar Canvas.
 - [x] **F12 – Instelling: openhouden.** In **Instellingen › Browsers** ([spec 045](../045-browserkeuze/spec.md), F11) staat een vinkje **"Inlogbrowser openhouden om evaluaties direct in Portflow te openen"**, standaard **aan**. Eronder staat de uitleg: "Er draait dan een extra {browser}-venster op de achtergrond (zichtbaar in het Dock/de taakbalk)."
-  - **Uit** betekent het gedrag van nu: de inlogbrowser sluit na het inloggen en verversen (spec 003). Naar Portflow verstuurt dan wel en toont daarna de link via Canvas (F5). Openen in Portflow gaat dan via Canvas (F7).
+  - **Uit** betekent het gedrag van nu: de inlogbrowser sluit na het inloggen en verversen (spec 003). Bewerken in Portflow verstuurt dan wel en toont daarna de knop via Canvas (F5). Open in Portflow gaat dan via Canvas (F7). Concept en indienen werken zonder inlogbrowser.
   - Uitzetten sluit een open inlogbrowser.
-  - Aanzetten geldt vanaf de volgende inlogpoging of de volgende klik op Naar Portflow of Openen in Portflow.
+  - Aanzetten geldt vanaf de volgende inlogpoging of de volgende klik op Bewerken in Portflow of Open in Portflow.
   - *Acceptatie:*
-    - Met het vinkje uit sluit na Verbinden het venster, zoals nu, en opent Openen in Portflow een tabblad met Canvas.
+    - Met het vinkje uit sluit na Verbinden het venster, zoals nu, en opent Open in Portflow een tabblad met Canvas.
     - Een open inlogbrowser sluit zodra je het vinkje uitzet.
 
 ### Buiten scope
 
-- Indienen in Portflow en een rol kiezen: dat blijft bij de gebruiker.
+- Een beoordeling weer intrekken of aanpassen na het indienen: dat kan in Portflow ook niet.
 - De gewone browser van de gebruiker besturen: dat kan niet met het eigen profiel (zie Technische eisen).
 - Andere controles dan een ontbrekend niveau of een ontbrekende toelichting bij een vaardigheid.
 
 ## Schermen
 
-Schets (nog geen ontwerp in `design/`). 💬 staat voor het spraakwolkje met regels, ○ voor het lege icoon.
-
-```
-┌ Naar Portflow ─────────────────────────────────────────────────────┐
-│ ⚠ Bij 1 vaardigheid ontbreekt een niveau.                          │
-│                                                                     │
-│ Algemene toelichting                 💬            Portflow: ○       │
-│                                                                     │
-│ Vaardigheid  Student vraagt  Jouw niveau        Toel.  In Portflow nu│
-│ JKO          1               ⚠ niet ingevuld    💬     leeg          │
-│ KPM          2               2                  ⚠ ○    1 · 💬        │
-│                                                  [ ] Overschrijven   │
-│                                                                     │
-│ Je dient zelf in, in Portflow.                                      │
-│ [Versturen en openen]  [Terug]                                      │
-└─────────────────────────────────────────────────────────────────────┘
-```
+Schets (nog geen ontwerp in `design/`). 💬 staat voor het spraakwolkje met regels, ○ voor het lege icoon, ⓘ voor het i-icoon met uitleg.
 
 Onderaan de zijbalk:
 
 ```
-│ [Naar Portflow]  [Naar Portflow als concept] │
-│ Je dient zelf in, in Portflow. …             │
-│ Openen in Portflow                           │
+│ [Bewerken in Portflow] ⓘ                        │
+│ [Verstuur naar Portflow als concept] ⓘ          │
+│ [Indienen in Portflow (definitief)] ⓘ           │
+│ [Open in Portflow]                              │
+```
+
+De samenvatting, hier bij Indienen:
+
+```
+┌ Indienen in Portflow (definitief) ─────────────────────────────────┐
+│ ⚠ Bij 1 vaardigheid ontbreekt een toelichting.                     │
+│                                                                     │
+│ Algemene toelichting                 💬            Portflow: ○       │
+│                                                                     │
+│ Vaardigheid  Student vraagt  Jouw niveau  Toel.  In Portflow nu      │
+│ JKO          1               1            💬     leeg                │
+│ KPM          2               2            ⚠ ○    1 · 💬              │
+│                                                  [ ] Overschrijven   │
+│                                                                     │
+│ Weet je het zeker? De niveaus en toelichtingen gaan naar Portflow,  │
+│ en de evaluatie wordt ingediend. Na indienen kun je de beoordeling  │
+│ niet meer aanpassen, en ziet de student hem.                        │
+│ [Definitief indienen]  [Terug]                                      │
+└─────────────────────────────────────────────────────────────────────┘
 ```
 
 Gedrag:
 - **Laden:** de samenvatting leest eerst de beoordeling in Portflow, voor de kolom "In Portflow nu". Daarbij staat "Bezig met ophalen uit Portflow…".
 - **Fout bij het lezen:** dezelfde meldingen als spec 073, F8. Versturen kan dan niet.
-- **Na het versturen:** de melding van spec 073, F5, plus "Portflow is geopend in het {browser}-venster."
-- **Icoonstijl:** in de stijl van de andere iconen ([design-system.md](../../docs/design-system.md)), als inline SVG zonder externe bron.
+- **Na bevestigen:** de melding van de actie (F5, F6). Bij bewerken: "Portflow is geopend in het {browser}-venster."
+- **Icoonstijl:** in de stijl van de andere iconen ([design-system.md](../../docs/design-system.md)), als inline SVG zonder externe bron. Het i-icoon is te bereiken met het toetsenbord en heeft de uitleg ook als tekst voor schermlezers.
 
 ## Data
 
 - **Bron:** de Portflow API, met `start-review` en `PUT …/reviews/{id}` (spec 073, [API §4.16](../../docs/portflow-API-reverse-engineer.md#416-schrijvende-aanroepen-voor-een-beoordeling-gevonden-en-getest-2026-12-14)).
   - De webapp-route van de beoordeling is `/portfolio/progress-review/start-review/{invitation_id}/portfolio/{portfolio_id}`.
-  - Het indienen herkent het dashboard aan Portflows eigen aanroep `POST …/reviews/{id}/submit` in de inlogbrowser (F9). Het dashboard doet die aanroep zelf nooit.
+  - Indienen (F6): `POST …/portfolios/{portfolio_id}/progress-review/reviews/{review_id}/submit`, met dezelfde inhoud als opslaan plus een `role` (API §4.16). Dit is de enige plek waar het dashboard indient.
+  - Het indienen in de inlogbrowser herkent het dashboard aan Portflows eigen aanroep van hetzelfde adres (F9).
 - **Benodigde velden:**
   - het concept: niveaus, toelichtingen en de algemene toelichting;
   - het gevraagde niveau per vaardigheid;
@@ -170,7 +199,7 @@ Gedrag:
   - Het submit-verzoek (F9) is te volgen met `network.beforeRequestSent`.
 - **Je gewone browser kan niet:** Chrome weigert sinds versie 136 besturing op het standaardprofiel, en een browser die al draait neemt geen nieuwe startopties over. Daarom gaat het via de inlogbrowser met een eigen profiel.
 - Het token komt niet in de browser van het dashboard, in templates of in logs ([architectuur.md](../../docs/architectuur.md)).
-- Er komt een nieuwe route voor de samenvatting (lezen) en een voor versturen en openen. De logica van spec 073 (`portflow_send`) wordt hergebruikt.
+- Er is een route voor de samenvatting (lezen) en een voor versturen, met de actie (concept, bewerken of indienen) als keuze. De logica van spec 073 (`portflow_send`) wordt hergebruikt; indienen komt als nieuwe aanroep in `portflow_api`, alleen aangeroepen vanuit die route na bevestiging.
 - Na de bouw worden `docs/architectuur.md` en de specs 003 en 045 bijgewerkt: de inlogbrowser blijft open, en er is een nieuwe instelling.
 
 ## Open vragen
@@ -183,6 +212,11 @@ Gedrag:
 - [x] Hoe toon je de toelichting in de samenvatting? *Met een icoon: een spraakwolkje met inhoud als er een toelichting is, en een "leeg"-icoon als die er niet is (F2).*
 - [x] Waarschuwen als je niveau afwijkt van het gevraagde? *Nee (F3).*
 - [x] Venster na het indienen terug naar de achtergrond? *Ja (F9).*
+- [ ] **Rol bij indienen (F6).** Portflow vraagt bij indienen een rol, als er meer dan één mogelijk is (bijvoorbeeld coach of gildemeester). Welke rol stuurt het dashboard? *Voorstel: ik zoek eerst uit hoe Portflow de mogelijke rollen bepaalt. Is er maar één, dan die; zijn er meer, dan kies je de rol in de samenvatting, met de rol uit Portflow voorgeselecteerd.*
+- [ ] **Indienen met iets ontbrekends (F3, F6).** Mag Definitief indienen als er een niveau of toelichting ontbreekt (alleen een waarschuwing, zoals bij de andere acties), of moet de knop dan uit staan? *Voorstel: bij een ontbrekend niveau uit (een beoordeling zonder niveau heeft weinig zin), bij een ontbrekende toelichting alleen een waarschuwing.*
+- [ ] **i-icoon of kleine tekst (F1).** *Voorstel: het i-icoon met een tooltip, zodat de knoppen compact blijven.*
+- [ ] **Welke knop valt het meest op?** *Voorstel: Bewerken in Portflow als hoofdknop (zoals Naar Portflow nu), Indienen in Portflow (definitief) in een opvallende waarschuwingskleur, de andere twee als gewone knop.*
+- [ ] **Datum van indienen.** Na versturen staat er "Verstuurd naar Portflow op: …" (spec 073, F7). Moet er na indienen ook "Ingediend in Portflow op: …" komen? *Voorstel: ja, in plaats van de verstuurd-regel.*
 
 ## Logboek
 
@@ -195,3 +229,4 @@ Gedrag:
   - Bij een SIGTERM (installatie- of updatescript, uitloggen) sluit het dashboard eerst de inlogbrowser (`app.py`); anders bleef een Firefox achter met een geblokkeerd profiel.
   - Een Portflow-pagina die ouder is dan 7 uur wordt opnieuw geladen voordat de evaluatie opent, omdat het token in die pagina na 8 uur verloopt.
   Nog niet getest: F5 (versturen en openen met een echte beoordeling), F9 (venster naar de achtergrond na indienen), Edge, Firefox met Portflow, en Windows.
+- 2026-12-14 – getest door de gebruiker: het venster kwam naar voren met de evaluatie, indienen in Portflow lukte, en daarna ging Chrome vanzelf naar de achtergrond (F9 afgevinkt). Daarna herzien op verzoek van de gebruiker: drie acties (concept, bewerken, definitief indienen), elk na een samenvatting met bevestiging, met een i-icoon met uitleg, en Open in Portflow als knop (F1, F5–F7). Het dashboard mag nu ook indienen, alleen via Definitief indienen. Status terug naar idee: vijf open vragen
