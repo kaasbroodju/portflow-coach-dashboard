@@ -99,8 +99,11 @@ class Factory:
         return session
 
 
+QUIET_S = 0.05   # tests about showing the window after a quiet wait; the others wait long enough for a slow machine
+
+
 def window(factory, **kwargs) -> LoginWindow:
-    return LoginWindow(factory, quiet_login_s=kwargs.pop("quiet", 0.05), idle_s=0.02, register_exit=False, **kwargs)
+    return LoginWindow(factory, quiet_login_s=kwargs.pop("quiet", 5.0), idle_s=0.02, register_exit=False, **kwargs)
 
 
 def capture(win, show=True, may_show=True, browser="chrome", exclude=None, valid=lambda t: t.startswith("ok"),
@@ -113,6 +116,11 @@ class LoginWindowTest(unittest.TestCase):
     def setUp(self):
         self.factory = Factory()
         self.win = window(self.factory)
+
+    def quick_to_show(self):
+        """Use a window that shows itself after QUIET_S without a token (F10)."""
+        self.win.close().result(timeout=2)
+        self.win = window(self.factory, quiet=QUIET_S)
 
     def tearDown(self):
         self.win.close().result(timeout=2)
@@ -149,6 +157,7 @@ class LoginWindowTest(unittest.TestCase):
         self.assertNotIn(("restore",), session.calls)
 
     def test_refresh_shows_the_window_for_a_login(self):   # F10
+        self.quick_to_show()
         self.factory.prepare = lambda s: s.arrive.append("ok-1")
         capture(self.win)
         session = self.factory.made[0]
@@ -156,7 +165,7 @@ class LoginWindowTest(unittest.TestCase):
         shown = []
 
         def later():
-            time.sleep(0.15)
+            time.sleep(QUIET_S + 0.5)
             session.arrive.append("ok-2")
 
         threading.Thread(target=later).start()
@@ -167,6 +176,7 @@ class LoginWindowTest(unittest.TestCase):
         self.assertEqual(session.calls[-1], ("minimize",))   # out of sight again after the login
 
     def test_quiet_retry_never_shows_the_window(self):   # F10 with spec 003, F9
+        self.quick_to_show()
         self.factory.prepare = lambda s: s.arrive.append("ok-1")
         capture(self.win)
         session = self.factory.made[0]
