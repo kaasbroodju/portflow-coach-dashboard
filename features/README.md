@@ -141,7 +141,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 071 | [Aanwezigheid](071-aanwezigheid/spec.md) | `in bouw` |
 | 072 | [Tribe als standaardveld](072-tribe/spec.md) | `in bouw` |
 | 073 | [Beoordeling als concept naar Portflow sturen](073-concept-naar-portflow/spec.md) | `in bouw` |
-| 074 | [Naar Portflow: controleren en dan als concept versturen, bewerken of indienen](074-naar-portflow/spec.md) | `uitgewerkt` |
+| 074 | [Naar Portflow: controleren en dan als concept versturen, bewerken of indienen](074-naar-portflow/spec.md) | `in bouw` |
 
 ## Kandidaten
 

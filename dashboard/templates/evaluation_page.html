@@ -76,7 +76,7 @@
   {% if data.editable %}
   <form method="post" action="{{ url_for('pages.save_review_draft', request_id=r.id) }}" data-review-draft>
     <h2 id="assessment-title">Jouw beoordeling</h2>
-    <p class="muted assessment-hint">Een concept op deze laptop. Kopieer je tekst, of zet alles onderaan als concept in Portflow; indienen doe je in Portflow.</p>
+    <p class="muted assessment-hint">Een concept op deze laptop. Onderaan zet je het in Portflow: als concept, om verder te bewerken, of definitief ingediend.</p>
     {% if not data.skills and data.no_skills %}<p class="muted" title="{{ data.no_skills[1] }}">{{ data.no_skills[0] }}</p>{# spec 041, F10 #}{% endif %}
     {# spec 073, F0: the comment on the whole assessment, above the skills #}
     <div class="assessment-skill assessment-general">
@@ -111,45 +111,48 @@
       <button class="button button-secondary" type="submit" data-draft-button>Concept bewaren</button>
       <span class="muted" data-draft-status role="status">{% if saved %}Concept bewaard{% endif %}</span>
     </div>
-    {# spec 073, F1-F8: at the very bottom of the sidebar #}
-    {# spec 074, F1: "Naar Portflow" (summary, send, open) as the main button, next to spec 073's button #}
+    {# spec 073, F2-F8 and spec 074, F1: three actions, each after a summary, and Open in Portflow #}
+    {% set off = not portflow.valid_until %}
+    {% set actions = [
+      ("bewerken", "Bewerken in Portflow", "button-primary", "Niveaus en toelichtingen gaan naar Portflow, en de evaluatie opent in Portflow."),
+      ("concept", "Verstuur naar Portflow als concept", "button-secondary", "Niveaus en toelichtingen gaan naar Portflow. De evaluatie wordt niet ingediend; Portflow opent niet."),
+      ("indienen", "Indienen in Portflow (definitief)", "button-danger", "Niveaus en toelichtingen gaan naar Portflow, en de evaluatie wordt ingediend. Portflow opent niet."),
+    ] %}
     <div class="assessment-send" data-send-portflow="{{ url_for('pages.send_review_draft', request_id=r.id) }}"
          data-summary="{{ url_for('pages.review_summary', request_id=r.id) }}"
          {% if keep_open %}data-open-review="{{ url_for('pages.open_review_in_portflow', request_id=r.id) }}"{% endif %}
          data-canvas="{{ canvas_url }}">
       <div class="assessment-send-buttons">
-        <button class="button button-primary" type="button" data-send-open{% if not portflow.valid_until %} disabled{% endif %}>Naar Portflow</button>
-        <button class="button button-secondary" type="button" data-send-button{% if not portflow.valid_until %} disabled{% endif %}>Naar Portflow als concept</button>
-      </div>
-      <p class="muted assessment-send-hint">{% if portflow.valid_until %}Je dient zelf in, in Portflow. Heb de beoordeling daar niet tegelijk open: Portflow kan je tekst dan overschrijven.{% else %}Er is geen verbinding met Portflow; log eerst in via Portflow verbinden.{% endif %}</p>
-      <div class="assessment-send-result" data-send-result role="status" hidden></div>
-      <div class="assessment-send-ask" data-send-ask hidden>
-        <p><strong>In Portflow staat hier al iets.</strong> Vink aan wat je wilt overschrijven; de rest blijft in Portflow zoals het is.</p>
-        <div data-send-fields></div>
-        <div class="assessment-save">
-          <button class="button button-primary" type="button" data-send-confirm>Versturen</button>
-          <button class="button button-secondary" type="button" data-send-cancel>Annuleren</button>
+        {% for key, label, style, about in actions %}
+        <div class="send-action">
+          <button class="button {{ style }}" type="button" data-action="{{ key }}" data-about="{{ about }}"{% if off %} disabled{% endif %}>{{ label }}</button>
+          <span class="info-tip" data-info-tip>
+            <button type="button" class="info-tip-button" aria-label="Uitleg bij {{ label }}" aria-describedby="send-about-{{ key }}" aria-expanded="false">i</button>
+            <span class="info-tip-text" role="tooltip" id="send-about-{{ key }}">{{ about }}</span>
+          </span>
         </div>
+        {% endfor %}
+        {% if keep_open %}
+        {# spec 074, F7: the review itself, in the login browser that stays open; Canvas when that fails (F11) #}
+        <button class="button button-secondary" type="button" data-open-button{% if off %} disabled{% endif %}>Open in Portflow</button>
+        {% else %}
+        {# spec 073, F9: Portflow opens via Canvas in a new tab; it starts on the own portfolio #}
+        <a class="button button-secondary{% if off %} is-disabled{% endif %}" href="{{ canvas_url }}" target="_blank" rel="noopener" data-new-tab{% if off %} aria-disabled="true" tabindex="-1"{% endif %}>Open in Portflow (via Canvas)</a>
+        {% endif %}
       </div>
-      {% if keep_open %}
-      {# spec 074, F7: the review itself, in the login browser that stays open; Canvas when that fails (F11) #}
-      <p class="assessment-open"><a href="{{ canvas_url }}" data-open-link>Openen in Portflow</a>
-        <span class="muted">opent de evaluatie in het {{ portflow.browser }}-venster</span></p>
-      {% else %}
-      {# spec 073, F9: Portflow opens via Canvas in a new tab; it starts on the own portfolio #}
-      <p class="assessment-open"><a href="{{ canvas_url }}" target="_blank" rel="noopener" data-new-tab>Openen in Portflow (via Canvas)</a>
-        <span class="muted">Portflow opent op je portfolio; de evaluatie vind je onder Interacties.</span></p>
-      {% endif %}
-      <p class="assessment-sent" data-sent-at{% if not data.extras.sent_text %} hidden{% endif %}>Verstuurd naar Portflow op: <span data-sent-text>{{ data.extras.sent_text }}</span></p>
-      {# spec 074, F2-F5: filled in by app.js #}
+      <p class="muted assessment-send-hint">{% if off %}Er is geen verbinding met Portflow; log eerst in via Portflow verbinden.{% elif keep_open %}Open in Portflow toont de evaluatie in het {{ portflow.browser }}-venster, zonder iets te versturen.{% else %}Portflow opent op je portfolio; de evaluatie vind je onder Interacties.{% endif %}</p>
+      <div class="assessment-send-result" data-send-result role="status" hidden></div>
+      <p class="assessment-sent" data-sent-at{% if not data.extras.sent_text or data.extras.submitted_text %} hidden{% endif %}>Verstuurd naar Portflow op: <span data-sent-text>{{ data.extras.sent_text }}</span></p>
+      <p class="assessment-sent" data-submitted-at{% if not data.extras.submitted_text %} hidden{% endif %}>Ingediend in Portflow op: <span data-submitted-text>{{ data.extras.submitted_text }}</span></p>
+      {# spec 074, F2-F6: filled in by app.js #}
       <dialog class="send-dialog" data-send-summary aria-labelledby="send-summary-title">
-        <div class="send-dialog-head"><h2 id="send-summary-title">Naar Portflow</h2>
+        <div class="send-dialog-head"><h2 id="send-summary-title" data-summary-title>Naar Portflow</h2>
           <button type="button" class="icon-button" data-summary-back aria-label="Terug">×</button></div>
         <div class="send-dialog-body" data-summary-body></div>
         <div class="send-dialog-foot">
-          <p class="muted">Je dient zelf in, in Portflow. Heb de beoordeling daar niet tegelijk open in een ander venster.</p>
+          <div class="send-confirm" data-summary-confirm></div>
           <div class="actions">
-            <button class="button button-primary" type="button" data-summary-send>Versturen en openen</button>
+            <button class="button button-primary" type="button" data-summary-send>Versturen</button>
             <button class="button button-secondary" type="button" data-summary-back>Terug</button>
           </div>
         </div>

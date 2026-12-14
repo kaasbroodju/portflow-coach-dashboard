@@ -127,8 +127,10 @@ def build(conn: sqlite3.Connection, request_id: int, today: date, start: date, e
     # F8, F11: the own draft while the request is open to the user; otherwise what the assessors gave.
     editable = request["to_me"] and request["open"]
     draft = review_drafts.load(conn, request_id) if editable else {}
-    extras = review_drafts.load_extras(conn, request_id) if editable else {"general": "", "sent_at": None}   # spec 073
+    extras = review_drafts.load_extras(conn, request_id) if editable else \
+        {"general": "", "sent_at": None, "submitted_at": None}   # spec 073
     extras["sent_text"] = nl_moment(extras["sent_at"]) if extras["sent_at"] else ""
+    extras["submitted_text"] = nl_moment(extras["submitted_at"]) if extras["submitted_at"] else ""   # spec 074, F6
 
     no_skills = None
     if not codes and received is not None:   # spec 041, F10

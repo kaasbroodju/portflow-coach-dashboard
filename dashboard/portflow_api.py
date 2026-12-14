@@ -72,8 +72,16 @@ def start_review(token: str, invitation_id: int) -> tuple[int, dict | None]:
 
 
 def save_review(token: str, portfolio_id: int, review_id: int, body: dict) -> tuple[int, dict | None]:
-    """Spec 073, F3: save the user's assessment as a draft (never submits it), API §4.16."""
+    """Spec 073, F3: save the user's assessment as a draft (does not submit it), API §4.16."""
     status, data = _send_json("PUT", f"/portfolios/{portfolio_id}/progress-review/reviews/{review_id}", token, body)
+    return status, data if isinstance(data, dict) else None
+
+
+def submit_review(token: str, portfolio_id: int, review_id: int, body: dict) -> tuple[int, dict | None]:
+    """Spec 074, F6: submit the user's assessment (final; the student sees it). The body is that of
+    save_review plus `role`, API §4.16. Only called after the user confirmed "Definitief indienen"."""
+    status, data = _send_json("POST", f"/portfolios/{portfolio_id}/progress-review/reviews/{review_id}/submit",
+                              token, body)
     return status, data if isinstance(data, dict) else None
 
 

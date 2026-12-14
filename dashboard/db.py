@@ -249,7 +249,8 @@ CREATE TABLE IF NOT EXISTS review_drafts (
 CREATE TABLE IF NOT EXISTS review_draft_extras (
     review_request_id  INTEGER PRIMARY KEY,
     general            TEXT NOT NULL DEFAULT '',
-    sent_at            TEXT                       -- ISO timestamp (UTC), NULL = never sent
+    sent_at            TEXT,                      -- ISO timestamp (UTC), NULL = never sent
+    submitted_at       TEXT                       -- spec 074, F6: submitted by the dashboard (UTC), NULL = not
 );
 
 -- Spec 040, F9: the last AI advice per review request (stays on the laptop).
@@ -371,6 +372,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE received_requests ADD COLUMN note TEXT")   # spec 039, F5
     if "invitation_id" not in {row["name"] for row in conn.execute("PRAGMA table_info(received_requests)")}:
         conn.execute("ALTER TABLE received_requests ADD COLUMN invitation_id INTEGER")   # spec 073
+    if _table_exists(conn, "review_draft_extras") and "submitted_at" not in {
+            r["name"] for r in conn.execute("PRAGMA table_info(review_draft_extras)")}:
+        conn.execute("ALTER TABLE review_draft_extras ADD COLUMN submitted_at TEXT")   # spec 074, F6
     if _table_exists(conn, "ai_advice") and "service" not in {r["name"] for r in conn.execute("PRAGMA table_info(ai_advice)")}:
         conn.execute("ALTER TABLE ai_advice ADD COLUMN service TEXT NOT NULL DEFAULT 'lokaal'")   # spec 040, F14
     if _table_exists(conn, "ai_advice") and "seconds" not in {r["name"] for r in conn.execute("PRAGMA table_info(ai_advice)")}:

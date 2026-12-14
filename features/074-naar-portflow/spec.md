@@ -1,6 +1,6 @@
 # 074 – Naar Portflow: controleren en dan als concept versturen, bewerken of indienen
 
-**Status:** uitgewerkt <!-- idee | uitgewerkt | in bouw | klaar -->
+**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-12-14
 
 ## Doel
@@ -36,7 +36,7 @@ Bijvangst: zolang de inlogbrowser open blijft, blijft ook de Canvas-sessie besta
 
 *Herzien op 2026-12-14 na het testen: drie acties in plaats van "Naar Portflow" en "Naar Portflow als concept", en een knop in plaats van de link.*
 
-- [ ] **F1 – Drie acties en een knop om te openen.** Onderaan de zijbalk van de evaluatie (spec 073, F1) staan:
+- [x] **F1 – Drie acties en een knop om te openen.** Onderaan de zijbalk van de evaluatie (spec 073, F1) staan:
 
   | Knop | Na bevestiging |
   |---|---|
@@ -101,7 +101,7 @@ Bijvangst: zolang de inlogbrowser open blijft, blijft ook de Canvas-sessie besta
     - Na Definitief indienen is de status van het verzoek in Portflow "ingediend", en staat de beoordeling met de niveaus en toelichtingen uit het dashboard bij de student.
     - Bij een coachstudent staat in de samenvatting "Je dient in als coach." en is de beoordeling in Portflow als coach ingediend; bij een andere student als beoordelaar.
     - Indienen met een vaardigheid zonder niveau lukt, na de waarschuwing.
-- [ ] **F7 – Knop "Open in Portflow".** De link wordt een knop **Open in Portflow**. Hij opent de evaluatie in de inlogbrowser (F8), **zonder** samenvatting en zonder iets te versturen. Staat het openhouden uit (F12), of lukt het openen niet (F11), dan werkt hij zoals in spec 073, F9: Portflow via Canvas in een nieuw tabblad, met als tekst **Open in Portflow (via Canvas)**.
+- [x] **F7 – Knop "Open in Portflow".** De link wordt een knop **Open in Portflow**. Hij opent de evaluatie in de inlogbrowser (F8), **zonder** samenvatting en zonder iets te versturen. Staat het openhouden uit (F12), of lukt het openen niet (F11), dan werkt hij zoals in spec 073, F9: Portflow via Canvas in een nieuw tabblad, met als tekst **Open in Portflow (via Canvas)**.
   - *Acceptatie:* met het openhouden aan opent een klik op Open in Portflow de evaluatie in het Portflow-venster, en verandert er niets in Portflow. Met het openhouden uit opent een nieuw tabblad met Portflow in Canvas.
 
 ### De inlogbrowser blijft open
@@ -183,7 +183,7 @@ Gedrag:
 - **Bron:** de Portflow API, met `start-review` en `PUT …/reviews/{id}` (spec 073, [API §4.16](../../docs/portflow-API-reverse-engineer.md#416-schrijvende-aanroepen-voor-een-beoordeling-gevonden-en-getest-2026-12-14)).
   - De webapp-route van de beoordeling is `/portfolio/progress-review/start-review/{invitation_id}/portfolio/{portfolio_id}`.
   - Indienen (F6): `POST …/portfolios/{portfolio_id}/progress-review/reviews/{review_id}/submit`, met dezelfde inhoud als opslaan plus een `role` (API §4.16). Dit is de enige plek waar het dashboard indient.
-  - De rolwaarde voor coach is `coach`. Die voor beoordelaar is waarschijnlijk `assessor`; bij de bouw wordt dat nagekeken in de webapp (`ui.user.roles.*`) en vastgelegd in API §4.16. Weigert Portflow de rol, dan meldt het dashboard dat (F6) en verstuurt het niets anders.
+  - De rolwaarden zijn `coach` en `assessor` (beoordelaar), zoals ze voorkomen in de ingediende beoordelingen van de gebruiker (API §4.16). Weigert Portflow de rol, dan meldt het dashboard dat (F6) en verstuurt het niets anders.
   - Het indienen in de inlogbrowser herkent het dashboard aan Portflows eigen aanroep van hetzelfde adres (F9).
 - **Benodigde velden:**
   - het concept: niveaus, toelichtingen en de algemene toelichting;
@@ -239,3 +239,4 @@ Gedrag:
   Nog niet getest: F5 (versturen en openen met een echte beoordeling), F9 (venster naar de achtergrond na indienen), Edge, Firefox met Portflow, en Windows.
 - 2026-12-14 – getest door de gebruiker: het venster kwam naar voren met de evaluatie, indienen in Portflow lukte, en daarna ging Chrome vanzelf naar de achtergrond (F9 afgevinkt). Daarna herzien op verzoek van de gebruiker: drie acties (concept, bewerken, definitief indienen), elk na een samenvatting met bevestiging, met een i-icoon met uitleg, en Open in Portflow als knop (F1, F5–F7). Het dashboard mag nu ook indienen, alleen via Definitief indienen. Status terug naar idee: vijf open vragen
 - 2026-12-14 – open vragen beantwoord door de gebruiker: rol coach bij een coachstudent, anders beoordelaar; indienen mag ook zonder niveau; i-icoon; Bewerken als hoofdknop en Indienen in een waarschuwingskleur; "Ingediend in Portflow op: …". Status: uitgewerkt. Zelf ingevuld: de rol staat in de samenvatting zonder keuze, en de Portflow-waarde voor beoordelaar wordt bij de bouw nagekeken
+- 2026-12-14 – herbouwd volgens de herziene spec: vier knoppen met i-icoon (F1, F7), samenvatting met "Weet je het zeker?" en een bevestigknop per actie (F5), indienen met rol coach of assessor en "Ingediend in Portflow op: …" (F6; nieuwe kolom `review_draft_extras.submitted_at`). Het oude vraagvak van spec 073 is weg: elke actie gaat via de samenvatting. Indienen zonder iets te versturen (alles al in Portflow, niets aangevinkt om te overschrijven) dient wel in. Weigert Portflow het indienen, dan blijft het concept staan met een melding. Nog niet live getest: F5 en F6 (indienen)

@@ -1,7 +1,8 @@
-"""Spec 073: send the own assessment of a review request to Portflow as a draft.
+"""Spec 073, 074: send the own assessment of a review request to Portflow.
 
 The dashboard starts (or opens) the user's review, fills in the general comment and per skill the
-level and comment, and saves it. It never submits: the user does that in Portflow (F5).
+level and comment, and saves it as a draft. Only with the action "indienen", after the user confirmed
+"Definitief indienen" in the summary, does it also submit the review (spec 074, F6).
 A field that already has something in Portflow is only overwritten after the user agrees (F6);
 everything the dashboard does not fill in goes back unchanged (F4). API §4.16.
 Labels are Dutch: they are shown to the user.
@@ -13,9 +14,13 @@ import sqlite3
 from datetime import datetime
 
 from . import portflow_api, review_drafts
+from .progress import normalize_name
 from .skills import CATEGORY, NAMES, SKILLS, skill_for_goal_name
 
 GENERAL = "algemeen"   # the key of the general comment among the fields
+ACTIONS = ("concept", "bewerken", "indienen")   # spec 074, F1
+ROLE_LABELS = {"coach": "coach", "assessor": "beoordelaar"}   # Portflow's role values (API §4.16), Dutch label
+SUBMITTED = {200, 201, 204}
 MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober",
           "november", "december"]
 
@@ -127,7 +132,17 @@ def _count(n: int, what: str) -> str:
     return f"Bij {n} {'vaardigheid' if n == 1 else 'vaardigheden'} ontbreekt {what}."
 
 
-def summary(conn: sqlite3.Connection, request_id: int, token: str | None, skills: list[dict], api=None) -> dict:
+def submit_role(conn: sqlite3.Connection, student_id: int | None, user_name: str | None) -> str:
+    """Spec 074, F6: the role to submit with: coach when the student is a coach student of the user
+    (docs/gegevensmodel.md, "Mijn coachstudenten"), otherwise assessor ("beoordelaar")."""
+    me = normalize_name(user_name)
+    row = conn.execute("SELECT c.name FROM students s JOIN staff c ON c.id = s.coach_id WHERE s.id = ?",
+                       (student_id,)).fetchone() if student_id else None
+    return "coach" if me and row and normalize_name(row["name"]) == me else "assessor"
+
+
+def summary(conn: sqlite3.Connection, request_id: int, token: str | None, skills: list[dict], api=None,
+            role: str | None = None) -> dict:
     """Spec 074, F2-F4: per skill of the request (in the order OC ... RE) what the student asks, the own
     level, whether there is a comment and what Portflow has now; with warnings for a missing level or
     comment (F3) and which fields already have something in Portflow (F4). skills: [{code, name, claimed}].
@@ -162,7 +177,8 @@ def summary(conn: sqlite3.Connection, request_id: int, token: str | None, skills
     return {"status": "samenvatting", "rows": rows, "notes": notes or ["Alles is ingevuld."], "complete": not notes,
             "general": {"has_text": bool((general or "").strip()), "portflow_text": bool(to_text(review.get("comment"))),
                         "conflict": GENERAL in conflicts},
-            "remarks": remarks, "can_send": has_content(draft, general)}
+            "remarks": remarks, "can_send": has_content(draft, general),
+            "role": {"value": role, "label": ROLE_LABELS.get(role, role)} if role else None}
 
 
 def body(review: dict, fields: list[dict]) -> dict:
@@ -224,11 +240,16 @@ def portflow_ids(conn: sqlite3.Connection, request_id: int) -> sqlite3.Row | Non
 
 
 def send(conn: sqlite3.Connection, request_id: int, token: str | None, overwrite: set[str] | None = None,
-         api=None) -> dict:
-    """F2-F7. overwrite None: ask first when a field in Portflow already has something
-    ({'status': 'vragen', 'fields': [...]}); otherwise the keys that may be overwritten.
-    Sent: {'status': 'verstuurd', 'sent_at', 'remarks', 'sent', 'kept'}. Raises SendError."""
+         api=None, action: str = "concept", role: str | None = None) -> dict:
+    """Spec 073 F2-F7, spec 074 F5-F6. overwrite None: ask first when a field in Portflow already has
+    something ({'status': 'vragen', 'fields': [...]}); otherwise the keys that may be overwritten.
+    Sent: {'status': 'verstuurd', 'sent_at', 'remarks', 'sent', 'kept'}. With action "indienen" (and a
+    role) the review is then submitted: {'status': 'ingediend', 'submitted_at', ...}; when Portflow
+    refuses that, {'status': 'niet_ingediend', 'message', ...} (the draft is in Portflow). Raises SendError."""
     api = api or portflow_api
+    submit = action == "indienen"
+    if submit and role not in ROLE_LABELS:
+        raise SendError("Het dashboard weet niet met welke rol het moet indienen.")
     received = _request(conn, request_id, token)
     draft = review_drafts.load(conn, request_id)
     general = review_drafts.load_extras(conn, request_id)["general"]
@@ -237,7 +258,7 @@ def send(conn: sqlite3.Connection, request_id: int, token: str | None, overwrite
 
     review = _check(*api.start_review(token, received["invitation_id"]))
     fields, remarks = plan(review, draft, general)
-    if not fields:
+    if not fields and not submit:
         raise SendError(" ".join(remarks) or "Er is niets om te versturen.")
     conflicts = [f for f in fields if f["conflict"]]
     if overwrite is None and conflicts:
@@ -246,10 +267,24 @@ def send(conn: sqlite3.Connection, request_id: int, token: str | None, overwrite
                            for f in conflicts]}
     chosen = [f for f in fields if not f["conflict"] or f["key"] in (overwrite or set())]
     kept = [f["label"] for f in fields if f not in chosen]
-    if not chosen:
+    if not chosen and not submit:
         return {"status": "niets", "remarks": remarks, "kept": kept}
-    status, _ = api.save_review(token, received["portfolio_id"], review["id"], body(review, chosen))
-    _check_status(status)
-    stamp = review_drafts.mark_sent(conn, request_id)
-    return {"status": "verstuurd", "sent_at": nl_moment(stamp), "remarks": remarks, "kept": kept,
-            "sent": [f["label"] for f in chosen]}
+    result = {"remarks": remarks, "kept": kept, "sent": [f["label"] for f in chosen]}
+    if chosen:
+        status, _ = api.save_review(token, received["portfolio_id"], review["id"], body(review, chosen))
+        _check_status(status)
+        result["sent_at"] = nl_moment(review_drafts.mark_sent(conn, request_id))
+    if not submit:
+        return {"status": "verstuurd", **result}
+
+    status, _ = api.submit_review(token, received["portfolio_id"], review["id"], {**body(review, chosen), "role": role})
+    if status not in SUBMITTED:   # F6: the draft is in Portflow; the user can finish it there
+        if status == 401:
+            message = "Verbinding met Portflow verlopen, log opnieuw in."
+        elif status == 0:
+            message = "Portflow is niet bereikbaar. Controleer je internetverbinding en probeer het opnieuw."
+        else:
+            message = f"Portflow wilde de beoordeling niet indienen (status {status})."
+        return {"status": "niet_ingediend", "message": message, "unauthorized": status == 401, **result}
+    return {"status": "ingediend", "submitted_at": nl_moment(review_drafts.mark_submitted(conn, request_id)),
+            "role": ROLE_LABELS[role], **result}

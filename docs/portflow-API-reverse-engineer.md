@@ -718,7 +718,7 @@ Antwoord `200`; `updated_at` van de review verandert, de uitnodiging blijft `in_
 - `level` is het id (tekst) uit de `level_set` van dat doel; `null` maakt het niveau leeg (getest). Bij het geteste verzoek was de `level_set` `{"id": "1", "label": "1"}` … `{"id": "5", "label": "5"}`, zonder "Startniveau"; koppel dus op het label, net als bij lezen (§4.5).
 - `comment` is HTML uit de teksteditor van Portflow (met vermeldingen als in §6); maximaal 100.000 tekens per veld.
 - De webapp stuurt **alle** evaluaties van de review mee, ook de subcriteria. Stuur onveranderde delen ongewijzigd terug, zodat niets wordt gewist.
-- Indienen stuurt `{"role": "<rol>", …dezelfde velden…}`; de mogelijke rollen komen uit de webapp (`ui.user.roles.*`), bijvoorbeeld `coach`. Nog niet getest. Spec 074 (F6) gebruikt het: rol `coach` bij een coachstudent van de gebruiker, anders de rol voor beoordelaar (vermoedelijk `assessor`; na te kijken bij de bouw).
+- Indienen stuurt `{"role": "<rol>", …dezelfde velden…}`; de mogelijke rollen komen uit de webapp (`ui.user.roles.*`), bijvoorbeeld `coach`. Nog niet getest. Spec 074 (F6) gebruikt het: rol `coach` bij een coachstudent van de gebruiker, anders `assessor` (beoordelaar). Die twee waarden komen voor in de `role` van ingediende beoordelingen van dezelfde gebruiker (§4.15; gecontroleerd in de eigen database op 2026-12-14), net als `teacher` en `supervisor`. Een 2xx-antwoord geldt als ingediend; het antwoord zelf is nog niet bekeken.
 
 **Let op:** omdat de webapp zelf tussentijds opslaat, kan een open venster in Portflow een eerder verstuurde versie overschrijven met wat daar nog stond.
 

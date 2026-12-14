@@ -84,7 +84,7 @@ Portflow (spec 003): `portflow_api.py` (alle API-aanroepen), `portflow_token.py`
 De volledige, gereverse-engineerde beschrijving staat in [portflow-API-reverse-engineer.md](portflow-API-reverse-engineer.md). Hieronder staat alleen wat het dashboard ervan gebruikt.
 
 - **Onofficieel:** endpoints kunnen zonder aankondiging veranderen. Houd alle API-aanroepen op één plek in de code.
-- **Lezen, plus één uitzondering:** de API wordt met `GET` gebruikt. De enige schrijvende aanroepen zijn het starten en opslaan van de eigen beoordeling als concept ([spec 073](../features/073-concept-naar-portflow/spec.md), `portflow_api.start_review` en `save_review`). Daarnaast mag het de eigen beoordeling **indienen**, maar alleen na een samenvatting en de bevestiging "Definitief indienen" ([spec 074](../features/074-naar-portflow/spec.md), F6; `portflow_api.submit_review`, nog te bouwen). Verwijderen of weigeren doet het dashboard nooit.
+- **Lezen, plus één uitzondering:** de API wordt met `GET` gebruikt. De enige schrijvende aanroepen zijn het starten en opslaan van de eigen beoordeling als concept ([spec 073](../features/073-concept-naar-portflow/spec.md), `portflow_api.start_review` en `save_review`). Daarnaast mag het de eigen beoordeling **indienen**, maar alleen na een samenvatting en de bevestiging "Definitief indienen" ([spec 074](../features/074-naar-portflow/spec.md), F6; `portflow_api.submit_review`, aangeroepen vanuit `portflow_send.send` met de actie `indienen`). Verwijderen of weigeren doet het dashboard nooit.
 - **Basis-URL:** `https://portfolio.drieam.app/api/v1`, met de header `Authorization: Bearer <token>`.
 
 ### Inloggen

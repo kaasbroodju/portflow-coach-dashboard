@@ -1153,18 +1153,20 @@ a.user-menu-item { text-decoration: none; }
 .assessment-send-result.is-error { background: #f7e4df; color: #7a2e1d; }
 .assessment-send-result p { margin: 0 0 6px; }
 .assessment-send-result p:last-child { margin-bottom: 0; }
-.assessment-send-ask { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: var(--radius-small); font-size: 14px; }
-.assessment-send-ask > p { margin: 0 0 8px; }
-.send-field { display: block; margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
-.send-field-head { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-.send-field-compare { margin: 6px 0 0 24px; font-size: 13px; }
-.send-field-compare dt { color: var(--text-muted); }
-.send-field-compare dd { margin: 0 0 6px; white-space: pre-wrap; }
 .assessment-open { margin: 10px 0 0; font-size: 13px; }
 /* F7: a blank line, then the moment it was sent */
 .assessment-sent { margin: 1.4em 0 0; font-size: 13px; }
 /* Spec 074: the two buttons and the summary before sending */
-.assessment-send-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.assessment-send-buttons { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.send-action { display: flex; align-items: center; gap: 6px; }
+a.button.is-disabled { opacity: 0.5; pointer-events: none; }
+/* Spec 074, F1: the i icon with its explanation (hover, focus or a click/tap) */
+.info-tip { position: relative; display: inline-flex; }
+.info-tip-button { width: 20px; height: 20px; padding: 0; border: 1.5px solid var(--text-muted); border-radius: 50%; background: var(--card); color: var(--text-muted); font: 600 12px/1 Georgia, serif; font-style: italic; cursor: help; }
+.info-tip-button:hover, .info-tip-button:focus-visible, .info-tip.is-open .info-tip-button { border-color: var(--primary); color: var(--primary); }
+.info-tip-text { position: absolute; right: -6px; bottom: calc(100% + 8px); z-index: 20; width: 240px; padding: 8px 10px; border-radius: var(--radius-small); background: var(--primary); color: #fff; font-size: 13px; line-height: 1.4; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); visibility: hidden; opacity: 0; transition: opacity 0.12s; }
+.info-tip:hover .info-tip-text, .info-tip:focus-within .info-tip-text, .info-tip.is-open .info-tip-text { visibility: visible; opacity: 1; }
+.send-confirm p { margin: 0 0 6px; }
 .send-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 0; border-radius: 14px; background: var(--card); color: var(--text); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28); }
 .send-dialog[open] { display: flex; flex-direction: column; }
 .send-dialog::backdrop { background: rgba(29, 39, 35, 0.35); }

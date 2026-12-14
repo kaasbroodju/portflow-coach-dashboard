@@ -48,10 +48,11 @@ GENERAL_FIELD = "tekst-algemeen"   # spec 073, F0
 
 
 def load_extras(conn: sqlite3.Connection, request_id: int) -> dict:
-    """Spec 073: {'general': str, 'sent_at': ISO timestamp or None} of this request."""
-    row = conn.execute("SELECT general, sent_at FROM review_draft_extras WHERE review_request_id = ?",
+    """Spec 073, 074: {'general': str, 'sent_at', 'submitted_at': ISO timestamp or None} of this request."""
+    row = conn.execute("SELECT general, sent_at, submitted_at FROM review_draft_extras WHERE review_request_id = ?",
                        (request_id,)).fetchone()
-    return {"general": row["general"] if row else "", "sent_at": row["sent_at"] if row else None}
+    return {"general": row["general"] if row else "", "sent_at": row["sent_at"] if row else None,
+            "submitted_at": row["submitted_at"] if row else None}
 
 
 def save_general(conn: sqlite3.Connection, request_id: int, text: str) -> None:
@@ -68,4 +69,14 @@ def mark_sent(conn: sqlite3.Connection, request_id: int, moment: datetime | None
     with conn:
         conn.execute("INSERT INTO review_draft_extras (review_request_id, sent_at) VALUES (?, ?) "
                      "ON CONFLICT (review_request_id) DO UPDATE SET sent_at = excluded.sent_at", (request_id, stamp))
+    return stamp
+
+
+def mark_submitted(conn: sqlite3.Connection, request_id: int, moment: datetime | None = None) -> str:
+    """Spec 074, F6: remember when the dashboard submitted the review in Portflow. Returns the timestamp."""
+    stamp = (moment or datetime.now(timezone.utc)).isoformat()
+    with conn:
+        conn.execute("INSERT INTO review_draft_extras (review_request_id, submitted_at) VALUES (?, ?) "
+                     "ON CONFLICT (review_request_id) DO UPDATE SET submitted_at = excluded.submitted_at",
+                     (request_id, stamp))
     return stamp

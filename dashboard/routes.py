@@ -601,12 +601,14 @@ def _editable_request(request_id: int) -> tuple:
 
 @bp.post("/evaluaties/<int:request_id>/naar-portflow/samenvatting")
 def review_summary(request_id: int):
-    """Spec 074, F2-F4: the summary before sending, as JSON for app.js. Sends nothing."""
+    """Spec 074, F2-F4: the summary before each action, as JSON for app.js, with the role to submit
+    with (F6). Sends nothing."""
     conn, data = _editable_request(request_id)
     connection = current_app.extensions["portflow"]
     skills = [{"code": s["code"], "name": s["name"], "claimed": s["claimed"]} for s in data["skills"]]
+    role = portflow_send.submit_role(conn, data["request"]["student_id"], connection.user_name)
     try:
-        return jsonify(portflow_send.summary(conn, request_id, connection.token, skills))
+        return jsonify(portflow_send.summary(conn, request_id, connection.token, skills, role=role))
     except portflow_send.SendError as error:
         if error.unauthorized:
             connection.mark_unauthorized()
@@ -628,25 +630,34 @@ def open_review_in_portflow(request_id: int):
 
 @bp.post("/evaluaties/<int:request_id>/naar-portflow")
 def send_review_draft(request_id: int):
-    """Spec 073: send the draft to Portflow (never submit). Without `bevestigd` the answer may be a
-    question about fields that already have something in Portflow (F6); with it, `overschrijven`
-    lists the fields the user agreed to overwrite. With `openen` (spec 074, F5) the review is then
-    shown in the login browser. Answers JSON for app.js."""
+    """Spec 073, 074: send the draft to Portflow. Without `bevestigd` the answer may be a question
+    about fields that already have something in Portflow (spec 073, F6); with it, `overschrijven` lists
+    the fields the user agreed to overwrite. `actie` (spec 074, F1, F5): concept (default), bewerken
+    (then show the review in the login browser, F8) or indienen (then submit, F6; only sent by app.js
+    after "Definitief indienen"). Answers JSON for app.js."""
     conn, data = _editable_request(request_id)
     overwrite = set(request.form.getlist("overschrijven")) if request.form.get("bevestigd") == "1" else None
+    action = request.form.get("actie") or "concept"
+    if action not in portflow_send.ACTIONS:
+        abort(400)
     connection = current_app.extensions["portflow"]
+    role = portflow_send.submit_role(conn, data["request"]["student_id"], connection.user_name)
     try:
-        result = portflow_send.send(conn, request_id, connection.token, overwrite)
+        result = portflow_send.send(conn, request_id, connection.token, overwrite, action=action,
+                                    role=role if action == "indienen" else None)
     except portflow_send.SendError as error:
         if error.unauthorized:
             connection.mark_unauthorized()
         return jsonify({"status": "fout", "message": str(error)})
-    if result["status"] == "verstuurd":
-        result["link"] = connection.canvas_url   # F5, F9: Portflow opens via Canvas
+    if result.pop("unauthorized", False):
+        connection.mark_unauthorized()
+    if result["status"] in ("verstuurd", "niet_ingediend"):
+        result["link"] = connection.canvas_url   # spec 073, F9: Portflow via Canvas
+    if result["status"] == "verstuurd" and action == "bewerken":   # spec 074, F5, F8
         received = portflow_send.portflow_ids(conn, request_id)
-        if request.form.get("openen") == "1" and received is not None:   # spec 074, F5, F8
+        if received is not None:
             result["open"] = connection.open_review(received["invitation_id"], received["portfolio_id"])
-    if result["status"] == "verstuurd" and data["request"]["student_id"]:
+    if result["status"] in ("verstuurd", "ingediend", "niet_ingediend") and data["request"]["student_id"]:
         # Spec 073: fetch this student again, so the status of the request is right (spec 041)
         current_app.extensions["fetcher"].start([data["request"]["student_id"]], screen=True)
     return jsonify(result)

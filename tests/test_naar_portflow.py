@@ -418,17 +418,93 @@ class SummaryTest(unittest.TestCase):
         answer = self.client.post("/evaluaties/70/naar-portflow/samenvatting", data={}).get_json()
         self.assertEqual(answer["status"], "fout")
 
-    def test_send_and_open(self):   # F5, F6, F8
+    def post(self, api, **form):
         with mock.patch.object(PortflowConnection, "token", new_callable=mock.PropertyMock, return_value="token"), \
-                mock.patch.object(portflow_send, "portflow_api", FakeApi()), \
-                mock.patch.object(self.app.extensions["fetcher"], "start"), \
+                mock.patch.object(portflow_send, "portflow_api", api), \
+                mock.patch.object(self.app.extensions["fetcher"], "start") as fetch, \
                 mock.patch.object(PortflowConnection, "open_review",
                                   return_value={"status": "geopend", "message": "Portflow is geopend."}) as opened:
-            answer = self.client.post("/evaluaties/70/naar-portflow", data={
-                "niveau-PL": "2", "tekst-PL": "Plant", "bevestigd": "1", "openen": "1"}).get_json()
+            answer = self.client.post("/evaluaties/70/naar-portflow", data={"bevestigd": "1", **form}).get_json()
+        return answer, opened, fetch
+
+    def test_edit_sends_and_opens(self):   # F5, F8
+        answer, opened, _ = self.post(FakeApi(), **{"niveau-PL": "2", "tekst-PL": "Plant", "actie": "bewerken"})
         self.assertEqual(answer["status"], "verstuurd")
         self.assertEqual(answer["open"]["status"], "geopend")
         opened.assert_called_once_with(555, 101)
+
+    def test_concept_does_not_open(self):   # F1, F5
+        api = FakeApi()
+        answer, opened, _ = self.post(api, **{"niveau-PL": "2", "tekst-PL": "Plant", "actie": "concept"})
+        self.assertEqual(answer["status"], "verstuurd")
+        self.assertNotIn("open", answer)
+        opened.assert_not_called()
+        self.assertEqual([c[0] for c in api.calls], ["start", "save"])
+
+    def test_unknown_action(self):
+        with mock.patch.object(PortflowConnection, "token", new_callable=mock.PropertyMock, return_value="token"):
+            response = self.client.post("/evaluaties/70/naar-portflow", data={"bevestigd": "1", "actie": "weg"})
+        self.assertEqual(response.status_code, 400)
+
+    def coach_student(self, name):
+        with self.conn:
+            self.conn.execute("INSERT INTO staff (id, name) VALUES (5, 'Sam de Vries')")
+            self.conn.execute("UPDATE students SET coach_id = 5 WHERE id = 1")
+        with self.conn:
+            self.conn.execute("INSERT INTO settings (key, value) VALUES ('portflow_user_name', ?)", (name,))
+
+    def test_role(self):   # F6: coach for a coach student of the user, otherwise assessor
+        self.assertEqual(portflow_send.submit_role(self.conn, 1, "Sam de Vries"), "assessor")   # no coach yet
+        self.coach_student("Sam de Vries")
+        self.assertEqual(portflow_send.submit_role(self.conn, 1, " sam  de vries "), "coach")
+        self.assertEqual(portflow_send.submit_role(self.conn, 1, "Iemand Anders"), "assessor")
+        self.assertEqual(portflow_send.submit_role(self.conn, 1, None), "assessor")
+        self.assertEqual(portflow_send.submit_role(self.conn, None, "Sam de Vries"), "assessor")
+        answer = self.summary(FakeApi(), **{"niveau-PL": "2"})
+        self.assertEqual(answer["role"], {"value": "coach", "label": "coach"})
+
+    def test_submit(self):   # F6: saved first, then submitted with the role; also without a level
+        self.coach_student("Sam de Vries")
+        api = FakeApi()
+        answer, opened, fetch = self.post(api, **{"tekst-PL": "Plant", "actie": "indienen"})
+        self.assertEqual(answer["status"], "ingediend")
+        self.assertEqual(answer["role"], "coach")
+        self.assertEqual([c[0] for c in api.calls], ["start", "save", "submit"])
+        submitted = api.calls[2][3]
+        self.assertEqual(submitted["role"], "coach")
+        self.assertEqual(submitted["criterion_evaluations"][0], {"id": 41, "level": None, "comment": "<p>Plant</p>"})
+        self.assertEqual(api.calls[2][1:3], (101, 900))
+        opened.assert_not_called()
+        fetch.assert_called_once_with([1], screen=True)   # the request shows as assessed after fetching
+        page = self.client.get("/evaluaties/70").get_data(as_text=True)
+        self.assertIn("Ingediend in Portflow op: <span data-submitted-text>" + answer["submitted_at"], page)
+
+    def test_submit_as_assessor_without_overwriting(self):   # F4, F6
+        filled = review()
+        filled["criterion_evaluations"][0].update(level="1", comment="<p>Oud</p>")
+        api = FakeApi(start=filled)
+        answer, _, _ = self.post(api, **{"niveau-PL": "2", "tekst-PL": "Nieuw", "actie": "indienen"})
+        self.assertEqual(answer["status"], "ingediend")
+        self.assertEqual([c[0] for c in api.calls], ["start", "submit"])   # nothing to save; still submitted
+        self.assertEqual(api.calls[1][3]["role"], "assessor")
+        self.assertEqual(api.calls[1][3]["criterion_evaluations"][0]["comment"], "<p>Oud</p>")
+
+    def test_submit_refused(self):   # F6: the draft is in Portflow, the user finishes it there
+        answer, _, fetch = self.post(FakeApi(submit_status=422), **{"niveau-PL": "2", "actie": "indienen"})
+        self.assertEqual(answer["status"], "niet_ingediend")
+        self.assertIn("status 422", answer["message"])
+        self.assertTrue(answer["sent_at"])
+        self.assertNotIn("unauthorized", answer)
+        self.assertIsNone(review_drafts.load_extras(self.conn, 70)["submitted_at"])
+        with mock.patch.object(PortflowConnection, "mark_unauthorized") as marked:
+            answer, _, _ = self.post(FakeApi(submit_status=401), **{"niveau-PL": "2", "actie": "indienen"})
+        self.assertEqual(answer["status"], "niet_ingediend")
+        marked.assert_called_once()
+
+    def test_submit_needs_a_role(self):
+        self.draft(PL=(2, "x"))
+        with self.assertRaises(portflow_send.SendError):
+            portflow_send.send(self.conn, 70, "token", api=FakeApi(), action="indienen")
 
     def test_open_route(self):   # F7
         with mock.patch.object(PortflowConnection, "open_review", return_value={"status": "geopend", "message": "x"}) as opened:
@@ -441,14 +517,20 @@ class SummaryTest(unittest.TestCase):
 
     def test_page(self):   # F1, F7, F12
         page = self.client.get("/evaluaties/70").get_data(as_text=True)
-        self.assertLess(page.index("data-send-open"), page.index("data-send-button"))   # Naar Portflow first
+        order = [page.index(f'data-action="{a}"') for a in ("bewerken", "concept", "indienen")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('class="button button-primary" type="button" data-action="bewerken"', page)
+        self.assertIn('class="button button-danger" type="button" data-action="indienen"', page)
+        self.assertEqual(page.count("data-info-tip"), 3)
+        self.assertIn('role="tooltip" id="send-about-indienen">Niveaus en toelichtingen gaan naar Portflow, '
+                      'en de evaluatie wordt ingediend. Portflow opent niet.', page)
         self.assertIn('data-open-review="/evaluaties/70/openen-in-portflow"', page)
-        self.assertIn("data-open-link>Openen in Portflow</a>", page)
+        self.assertIn("data-open-button disabled>Open in Portflow</button>", page)   # no connection in this test
         self.assertIn("data-send-summary", page)
         self.connection.set_keep_open(False)
         page = self.client.get("/evaluaties/70").get_data(as_text=True)
         self.assertNotIn("data-open-review", page)
-        self.assertIn("Openen in Portflow (via Canvas)", page)
+        self.assertIn("Open in Portflow (via Canvas)</a>", page)
 
     def test_setting_in_browsers(self):   # F12
         html = self.client.get("/instellingen").get_data(as_text=True)

@@ -31,11 +31,11 @@ def review(**changes) -> dict:
 
 
 class FakeApi:
-    """start_review and save_review only: there is nothing to submit with (F5)."""
+    """start_review, save_review and (spec 074, F6) submit_review; records every call."""
 
-    def __init__(self, start=None, start_status=200, save_status=200):
+    def __init__(self, start=None, start_status=200, save_status=200, submit_status=200):
         self.review = start if start is not None else review()
-        self.start_status, self.save_status = start_status, save_status
+        self.start_status, self.save_status, self.submit_status = start_status, save_status, submit_status
         self.calls = []
 
     def start_review(self, token, invitation_id):
@@ -45,6 +45,10 @@ class FakeApi:
     def save_review(self, token, portfolio_id, review_id, body):
         self.calls.append(("save", portfolio_id, review_id, body))
         return self.save_status, {}
+
+    def submit_review(self, token, portfolio_id, review_id, body):
+        self.calls.append(("submit", portfolio_id, review_id, body))
+        return self.submit_status, {}
 
 
 class TextCase(unittest.TestCase):
@@ -181,15 +185,19 @@ class SendCase(unittest.TestCase):
             portflow_send.send(self.conn, 70, "token", api=api)
         self.assertEqual(api.calls, [])   # not even started
 
-    def test_never_submits(self):   # F5
-        self.assertFalse(any("submit" in name for name in dir(portflow_send.portflow_api)))
+    def test_concept_and_edit_never_submit(self):   # F5; spec 074, F5
+        self.draft(PL=(2, "x"))
+        for action in ("concept", "bewerken"):
+            api = FakeApi()
+            self.assertEqual(portflow_send.send(self.conn, 70, "token", api=api, action=action)["status"], "verstuurd")
+            self.assertNotIn("submit", [c[0] for c in api.calls])
 
     def test_route_and_page(self):   # F0, F1, F7
         self.app.extensions["portflow"].set_keep_open(False)   # spec 074, F12 off: the Canvas link of F9
         page = self.client.get("/evaluaties/70").get_data(as_text=True)
         self.assertIn('name="tekst-algemeen"', page)
         self.assertLess(page.index("tekst-algemeen"), page.index("tekst-PL"))   # above the skills
-        self.assertIn("Naar Portflow als concept", page)
+        self.assertIn("Verstuur naar Portflow als concept", page)
         self.assertIn('href="https://canvas.hu.nl/accounts/1/external_tools/1134" target="_blank"', page)   # F9: via Canvas
         self.assertNotIn("Verstuurd naar Portflow op: <span data-sent-text>1", page)
         api = FakeApi()
@@ -209,7 +217,7 @@ class SendCase(unittest.TestCase):
 
     def test_route_without_connection(self):   # F1, F8
         page = self.client.get("/evaluaties/70").get_data(as_text=True)
-        self.assertIn("data-send-button disabled", page)
+        self.assertRegex(page, r'data-action="concept"[^>]* disabled>')
         answer = self.client.post("/evaluaties/70/naar-portflow", data={"tekst-PL": "x"}).get_json()
         self.assertEqual(answer["status"], "fout")
         self.assertEqual(review_drafts.load(self.conn, 70)["PL"]["text"], "x")   # the draft is kept

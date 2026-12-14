@@ -1469,39 +1469,45 @@ const live = (() => {
     else fallback();
   });
 
-  // Spec 073: send the draft to Portflow (never submit). Portflow fields that already have something
-  // are only overwritten when the user ticks them (F6). Built with textContent: texts come from Portflow.
+  // Spec 073, 074: send the draft to Portflow. Each action (concept, bewerken, indienen) first shows a
+  // summary with the question whether you are sure (spec 074, F2-F5); fields that already have something
+  // in Portflow are only overwritten when ticked (F4). Built with textContent: texts come from Portflow.
   const box = form.querySelector("[data-send-portflow]");
   if (!box) return;
-  const button = box.querySelector("[data-send-button]");
   const result = box.querySelector("[data-send-result]");
-  const ask = box.querySelector("[data-send-ask]");
-  const askFields = box.querySelector("[data-send-fields]");
   const sentAt = box.querySelector("[data-sent-at]");
+  const submittedAt = box.querySelector("[data-submitted-at]");
+  const actionButtons = [...box.querySelectorAll("[data-action]")];
+  const openButton = box.querySelector("[data-open-button]");
   const el = (tag, text, className) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
     if (className) node.className = className;
     return node;
   };
-  const levelText = (level) => (level === null || level === undefined ? "geen niveau" : `niveau ${level}`);
-  // Spec 074, F7: with the login browser kept open, "Openen in Portflow" shows the review there;
-  // otherwise (and when that fails, F11) the link to Portflow in Canvas, in a new tab.
+  // F1: the i icon shows its explanation on hover and focus (CSS) and toggles on a click or tap.
+  box.querySelectorAll("[data-info-tip]").forEach((tip) => {
+    const toggle = tip.querySelector("button");
+    toggle.addEventListener("click", () => {
+      const open = !tip.classList.contains("is-open");
+      box.querySelectorAll("[data-info-tip].is-open").forEach((t) => { t.classList.remove("is-open"); t.querySelector("button").setAttribute("aria-expanded", "false"); });
+      tip.classList.toggle("is-open", open);
+      toggle.setAttribute("aria-expanded", String(open));
+    });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") box.querySelectorAll("[data-info-tip].is-open").forEach((t) => t.classList.remove("is-open"));
+  });
+  // F7, F11: with the login browser kept open, Open in Portflow shows the review there;
+  // otherwise (and when that fails) Portflow in Canvas, in a new tab.
   const canvasLink = (href) => {
-    const a = el("a", "Openen in Portflow (via Canvas)", "button button-secondary");
+    const a = el("a", "Open in Portflow (via Canvas)", "button button-secondary");
     a.href = href; a.target = "_blank"; a.rel = "noopener"; a.dataset.newTab = "";
     return a;
   };
   const show = (paragraphs, error, link) => {
     result.replaceChildren(...paragraphs.filter(Boolean).map((text) => el("p", text)));
-    if (link && box.dataset.openReview) {
-      const p = el("p");
-      const a = el("a", "Openen in Portflow", "button button-secondary");
-      a.href = link; a.dataset.openLink = "";
-      p.append(a); result.append(p);
-    } else if (link) {
-      const p = el("p"); p.append(canvasLink(link)); result.append(p);
-    }
+    if (link && !box.dataset.openReview) { const p = el("p"); p.append(canvasLink(link)); result.append(p); }
     result.classList.toggle("is-error", Boolean(error));
     result.hidden = false;
   };
@@ -1513,88 +1519,92 @@ const live = (() => {
       const p = el("p"); p.append(canvasLink(box.dataset.canvas)); result.append(p);
     }
   };
-  const openReview = () => {
-    show(["Bezig met openen in Portflow…"], false);
-    fetch(box.dataset.openReview, { method: "POST", headers: { "X-Requested-With": "fetch" } })
-      .then((response) => (response.ok ? response.json() : { status: "fout", message: "het dashboard gaf een fout." }))
-      .catch(() => ({ status: "fout", message: "het dashboard reageert niet." }))
-      .then((answer) => opened(answer, []));
+  const busy = (on, text) => {
+    actionButtons.forEach((b) => {
+      if (on) b.disabled = true;
+      else { b.disabled = false; b.textContent = b.dataset.label || b.textContent; }
+    });
+    if (openButton) openButton.disabled = on;
+    if (on) result.hidden = true;
+    if (on && text) show([text], false);
   };
-  const done = () => { button.disabled = false; button.textContent = "Naar Portflow als concept"; };
-  const post = (extra) => {
-    clearTimeout(timer); timer = null;   // what is on the screen goes along and is kept
-    const body = new URLSearchParams(new FormData(form));
-    Object.entries(extra).forEach(([key, value]) => [].concat(value).forEach((v) => body.append(key, v)));
-    button.disabled = true; button.textContent = "Bezig…"; result.hidden = true;
-    return sending.then(() => fetch(box.dataset.sendPortflow, { method: "POST", body, headers: { "X-Requested-With": "fetch" } }))
-      .then((response) => (response.ok ? response.json() : { status: "fout", message: "Versturen is niet gelukt. Je concept staat er nog." }))
-      .catch(() => ({ status: "fout", message: "Versturen is niet gelukt: het dashboard reageert niet. Je concept staat er nog." }))
-      .then(handle);
+  actionButtons.forEach((b) => { b.dataset.label = b.textContent; });
+  if (openButton) {
+    openButton.addEventListener("click", () => {
+      busy(true, "Bezig met openen in Portflow…");
+      fetch(box.dataset.openReview, { method: "POST", headers: { "X-Requested-With": "fetch" } })
+        .then((response) => (response.ok ? response.json() : { status: "fout", message: "het dashboard gaf een fout." }))
+        .catch(() => ({ status: "fout", message: "het dashboard reageert niet." }))
+        .then((answer) => { busy(false); opened(answer, []); });
+    });
+  }
+  // F9 (spec 073): links to Portflow always open in a new tab, also where target="_blank" alone is not followed.
+  box.addEventListener("click", (event) => {
+    const link = event.target.closest("a[data-new-tab]");
+    if (!link) return;
+    event.preventDefault();
+    if (link.getAttribute("aria-disabled") !== "true") window.open(link.href, "_blank", "noopener");
+  });
+
+  const SENT = "Staat als concept in Portflow.";
+  const CONFIRM = {
+    concept: { send: "Versturen als concept", style: "button-primary", busy: "Bezig met versturen…" },
+    bewerken: { send: "Versturen en bewerken", style: "button-primary", busy: "Bezig met versturen en openen…" },
+    indienen: { send: "Definitief indienen", style: "button-danger", busy: "Bezig met versturen en indienen…" },
   };
-  const handle = (answer) => {
+  const markSent = (answer) => {
+    if (!answer.sent_at) return;
+    sentAt.querySelector("[data-sent-text]").textContent = answer.sent_at;
+    sentAt.hidden = false;
+  };
+  const handle = (answer, action) => {
+    busy(false);
     const remarks = answer.remarks || [];
-    if (answer.status === "vragen") {
-      askFields.replaceChildren(...answer.fields.map((f) => {
-        const label = el("label", undefined, "send-field");
-        const head = el("span", undefined, "send-field-head");
-        const tick = el("input"); tick.type = "checkbox"; tick.value = f.key; tick.dataset.overwrite = "";
-        head.append(tick, el("span", `${f.label} overschrijven`));
-        const compare = el("dl", undefined, "send-field-compare");
-        const now = [f.old_level !== null ? levelText(f.old_level) : "", f.old_text].filter(Boolean).join(" · ");
-        const next = [f.key !== "algemeen" && f.new_level !== null ? levelText(f.new_level) : "", f.new_text].filter(Boolean).join(" · ");
-        compare.append(el("dt", "Nu in Portflow"), el("dd", now || "(leeg)"), el("dt", "Wordt"), el("dd", next || "(niets)"));
-        label.append(head, compare);
-        return label;
-      }));
-      if (remarks.length) show(remarks, true);
-      ask.hidden = false;
-      button.textContent = "Wacht op je keuze…";
-      return;
-    }
-    ask.hidden = true;
-    done();
-    if (answer.status === "verstuurd") {
-      const lines = ["Staat als concept in Portflow. Kies daar je rol en dien de evaluatie in.",
-        answer.kept && answer.kept.length ? `Niet overschreven: ${answer.kept.join(", ")}.` : "", ...remarks];
-      if (answer.open && answer.open.status === "fout") {   // spec 074, F11
-        opened(answer.open, ["Staat als concept in Portflow, maar de evaluatie kon niet worden geopend.", ...lines.slice(1)]);
-      } else if (answer.open) {
+    const kept = answer.kept && answer.kept.length ? `Niet overschreven: ${answer.kept.join(", ")}.` : "";
+    if (answer.status === "ingediend") {   // F6
+      show([`Ingediend in Portflow, als ${answer.role}.`, kept, ...remarks, "Het dashboard haalt de gegevens van de student opnieuw op."], false);
+      submittedAt.querySelector("[data-submitted-text]").textContent = answer.submitted_at;
+      submittedAt.hidden = false; sentAt.hidden = true;
+      actionButtons.forEach((b) => { b.disabled = true; });
+    } else if (answer.status === "niet_ingediend") {
+      markSent(answer);
+      show([answer.message, answer.sent_at ? "Het concept staat wel in Portflow; maak het af met Bewerken in Portflow." : "",
+        kept, ...remarks], true, answer.link);
+    } else if (answer.status === "verstuurd") {
+      markSent(answer);
+      const lines = [SENT, kept, ...remarks];
+      if (action === "bewerken" && answer.open && answer.open.status === "fout") {   // F11
+        opened(answer.open, ["Staat als concept in Portflow, maar de evaluatie kon niet worden geopend.", kept, ...remarks]);
+      } else if (action === "bewerken" && answer.open) {
         opened(answer.open, lines);
       } else {
-        show(lines, false, answer.link);
+        show(lines, false, action === "bewerken" ? answer.link : null);   // F5: with the setting off, via Canvas
       }
-      sentAt.querySelector("[data-sent-text]").textContent = answer.sent_at;
-      sentAt.hidden = false;
     } else if (answer.status === "niets") {
       show(["Niets verstuurd: je koos niets om te overschrijven.", ...remarks], true);
     } else {
       show([answer.message || "Versturen is niet gelukt. Je concept staat er nog.", ...remarks], true);
     }
   };
-  // F9: links to Portflow always open in a new tab, also where target="_blank" alone is not followed.
-  box.addEventListener("click", (event) => {
-    const review = event.target.closest("a[data-open-link]");
-    if (review && box.dataset.openReview) {
-      event.preventDefault();
-      openReview();
-      return;
-    }
-    const link = event.target.closest("a[data-new-tab]");
-    if (!link) return;
-    event.preventDefault();
-    window.open(link.href, "_blank", "noopener");
-  });
-  button.addEventListener("click", () => post({}));
-  box.querySelector("[data-send-confirm]").addEventListener("click", () => {
-    const chosen = [...askFields.querySelectorAll("input[data-overwrite]:checked")].map((input) => input.value);
-    post({ bevestigd: "1", overschrijven: chosen });
-  });
+  const post = (action, overwrite) => {
+    clearTimeout(timer); timer = null;   // what is on the screen goes along and is kept
+    const body = new URLSearchParams(new FormData(form));
+    body.append("bevestigd", "1"); body.append("actie", action);
+    overwrite.forEach((key) => body.append("overschrijven", key));
+    busy(true, CONFIRM[action].busy);
+    return sending.then(() => fetch(box.dataset.sendPortflow, { method: "POST", body, headers: { "X-Requested-With": "fetch" } }))
+      .then((response) => (response.ok ? response.json() : { status: "fout", message: "Versturen is niet gelukt. Je concept staat er nog." }))
+      .catch(() => ({ status: "fout", message: "Versturen is niet gelukt: het dashboard reageert niet. Je concept staat er nog." }))
+      .then((answer) => handle(answer, action));
+  };
 
-  // Spec 074, F2-F5: "Naar Portflow" first shows a summary; nothing is sent before "Versturen en openen".
-  const openButton = box.querySelector("[data-send-open]");
+  // F2-F5: the summary, the same for each action.
   const dialog = box.querySelector("[data-send-summary]");
+  const summaryTitle = dialog.querySelector("[data-summary-title]");
   const summaryBody = dialog.querySelector("[data-summary-body]");
+  const summaryConfirm = dialog.querySelector("[data-summary-confirm]");
   const summarySend = dialog.querySelector("[data-summary-send]");
+  let chosenAction = null;
   // Trusted markup of our own: a speech bubble with lines (a comment) and an empty, dashed one (none).
   const BUBBLE = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3.5 4.8c0-.7.6-1.3 1.3-1.3h10.4c.7 0 1.3.6 1.3 1.3v7.4c0 .7-.6 1.3-1.3 1.3H8.4L5 16.4v-2.9h-.2c-.7 0-1.3-.6-1.3-1.3z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M6.8 7.2h6.4M6.8 9.9h4.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
   const EMPTY = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3.5 4.8c0-.7.6-1.3 1.3-1.3h10.4c.7 0 1.3.6 1.3 1.3v7.4c0 .7-.6 1.3-1.3 1.3H8.4L5 16.4v-2.9h-.2c-.7 0-1.3-.6-1.3-1.3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-dasharray="2.4 2"/></svg>';
@@ -1620,7 +1630,8 @@ const live = (() => {
     cell.append(textIcon(hasText, false));
     return cell;
   };
-  const renderSummary = (answer) => {
+  const renderSummary = (answer, button) => {
+    const action = button.dataset.action;
     const notes = el("div", undefined, `send-notes${answer.complete ? " is-ok" : " is-warning"}`);
     answer.notes.forEach((note) => notes.append(el("p", `${answer.complete ? "✓" : "⚠"} ${note}`)));
     const table = el("table", undefined, "send-summary-table");
@@ -1655,36 +1666,46 @@ const live = (() => {
     const parts = [notes, table];
     (answer.remarks || []).forEach((remark) => parts.push(el("p", remark, "muted")));
     if ([...table.querySelectorAll("input[data-overwrite]")].length) {
-      parts.push(el("p", "In Portflow staat al iets bij de velden met \u201cOverschrijven\u201d. Vink aan wat je wilt vervangen; de rest blijft zoals het is.", "muted"));
+      parts.push(el("p", "In Portflow staat al iets bij de velden met “Overschrijven”. Vink aan wat je wilt vervangen; de rest blijft zoals het is.", "muted"));
     }
     if (!answer.can_send) parts.push(el("p", "Er is nog niets ingevuld om te versturen.", "send-warning"));
     summaryBody.replaceChildren(...parts);
+    // F5: the question, with what is going to happen; F6: final, and with which role.
+    summaryTitle.textContent = button.dataset.label;
+    const confirm = [el("p", `Weet je het zeker? ${button.dataset.about}`)];
+    if (action === "indienen") {
+      confirm.push(el("p", "Na indienen kun je de beoordeling niet meer aanpassen, en ziet de student hem.", "send-warning"));
+      if (answer.role) confirm.push(el("p", `Je dient in als ${answer.role.label}.`));
+    } else {
+      confirm.push(el("p", "Heb de beoordeling niet tegelijk open in een ander Portflow-venster.", "muted"));
+    }
+    summaryConfirm.replaceChildren(...confirm);
+    summarySend.textContent = CONFIRM[action].send;
+    summarySend.className = `button ${CONFIRM[action].style}`;
     summarySend.disabled = !answer.can_send;
+    chosenAction = action;
   };
-  const openDone = () => { openButton.disabled = false; openButton.textContent = "Naar Portflow"; };
-  openButton.addEventListener("click", () => {
+  actionButtons.forEach((button) => button.addEventListener("click", () => {
     clearTimeout(timer); timer = null;
-    openButton.disabled = true; openButton.textContent = "Bezig met ophalen uit Portflow…"; result.hidden = true;
+    busy(true); button.textContent = "Bezig met ophalen uit Portflow…";
     const body = new URLSearchParams(new FormData(form));
     sending.then(() => fetch(box.dataset.summary, { method: "POST", body, headers: { "X-Requested-With": "fetch" } }))
       .then((response) => (response.ok ? response.json() : { status: "fout", message: "Ophalen uit Portflow is niet gelukt." }))
       .catch(() => ({ status: "fout", message: "Ophalen is niet gelukt: het dashboard reageert niet." }))
       .then((answer) => {
-        openDone();
+        busy(false);
         if (answer.status !== "samenvatting") { show([answer.message || "Ophalen uit Portflow is niet gelukt."], true); return; }
-        renderSummary(answer);
+        renderSummary(answer, button);
         if (dialog.showModal) dialog.showModal(); else dialog.setAttribute("open", "");
       });
-  });
+  }));
   const closeDialog = () => { if (dialog.open) dialog.close(); };
   dialog.querySelectorAll("[data-summary-back]").forEach((b) => b.addEventListener("click", closeDialog));
   summarySend.addEventListener("click", () => {
     const chosen = [...summaryBody.querySelectorAll("input[data-overwrite]:checked")].map((input) => input.value);
     closeDialog();
-    openButton.disabled = true; openButton.textContent = "Bezig met versturen en openen…";
-    post({ bevestigd: "1", overschrijven: chosen, openen: "1" }).then(openDone);
+    if (chosenAction) post(chosenAction, chosen);
   });
-  box.querySelector("[data-send-cancel]").addEventListener("click", () => { ask.hidden = true; result.hidden = true; done(); });
 })();
 
 (() => {
