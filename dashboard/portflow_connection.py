@@ -9,6 +9,7 @@ TokenStore.
 """
 
 import base64
+import concurrent.futures
 import hashlib
 import platform
 import threading
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import browsers, db, portflow_api, portflow_login
+from .login_window import LoginWindow, OpenError
 from .portflow_login import DEFAULT_CANVAS_URL, CaptureResult, LoginError
 from .portflow_token import TokenStore, decode_payload, expires_at
 
@@ -25,6 +27,7 @@ REFRESH_BEFORE = timedelta(hours=1)       # F7
 RETRY_INTERVAL = timedelta(minutes=15)    # F9
 VISIBLE_TIMEOUT_S = 300                   # F4
 HEADLESS_TIMEOUT_S = 60                   # F7
+OPEN_WAIT_S = 40                          # spec 074, F8: how long a page waits for "geopend"
 
 MONTHS = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"]
 
@@ -57,6 +60,7 @@ DISPLAY = {
 # Setting keys in the database (the token has its own key, see portflow_token.py).
 S_CANVAS_URL = "portflow_canvas_url"
 S_ALWAYS_VISIBLE = "portflow_always_visible"
+S_KEEP_OPEN = "portflow_keep_login_browser"   # spec 074, F12
 S_PORTFOLIO_ID = "portflow_portfolio_id"
 S_USER_NAME = "portflow_user_name"
 S_USER_PICTURE = "portflow_user_picture"   # spec 060: "<media type>;<base64>"
@@ -108,6 +112,7 @@ class PortflowConnection:
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         spawn: Callable[[Callable[[], None]], None] = _spawn,
         login_browsers: Callable[[], list[str]] = browsers.installed_login_ids,
+        window: LoginWindow | None = None,
     ):
         self.database = database
         self.store = store
@@ -117,6 +122,7 @@ class PortflowConnection:
         self.now = now
         self.spawn = spawn
         self.login_browsers = login_browsers   # spec 045, F1: which login browsers are installed
+        self.window = window or LoginWindow()  # spec 074: the login browser that stays open
 
         self.state = State.DISCONNECTED
         self.message: str | None = None
@@ -143,6 +149,17 @@ class PortflowConnection:
         # Default on: headless refresh gets stuck on the SURFconext account choice,
         # because the Canvas session cookie does not survive a closed browser (2026-11-09).
         return self.setting(S_ALWAYS_VISIBLE, "1") == "1"
+
+    @property
+    def keep_open(self) -> bool:
+        """Spec 074, F12: keep the login browser open (out of sight) to open reviews in Portflow. Default on."""
+        return self.setting(S_KEEP_OPEN, "1") == "1"
+
+    def set_keep_open(self, on: bool) -> None:
+        """F12: switching it off closes an open login browser."""
+        db.set_setting(self.database, S_KEEP_OPEN, "1" if on else "0")
+        if not on and self.window.is_open:
+            self.window.close()
 
     def save_settings(self, canvas_url: str, always_visible: bool) -> None:
         db.set_setting(self.database, S_CANVAS_URL, canvas_url.strip() or DEFAULT_CANVAS_URL)
@@ -183,7 +200,8 @@ class PortflowConnection:
 
         def work():
             try:
-                self._apply(self._capture(headless=False), kind="handmatig")
+                result = self._capture_kept(show=True, may_show=True) if self.keep_open else self._capture(headless=False)
+                self._apply(result, kind="handmatig")
             except LoginError as error:
                 self.message = error.message
                 self.state = self._fallback_state(previous)
@@ -210,13 +228,17 @@ class PortflowConnection:
         def work():
             try:
                 result = None
-                if not self.always_visible:
+                if self.keep_open:   # spec 074, F10: in the open browser, unseen unless a login is needed
+                    def shown():
+                        self.state = State.LOGGING_IN
+                    result = self._capture_kept(show=False, may_show=visible_fallback, on_show=shown)
+                elif not self.always_visible:
                     try:
                         result = self._capture(headless=True)
                     except LoginError as error:
                         if error.kind in ("playwright_missing", "browser_missing", "cancelled"):
                             raise
-                if result is None:
+                if result is None and not self.keep_open:
                     if not visible_fallback:
                         raise LoginError("headless_failed", "Automatisch verversen is niet gelukt. Log opnieuw in.")
                     self.state = State.LOGGING_IN  # a visible window is open now
@@ -262,6 +284,8 @@ class PortflowConnection:
     def disconnect(self) -> None:
         """F11: remove the token; the browser profile stays."""
         self.store.delete()
+        if self.window.is_open:   # spec 074: the open login browser goes too
+            self.window.close()
         self._token, self.expires = None, None
         self.state, self.message = State.DISCONNECTED, None
 
@@ -291,7 +315,7 @@ class PortflowConnection:
             self.state = State.EXPIRED
         due = self.state == State.CONNECTED and self.expires and self.expires - now <= REFRESH_BEFORE
         retry = (self.state in (State.NEEDS_LOGIN, State.EXPIRED) and self._token is not None
-                 and not self.always_visible)
+                 and (not self.always_visible or self.keep_open))
         if due and self._may_retry(now):
             self.refresh()
         elif retry and self._may_retry(now):
@@ -380,6 +404,38 @@ class PortflowConnection:
             cancel=self._cancel,
             browser=choice.browser,
         )
+
+    def _capture_kept(self, show: bool, may_show: bool, on_show: Callable[[], None] | None = None) -> CaptureResult:
+        """Spec 074, F9, F10: the token from the login browser that stays open."""
+        choice = self.login_choice()
+        if choice.browser is None:
+            raise LoginError("browser_missing", choice.message)
+        return self.window.capture(
+            self.canvas_url, self.profile_for(choice.browser), choice.browser, show=show, may_show=may_show,
+            timeout_s=VISIBLE_TIMEOUT_S, validate=lambda token: self.api.check_token(token) == 200,
+            cancel=self._cancel, exclude=self._token, on_show=on_show)
+
+    def open_review(self, invitation_id: int, portfolio_id: int, wait_s: float = OPEN_WAIT_S) -> dict:
+        """Spec 074, F7, F8, F11: show the review in the login browser. Answers a status for the page:
+        'uit' (setting off: use the Canvas link), 'geopend', 'bezig' (still loading or logging in) or 'fout'."""
+        if not self.keep_open:
+            return {"status": "uit"}
+        choice = self.login_choice()
+        if choice.browser is None:
+            return {"status": "fout", "message": choice.message}
+        name = browsers.name_of(choice.browser)
+        future = self.window.open_review(self.canvas_url, self.profile_for(choice.browser), choice.browser,
+                                         invitation_id, portfolio_id, timeout_s=VISIBLE_TIMEOUT_S)
+        try:
+            future.result(timeout=wait_s)
+        except concurrent.futures.TimeoutError:
+            return {"status": "bezig", "message": f"Log in in het {name}-venster als daarom gevraagd wordt; "
+                                                  "daarna opent de evaluatie vanzelf."}
+        except (OpenError, LoginError) as error:
+            return {"status": "fout", "message": error.message}
+        except Exception as error:
+            return {"status": "fout", "message": f"Het openen is mislukt door een onverwachte fout ({type(error).__name__})."}
+        return {"status": "geopend", "message": f"Portflow is geopend in het {name}-venster."}
 
     def _set_token(self, token: str, expiry: datetime | None) -> None:
         self._token, self.expires = token, expiry

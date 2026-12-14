@@ -166,3 +166,77 @@ def raise_mac(pid: Callable[[], int | None], stop: threading.Event, run: Callabl
                 f".runningApplicationWithProcessIdentifier({int(process_id)}).activateWithOptions(2)")
     result = run(["osascript", "-l", "JavaScript", "-e", activate], capture_output=True, text=True, timeout=10)
     return result.returncode == 0 and "true" in (result.stdout or "")
+
+
+# An open login window (spec 074) ---------------------------------------------
+
+def raise_process(pid: int | None, system: str | None = None) -> bool:
+    """Spec 074, F8: bring the windows of a running login browser back and to the front. Never raises."""
+    system = system or platform.system()
+    if not pid:
+        return False
+    try:
+        if system == "Darwin":
+            return raise_mac(lambda: pid, threading.Event())
+        if system == "Windows":
+            handles = _windows_of(pid)
+            for handle in handles:
+                _show_windows(handle, 9)        # SW_RESTORE
+                _raise_windows(handle)
+            return bool(handles)
+    except Exception:
+        pass
+    return False
+
+
+def hide_process(pid: int | None, system: str | None = None, run: Callable = subprocess.run) -> bool:
+    """Spec 074, F9: put the windows of the login browser out of sight, when the browser itself cannot
+    (Firefox without browser.setClientWindowState). macOS hides the app (it stays in the Dock),
+    Windows minimizes its windows. Never raises."""
+    system = system or platform.system()
+    if not pid:
+        return False
+    try:
+        if system == "Darwin":
+            script = (f'tell application "System Events" to set visible of '
+                      f'(first process whose unix id is {int(pid)}) to false')
+            return run(["osascript", "-e", script], capture_output=True, text=True,
+                       timeout=PERMISSION_TIMEOUT_S).returncode == 0
+        if system == "Windows":
+            handles = _windows_of(pid)
+            for handle in handles:
+                _show_windows(handle, 6)        # SW_MINIMIZE
+            return bool(handles)
+    except Exception:
+        pass
+    return False
+
+
+def _windows_of(pid: int) -> list[int]:
+    """Windows: the visible browser windows of one process."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    found: list[int] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def visit(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd):
+            name = ctypes.create_unicode_buffer(256)
+            user32.GetClassNameW(hwnd, name, 256)
+            if name.value in WINDOW_CLASSES and user32.GetWindowTextLengthW(hwnd) > 0:
+                found.append(int(hwnd))
+        return True
+
+    user32.EnumWindows(visit, 0)
+    return found
+
+
+def _show_windows(handle: int, command: int) -> None:
+    import ctypes
+    from ctypes import wintypes
+
+    ctypes.windll.user32.ShowWindow(wintypes.HWND(handle), command)

@@ -193,3 +193,4 @@ Geen van deze vragen houdt het bouwen tegen.
 - 2026-11-30 – testers gevraagd: om 16:42 via Teams indiener Martijn Bellaard om release 0.17 te testen (daarin zit de keuze uit meerdere browsers); om 20:38 via Teams collega Asjer van Asten om dit te testen; en via Discord het hele team van Open-ICT, wie het wil uitproberen. Wachten op de uitkomst; daarna F14 en de Windows-tests bijwerken
 - 2026-12-08 – op klaar gezet door de gebruiker. F14 zit in de installatiescripts (stoppen van processen met een profiel uit de installatie, opruimen van vergrendelingen, ook `parent.lock` van Firefox); F14 en Windows zijn niet echt getest. Status klaar
 - 2026-12-08 – de gebruiker meldt: Firefox is getest door Martijn Bellaard
+- 2026-12-14 – Instellingen › Browsers heeft een vinkje "Inlogbrowser openhouden om evaluaties direct in Portflow te openen" erbij ([spec 074](../074-naar-portflow/spec.md), F12)

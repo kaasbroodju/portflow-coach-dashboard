@@ -560,6 +560,7 @@ def evaluation_page(request_id: int):
         "evaluation_page.html", page={"title": r["title"], "label": r["title"], "parent": parent},
         active=came_from, data=data, student_id=student_id, saved=request.args.get("bewaard") == "1",
         canvas_url=current_app.extensions["portflow"].canvas_url,   # spec 073, F9: Portflow via Canvas
+        keep_open=current_app.extensions["portflow"].keep_open,     # spec 074, F7: open the review in the login browser
         mention_tabs=[{"id": eid, "label": label, "href": mention(eid, label)} for eid, label in data["mentions"]])
 
 
@@ -582,11 +583,8 @@ def save_review_draft(request_id: int):
     return redirect(url_for("pages.evaluation_page", request_id=request_id, bewaard=1))
 
 
-@bp.post("/evaluaties/<int:request_id>/naar-portflow")
-def send_review_draft(request_id: int):
-    """Spec 073: send the draft to Portflow (never submit). Without `bevestigd` the answer may be a
-    question about fields that already have something in Portflow (F6); with it, `overschrijven`
-    lists the fields the user agreed to overwrite. Answers JSON for app.js."""
+def _editable_request(request_id: int) -> tuple:
+    """Spec 073, 074: the page data of a request open to the user, with the draft from the form saved first."""
     conn = get_db()
     today = date.today()
     start, end, _ = overview_data.semester_period(conn, today)
@@ -598,6 +596,43 @@ def send_review_draft(request_id: int):
     review_drafts.save(conn, request_id, review_drafts.from_form(data["codes"], request.form))   # what is on the screen
     if review_drafts.GENERAL_FIELD in request.form:
         review_drafts.save_general(conn, request_id, request.form[review_drafts.GENERAL_FIELD])
+    return conn, data
+
+
+@bp.post("/evaluaties/<int:request_id>/naar-portflow/samenvatting")
+def review_summary(request_id: int):
+    """Spec 074, F2-F4: the summary before sending, as JSON for app.js. Sends nothing."""
+    conn, data = _editable_request(request_id)
+    connection = current_app.extensions["portflow"]
+    skills = [{"code": s["code"], "name": s["name"], "claimed": s["claimed"]} for s in data["skills"]]
+    try:
+        return jsonify(portflow_send.summary(conn, request_id, connection.token, skills))
+    except portflow_send.SendError as error:
+        if error.unauthorized:
+            connection.mark_unauthorized()
+        return jsonify({"status": "fout", "message": str(error)})
+
+
+@bp.post("/evaluaties/<int:request_id>/openen-in-portflow")
+def open_review_in_portflow(request_id: int):
+    """Spec 074, F7, F8, F11: show the review in the login browser; sends nothing."""
+    connection = current_app.extensions["portflow"]
+    received = portflow_send.portflow_ids(get_db(), request_id)
+    if received is None:
+        return jsonify({"status": "fout", "link": connection.canvas_url,
+                        "message": "Het dashboard kent dit verzoek in Portflow nog niet. Klik op Verversen."})
+    answer = connection.open_review(received["invitation_id"], received["portfolio_id"])
+    answer["link"] = connection.canvas_url   # F11: the way via Canvas stays
+    return jsonify(answer)
+
+
+@bp.post("/evaluaties/<int:request_id>/naar-portflow")
+def send_review_draft(request_id: int):
+    """Spec 073: send the draft to Portflow (never submit). Without `bevestigd` the answer may be a
+    question about fields that already have something in Portflow (F6); with it, `overschrijven`
+    lists the fields the user agreed to overwrite. With `openen` (spec 074, F5) the review is then
+    shown in the login browser. Answers JSON for app.js."""
+    conn, data = _editable_request(request_id)
     overwrite = set(request.form.getlist("overschrijven")) if request.form.get("bevestigd") == "1" else None
     connection = current_app.extensions["portflow"]
     try:
@@ -608,6 +643,9 @@ def send_review_draft(request_id: int):
         return jsonify({"status": "fout", "message": str(error)})
     if result["status"] == "verstuurd":
         result["link"] = connection.canvas_url   # F5, F9: Portflow opens via Canvas
+        received = portflow_send.portflow_ids(conn, request_id)
+        if request.form.get("openen") == "1" and received is not None:   # spec 074, F5, F8
+            result["open"] = connection.open_review(received["invitation_id"], received["portfolio_id"])
     if result["status"] == "verstuurd" and data["request"]["student_id"]:
         # Spec 073: fetch this student again, so the status of the request is right (spec 041)
         current_app.extensions["fetcher"].start([data["request"]["student_id"]], screen=True)
@@ -1065,7 +1103,9 @@ def browser_settings() -> dict:
     else:
         login_summary = browsers.name_of(login) + ("" if login_now else " (niet gevonden)")
     return {"login": login, "dashboard": dashboard, "login_options": login_options,
-            "dashboard_options": dashboard_options, "open_in": open_in, "login_summary": login_summary}
+            "dashboard_options": dashboard_options, "open_in": open_in, "login_summary": login_summary,
+            "keep_open": current_app.extensions["portflow"].keep_open,                     # spec 074, F12
+            "login_name": browsers.name_of(login_now) if login_now else "inlog"}
 
 
 @bp.post("/instellingen/browsers")
@@ -1074,6 +1114,7 @@ def save_browsers():
     database = current_app.config["DATABASE"]
     if not browsers.save(database, request.form.get("login_browser", ""), request.form.get("dashboard_browser", "")):
         abort(400)
+    current_app.extensions["portflow"].set_keep_open(request.form.get("keep_login_browser") == "1")   # spec 074, F12
     result = "opgeslagen"
     if request.form.get("openen"):
         opener = current_app.config.get("OPEN_BROWSER") or browsers.open_url

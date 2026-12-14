@@ -46,3 +46,16 @@ def _urlopen_refused_at_once(request, *args, **kwargs):
 
 
 urllib.request.urlopen = _urlopen_refused_at_once
+
+
+# Spec 074: a test never starts a real login browser. A LoginWindow without a factory of its own
+# would start Chrome, Edge or Firefox; here that fails at once, as a closed window.
+from dashboard import login_window  # noqa: E402
+from dashboard.portflow_login import LoginError  # noqa: E402
+
+
+def _no_real_browser(browser, profile_dir, show):
+    raise LoginError("closed", "Geen echte browser in de tests.")
+
+
+login_window.start_session = _no_real_browser

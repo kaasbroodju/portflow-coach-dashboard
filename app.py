@@ -21,6 +21,19 @@ from pathlib import Path
 
 LAUNCHER_BUNDLE_ID = "nl.openict.portflow-coach-dashboard"   # the shortcut app of install-macos.sh
 LAUNCHER_QUIT_GRACE_S = 60.0
+STOP_HOOKS: list = []   # spec 074: run on SIGTERM before stopping (closes the login browser that stays open)
+
+
+def stop_after_cleanup(signum=None, frame=None) -> None:
+    """Stop on SIGTERM as before (exit status -SIGTERM), after the stop hooks: a Firefox started by the
+    dashboard would otherwise stay behind and keep its profile locked (spec 074)."""
+    for hook in STOP_HOOKS:
+        try:
+            hook()
+        except Exception:
+            pass
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    os.kill(os.getpid(), signal.SIGTERM)
 
 
 def survive_launcher_quit(environ=os.environ, platform: str = sys.platform) -> bool:
@@ -40,14 +53,13 @@ def survive_launcher_quit(environ=os.environ, platform: str = sys.platform) -> b
         if time.monotonic() - started < LAUNCHER_QUIT_GRACE_S:
             os.write(2, b"SIGTERM van macOS na het sluiten van de snelkoppeling genegeerd (spec 020, I4)\n")
             return
-        signal.signal(signal.SIGTERM, signal.SIG_DFL)
-        os.kill(os.getpid(), signal.SIGTERM)
+        stop_after_cleanup()
 
     signal.signal(signal.SIGTERM, on_sigterm)
     return True
 
 
-survive_launcher_quit()
+FROM_LAUNCHER = survive_launcher_quit()
 
 from dashboard import DATA_DIR, DEFAULT_DATABASE, browsers, create_app  # noqa: E402 (after the signal handler)
 from dashboard.update_routes import APP_ID  # noqa: E402
@@ -160,6 +172,9 @@ def main() -> None:
         print(f"  Databestand: {database}")
     app = create_app(database, start_background=True,  # connects to Portflow (spec 003)
                      data_source="opdrachtregel" if database else None)
+    STOP_HOOKS.append(app.extensions["portflow"].window.shutdown)   # spec 074
+    if not FROM_LAUNCHER and os.name != "nt":
+        signal.signal(signal.SIGTERM, stop_after_cleanup)
     if not args.no_browser:   # spec 045, F10: in the chosen dashboard browser
         threading.Timer(1.0, browsers.open_dashboard, args=(url, app.config["DATABASE"])).start()
     app.run(host=HOST, port=args.port, debug=False)

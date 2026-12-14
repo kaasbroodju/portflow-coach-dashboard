@@ -115,6 +115,12 @@
       </select>
       <span class="muted">Geldt vanaf de volgende keer dat je het dashboard start.</span>
     </label>
+    {# spec 074, F12 #}
+    <label class="checkbox">
+      <input type="checkbox" name="keep_login_browser" value="1"{% if bc.keep_open %} checked{% endif %}>
+      Inlogbrowser openhouden om evaluaties direct in Portflow te openen
+      <span class="muted">(er draait dan een extra {{ bc.login_name }}-venster op de achtergrond, zichtbaar in het Dock of de taakbalk; uitgezet opent Portflow via Canvas op je eigen portfolio)</span>
+    </label>
     <div class="actions">
       <button class="button button-secondary" type="submit">Opslaan</button>
       <button class="button button-secondary" type="submit" name="openen" value="1" data-open-button>Nu openen in {{ bc.open_in }}</button>

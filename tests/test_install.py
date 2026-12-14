@@ -711,7 +711,7 @@ class TestScripts(unittest.TestCase):   # I1, I2, I7, R2, R3
         self.assertIn('LAUNCHER_BUNDLE_ID = "nl.openict.portflow-coach-dashboard"', app_py)
         self.assertIn("<string>nl.openict.portflow-coach-dashboard</string>", mac)
         # The handler must be in place before the slow imports: the signal comes about a second after the start.
-        self.assertLess(app_py.index("\nsurvive_launcher_quit()\n"), app_py.index("from dashboard import"))
+        self.assertLess(app_py.index("\nFROM_LAUNCHER = survive_launcher_quit()\n"), app_py.index("from dashboard import"))
 
     @unittest.skipUnless(shutil.which("sh") and shutil.which("script") and sys.platform == "darwin", "alleen macOS")
     def test_macos_other_dashboard_keeps_running(self):   # I11 acceptance, without network or uv

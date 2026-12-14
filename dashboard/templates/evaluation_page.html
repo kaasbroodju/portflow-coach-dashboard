@@ -112,8 +112,15 @@
       <span class="muted" data-draft-status role="status">{% if saved %}Concept bewaard{% endif %}</span>
     </div>
     {# spec 073, F1-F8: at the very bottom of the sidebar #}
-    <div class="assessment-send" data-send-portflow="{{ url_for('pages.send_review_draft', request_id=r.id) }}">
-      <button class="button button-primary" type="button" data-send-button{% if not portflow.valid_until %} disabled{% endif %}>Naar Portflow als concept</button>
+    {# spec 074, F1: "Naar Portflow" (summary, send, open) as the main button, next to spec 073's button #}
+    <div class="assessment-send" data-send-portflow="{{ url_for('pages.send_review_draft', request_id=r.id) }}"
+         data-summary="{{ url_for('pages.review_summary', request_id=r.id) }}"
+         {% if keep_open %}data-open-review="{{ url_for('pages.open_review_in_portflow', request_id=r.id) }}"{% endif %}
+         data-canvas="{{ canvas_url }}">
+      <div class="assessment-send-buttons">
+        <button class="button button-primary" type="button" data-send-open{% if not portflow.valid_until %} disabled{% endif %}>Naar Portflow</button>
+        <button class="button button-secondary" type="button" data-send-button{% if not portflow.valid_until %} disabled{% endif %}>Naar Portflow als concept</button>
+      </div>
       <p class="muted assessment-send-hint">{% if portflow.valid_until %}Je dient zelf in, in Portflow. Heb de beoordeling daar niet tegelijk open: Portflow kan je tekst dan overschrijven.{% else %}Er is geen verbinding met Portflow; log eerst in via Portflow verbinden.{% endif %}</p>
       <div class="assessment-send-result" data-send-result role="status" hidden></div>
       <div class="assessment-send-ask" data-send-ask hidden>
@@ -124,10 +131,29 @@
           <button class="button button-secondary" type="button" data-send-cancel>Annuleren</button>
         </div>
       </div>
-      {# F9: Portflow opens via Canvas in a new tab; it starts on the own portfolio (no deep link possible, 2026-12-14) #}
+      {% if keep_open %}
+      {# spec 074, F7: the review itself, in the login browser that stays open; Canvas when that fails (F11) #}
+      <p class="assessment-open"><a href="{{ canvas_url }}" data-open-link>Openen in Portflow</a>
+        <span class="muted">opent de evaluatie in het {{ portflow.browser }}-venster</span></p>
+      {% else %}
+      {# spec 073, F9: Portflow opens via Canvas in a new tab; it starts on the own portfolio #}
       <p class="assessment-open"><a href="{{ canvas_url }}" target="_blank" rel="noopener" data-new-tab>Openen in Portflow (via Canvas)</a>
         <span class="muted">Portflow opent op je portfolio; de evaluatie vind je onder Interacties.</span></p>
+      {% endif %}
       <p class="assessment-sent" data-sent-at{% if not data.extras.sent_text %} hidden{% endif %}>Verstuurd naar Portflow op: <span data-sent-text>{{ data.extras.sent_text }}</span></p>
+      {# spec 074, F2-F5: filled in by app.js #}
+      <dialog class="send-dialog" data-send-summary aria-labelledby="send-summary-title">
+        <div class="send-dialog-head"><h2 id="send-summary-title">Naar Portflow</h2>
+          <button type="button" class="icon-button" data-summary-back aria-label="Terug">×</button></div>
+        <div class="send-dialog-body" data-summary-body></div>
+        <div class="send-dialog-foot">
+          <p class="muted">Je dient zelf in, in Portflow. Heb de beoordeling daar niet tegelijk open in een ander venster.</p>
+          <div class="actions">
+            <button class="button button-primary" type="button" data-summary-send>Versturen en openen</button>
+            <button class="button button-secondary" type="button" data-summary-back>Terug</button>
+          </div>
+        </div>
+      </dialog>
     </div>
   </form>
   {% else %}

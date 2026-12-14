@@ -143,6 +143,7 @@ class ConnectionBrowserTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.database = str(Path(self.tmp.name) / "test.sqlite3")
         db.init_db(self.database)
+        db.set_setting(self.database, "portflow_keep_login_browser", "0")   # spec 045 as before (spec 074 apart)
         self.browser = FakeBrowser()
         self.installed = ["chrome", "firefox"]
         self.api = FakeApi()

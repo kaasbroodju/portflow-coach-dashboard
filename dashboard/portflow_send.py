@@ -13,7 +13,7 @@ import sqlite3
 from datetime import datetime
 
 from . import portflow_api, review_drafts
-from .skills import NAMES, SKILLS, skill_for_goal_name
+from .skills import CATEGORY, NAMES, SKILLS, skill_for_goal_name
 
 GENERAL = "algemeen"   # the key of the general comment among the fields
 MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober",
@@ -88,12 +88,7 @@ def plan(review: dict, draft: dict[str, dict], general: str) -> tuple[list[dict]
         old = to_text(review.get("comment"))
         fields.append({"key": GENERAL, "label": "Algemene toelichting", "conflict": bool(old),
                        "old_level": None, "old_text": old, "new_level": None, "new_text": general.strip()})
-    evaluations = {e.get("criterion_id"): e for e in review.get("criterion_evaluations") or [] if isinstance(e, dict)}
-    by_skill = {}
-    for criterion in review.get("criteria") or []:
-        code = skill_for_goal_name(criterion.get("name")) if isinstance(criterion, dict) else None
-        if code and not criterion.get("excluded") and criterion.get("id") in evaluations:
-            by_skill.setdefault(code, (criterion, evaluations[criterion["id"]]))
+    by_skill = _by_skill(review)
     for code in SKILLS:
         part = draft.get(code)
         if not part or (part["level"] is None and not part["text"]):
@@ -115,6 +110,59 @@ def plan(review: dict, draft: dict[str, dict], general: str) -> tuple[list[dict]
                        "old_level": old_level, "old_text": old_text, "new_level": part["level"], "new_text": part["text"],
                        "evaluation_id": evaluation.get("id"), "level_id": new_level_id})
     return fields, remarks
+
+
+def _by_skill(review: dict) -> dict[str, tuple[dict, dict]]:
+    """Per skill code: the criterion in Portflow and the user's evaluation of it."""
+    evaluations = {e.get("criterion_id"): e for e in review.get("criterion_evaluations") or [] if isinstance(e, dict)}
+    by_skill = {}
+    for criterion in review.get("criteria") or []:
+        code = skill_for_goal_name(criterion.get("name")) if isinstance(criterion, dict) else None
+        if code and not criterion.get("excluded") and criterion.get("id") in evaluations:
+            by_skill.setdefault(code, (criterion, evaluations[criterion["id"]]))
+    return by_skill
+
+
+def _count(n: int, what: str) -> str:
+    return f"Bij {n} {'vaardigheid' if n == 1 else 'vaardigheden'} ontbreekt {what}."
+
+
+def summary(conn: sqlite3.Connection, request_id: int, token: str | None, skills: list[dict], api=None) -> dict:
+    """Spec 074, F2-F4: per skill of the request (in the order OC ... RE) what the student asks, the own
+    level, whether there is a comment and what Portflow has now; with warnings for a missing level or
+    comment (F3) and which fields already have something in Portflow (F4). skills: [{code, name, claimed}].
+    Raises SendError."""
+    api = api or portflow_api
+    received = _request(conn, request_id, token)
+    draft = review_drafts.load(conn, request_id)
+    general = review_drafts.load_extras(conn, request_id)["general"]
+    review = _check(*api.start_review(token, received["invitation_id"]))
+    fields, remarks = plan(review, draft, general)
+    conflicts = {f["key"] for f in fields if f["conflict"]}
+    by_skill = _by_skill(review)
+    rows = []
+    for skill in sorted(skills, key=lambda s: SKILLS.index(s["code"])):
+        code = skill["code"]
+        part = draft.get(code) or {"level": None, "text": ""}
+        criterion, evaluation = by_skill.get(code, (None, None))
+        warnings = (["Geen niveau gekozen"] if part["level"] is None else []) + ([] if part["text"] else ["Geen toelichting"])
+        rows.append({"code": code, "name": skill.get("name") or NAMES[code], "category": CATEGORY[code],
+                     "claimed": skill.get("claimed"), "level": part["level"], "has_text": bool(part["text"]),
+                     "in_portflow": evaluation is not None,
+                     "portflow_level": level_label(criterion.get("level_set"), evaluation.get("level")) if evaluation else None,
+                     "portflow_text": bool(to_text(evaluation.get("comment"))) if evaluation else False,
+                     "conflict": code in conflicts, "warnings": warnings})
+    notes = []
+    missing_level = sum(1 for row in rows if row["level"] is None)
+    missing_text = sum(1 for row in rows if not row["has_text"])
+    if missing_level:
+        notes.append(_count(missing_level, "een niveau"))
+    if missing_text:
+        notes.append(_count(missing_text, "een toelichting"))
+    return {"status": "samenvatting", "rows": rows, "notes": notes or ["Alles is ingevuld."], "complete": not notes,
+            "general": {"has_text": bool((general or "").strip()), "portflow_text": bool(to_text(review.get("comment"))),
+                        "conflict": GENERAL in conflicts},
+            "remarks": remarks, "can_send": has_content(draft, general)}
 
 
 def body(review: dict, fields: list[dict]) -> dict:
@@ -158,17 +206,30 @@ def _check(status: int, review: dict | None) -> dict:
     return review
 
 
+def _request(conn: sqlite3.Connection, request_id: int, token: str | None) -> sqlite3.Row:
+    if not token:
+        raise SendError("Er is geen verbinding met Portflow. Log eerst in via Portflow verbinden.")
+    received = portflow_ids(conn, request_id)
+    if received is None:
+        raise SendError("Het dashboard kent dit verzoek in Portflow nog niet. Klik op Verversen en probeer het daarna opnieuw.")
+    return received
+
+
+def portflow_ids(conn: sqlite3.Connection, request_id: int) -> sqlite3.Row | None:
+    """The stored request with its invitation and portfolio in Portflow, or None when they are not known yet."""
+    received = conn.execute("SELECT * FROM received_requests WHERE review_request_id = ?", (request_id,)).fetchone()
+    if received is None or received["invitation_id"] is None or received["portfolio_id"] is None:
+        return None
+    return received
+
+
 def send(conn: sqlite3.Connection, request_id: int, token: str | None, overwrite: set[str] | None = None,
          api=None) -> dict:
     """F2-F7. overwrite None: ask first when a field in Portflow already has something
     ({'status': 'vragen', 'fields': [...]}); otherwise the keys that may be overwritten.
     Sent: {'status': 'verstuurd', 'sent_at', 'remarks', 'sent', 'kept'}. Raises SendError."""
     api = api or portflow_api
-    if not token:
-        raise SendError("Er is geen verbinding met Portflow. Log eerst in via Portflow verbinden.")
-    received = conn.execute("SELECT * FROM received_requests WHERE review_request_id = ?", (request_id,)).fetchone()
-    if received is None or received["invitation_id"] is None or received["portfolio_id"] is None:
-        raise SendError("Het dashboard kent dit verzoek in Portflow nog niet. Klik op Verversen en probeer het daarna opnieuw.")
+    received = _request(conn, request_id, token)
     draft = review_drafts.load(conn, request_id)
     general = review_drafts.load_extras(conn, request_id)["general"]
     if not has_content(draft, general):

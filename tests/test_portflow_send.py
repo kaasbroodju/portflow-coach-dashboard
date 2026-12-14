@@ -185,6 +185,7 @@ class SendCase(unittest.TestCase):
         self.assertFalse(any("submit" in name for name in dir(portflow_send.portflow_api)))
 
     def test_route_and_page(self):   # F0, F1, F7
+        self.app.extensions["portflow"].set_keep_open(False)   # spec 074, F12 off: the Canvas link of F9
         page = self.client.get("/evaluaties/70").get_data(as_text=True)
         self.assertIn('name="tekst-algemeen"', page)
         self.assertLess(page.index("tekst-algemeen"), page.index("tekst-PL"))   # above the skills

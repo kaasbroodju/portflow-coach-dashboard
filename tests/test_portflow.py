@@ -70,6 +70,7 @@ class ConnectionTestCase(unittest.TestCase):
         self.dir = Path(self.tmp.name)
         self.database = str(self.dir / "test.sqlite3")
         db.init_db(self.database)
+        db.set_setting(self.database, "portflow_keep_login_browser", "0")   # spec 003 as before; spec 074 has its own tests
         self.store = TokenStore(self.database)
         self.api = FakeApi()
         self.browser = FakeBrowser()

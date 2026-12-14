@@ -1163,6 +1163,32 @@ a.user-menu-item { text-decoration: none; }
 .assessment-open { margin: 10px 0 0; font-size: 13px; }
 /* F7: a blank line, then the moment it was sent */
 .assessment-sent { margin: 1.4em 0 0; font-size: 13px; }
+/* Spec 074: the two buttons and the summary before sending */
+.assessment-send-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.send-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 0; border-radius: 14px; background: var(--card); color: var(--text); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28); }
+.send-dialog[open] { display: flex; flex-direction: column; }
+.send-dialog::backdrop { background: rgba(29, 39, 35, 0.35); }
+.send-dialog-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px 8px 24px; }
+.send-dialog-head h2 { margin: 0; font-size: 19px; }
+.send-dialog-head .icon-button { font-size: 22px; line-height: 1; }
+.send-dialog-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 24px 8px; font-size: 14px; }
+.send-dialog-foot { padding: 12px 24px 18px; border-top: 1px solid var(--border); font-size: 13px; }
+.send-dialog-foot > p { margin: 0 0 10px; }
+.send-notes { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--radius-small); }
+.send-notes p { margin: 0; }
+.send-notes.is-ok { background: #e6f1e8; color: #24553a; }
+.send-notes.is-warning { background: #fbf0dc; color: #6e4a0c; }
+.send-summary-table { width: 100%; border-collapse: collapse; }
+.send-summary-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--text-muted); padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.send-summary-table td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.send-summary-table .send-general td { background: #fafbf8; }
+.send-level { display: inline-block; min-width: 1.6em; margin-right: 6px; font-weight: 600; }
+.send-warning { color: #8a5a07; font-weight: 600; }
+.text-icon { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; color: var(--text); }
+.text-icon.no-text { color: var(--text-muted); }
+.text-icon.is-warning { color: #8a5a07; }
+.send-warn-mark { font-size: 12px; }
+.send-overwrite { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12.5px; }
 
 
 /* Spec 065: the period and the choice "wie" above the parts of Evaluaties */
