@@ -1,6 +1,6 @@
 # 074 – Naar Portflow: controleren en dan als concept versturen, bewerken of indienen
 
-**Status:** idee <!-- idee | uitgewerkt | in bouw | klaar -->
+**Status:** uitgewerkt <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-12-14
 
 ## Doel
@@ -46,6 +46,7 @@ Bijvangst: zolang de inlogbrowser open blijft, blijft ook de Canvas-sessie besta
   | **Open in Portflow** | Opent de evaluatie in Portflow, zonder iets te versturen en zonder samenvatting (F7). |
 
   - Bij elk van de drie acties staat een **i**-icoon. Bij aanwijzen, focussen of aantikken toont het de uitleg uit de tabel hierboven.
+  - **Bewerken in Portflow** is de hoofdknop. **Indienen in Portflow (definitief)** heeft een waarschuwingskleur. De andere twee zijn gewone knoppen.
   - Deze knoppen vervangen **Naar Portflow** en **Naar Portflow als concept** (spec 073, F1). Er is geen knop meer die verstuurt zonder samenvatting.
   - De knoppen staan er alleen als het verzoek open is en aan de gebruiker gericht is.
   - Zonder geldige Portflow-verbinding kun je op geen van de vier klikken, en er staat bij waarom.
@@ -69,7 +70,7 @@ Bijvangst: zolang de inlogbrowser open blijft, blijft ook de Canvas-sessie besta
   Boven de vaardigheden staat een regel voor de **algemene toelichting** (spec 073, F0), met hetzelfde icoon.
   - *Acceptatie:* een verzoek met KPM (vraagt 2) en JKO (vraagt 1). Het concept heeft KPM niveau 2 met tekst, en JKO zonder niveau en zonder tekst. De samenvatting toont eerst JKO en dan KPM. Bij JKO staat "niet ingevuld" met het lege icoon, bij KPM "2" met het spraakwolkje.
 - [x] **F3 – Waarschuwen bij ontbrekende onderdelen.** Ontbreekt bij een vaardigheid het **niveau** of de **toelichting**, dan staat bij die regel een waarschuwing, bijvoorbeeld "Geen niveau gekozen" of "Geen toelichting". Bovenaan staat een korte telling, bijvoorbeeld "Bij 1 vaardigheid ontbreekt een niveau."
-  - Versturen mag toch: de waarschuwing is een controle, geen verbod (voor indienen: zie Open vragen).
+  - Versturen en indienen mogen toch, ook zonder niveau: de waarschuwing is een controle, geen verbod.
   - Is alles ingevuld, dan staat er "Alles is ingevuld."
   - Er komt **geen** waarschuwing bij:
     - een lege algemene toelichting;
@@ -92,9 +93,14 @@ Bijvangst: zolang de inlogbrowser open blijft, blijft ook de Canvas-sessie besta
     - Terug verstuurt niets.
 - [ ] **F6 – Indienen (definitief).** Bij **Indienen in Portflow (definitief)** dient het dashboard de beoordeling na het versturen in Portflow in. Het doet dat alleen na **Definitief indienen** in de samenvatting.
   - In de samenvatting staat bij deze actie duidelijk dat indienen niet ongedaan kan worden: "Na indienen kun je de beoordeling niet meer aanpassen, en ziet de student hem."
+  - **Rol.** Portflow vraagt bij indienen een rol. Is de student een coachstudent van de gebruiker ([gegevensmodel.md](../../docs/gegevensmodel.md), "Mijn coachstudenten"), dan is de rol **coach**; anders **beoordelaar**. De samenvatting toont de rol: "Je dient in als coach." Er is geen keuze.
+  - Na het indienen staat onder het concept "Ingediend in Portflow op: …", in plaats van "Verstuurd naar Portflow op: …" (spec 073, F7).
   - Lukt het, dan staat er "Ingediend in Portflow." Het dashboard haalt de gegevens van de student opnieuw op, zodat het verzoek als beoordeeld verschijnt.
   - Lukt indienen niet (bijvoorbeeld omdat Portflow een onderdeel verplicht vindt), dan meldt het dashboard dat in gewone taal. Het concept staat dan wel al in Portflow; je kunt het afmaken met **Bewerken in Portflow**.
-  - *Acceptatie:* na Definitief indienen is de status van het verzoek in Portflow "ingediend", en staat de beoordeling met de niveaus en toelichtingen uit het dashboard bij de student.
+  - *Acceptatie:*
+    - Na Definitief indienen is de status van het verzoek in Portflow "ingediend", en staat de beoordeling met de niveaus en toelichtingen uit het dashboard bij de student.
+    - Bij een coachstudent staat in de samenvatting "Je dient in als coach." en is de beoordeling in Portflow als coach ingediend; bij een andere student als beoordelaar.
+    - Indienen met een vaardigheid zonder niveau lukt, na de waarschuwing.
 - [ ] **F7 – Knop "Open in Portflow".** De link wordt een knop **Open in Portflow**. Hij opent de evaluatie in de inlogbrowser (F8), **zonder** samenvatting en zonder iets te versturen. Staat het openhouden uit (F12), of lukt het openen niet (F11), dan werkt hij zoals in spec 073, F9: Portflow via Canvas in een nieuw tabblad, met als tekst **Open in Portflow (via Canvas)**.
   - *Acceptatie:* met het openhouden aan opent een klik op Open in Portflow de evaluatie in het Portflow-venster, en verandert er niets in Portflow. Met het openhouden uit opent een nieuw tabblad met Portflow in Canvas.
 
@@ -161,6 +167,7 @@ De samenvatting, hier bij Indienen:
 │ Weet je het zeker? De niveaus en toelichtingen gaan naar Portflow,  │
 │ en de evaluatie wordt ingediend. Na indienen kun je de beoordeling  │
 │ niet meer aanpassen, en ziet de student hem.                        │
+│ Je dient in als coach.                                              │
 │ [Definitief indienen]  [Terug]                                      │
 └─────────────────────────────────────────────────────────────────────┘
 ```
@@ -176,6 +183,7 @@ Gedrag:
 - **Bron:** de Portflow API, met `start-review` en `PUT …/reviews/{id}` (spec 073, [API §4.16](../../docs/portflow-API-reverse-engineer.md#416-schrijvende-aanroepen-voor-een-beoordeling-gevonden-en-getest-2026-12-14)).
   - De webapp-route van de beoordeling is `/portfolio/progress-review/start-review/{invitation_id}/portfolio/{portfolio_id}`.
   - Indienen (F6): `POST …/portfolios/{portfolio_id}/progress-review/reviews/{review_id}/submit`, met dezelfde inhoud als opslaan plus een `role` (API §4.16). Dit is de enige plek waar het dashboard indient.
+  - De rolwaarde voor coach is `coach`. Die voor beoordelaar is waarschijnlijk `assessor`; bij de bouw wordt dat nagekeken in de webapp (`ui.user.roles.*`) en vastgelegd in API §4.16. Weigert Portflow de rol, dan meldt het dashboard dat (F6) en verstuurt het niets anders.
   - Het indienen in de inlogbrowser herkent het dashboard aan Portflows eigen aanroep van hetzelfde adres (F9).
 - **Benodigde velden:**
   - het concept: niveaus, toelichtingen en de algemene toelichting;
@@ -212,11 +220,11 @@ Gedrag:
 - [x] Hoe toon je de toelichting in de samenvatting? *Met een icoon: een spraakwolkje met inhoud als er een toelichting is, en een "leeg"-icoon als die er niet is (F2).*
 - [x] Waarschuwen als je niveau afwijkt van het gevraagde? *Nee (F3).*
 - [x] Venster na het indienen terug naar de achtergrond? *Ja (F9).*
-- [ ] **Rol bij indienen (F6).** Portflow vraagt bij indienen een rol, als er meer dan één mogelijk is (bijvoorbeeld coach of gildemeester). Welke rol stuurt het dashboard? *Voorstel: ik zoek eerst uit hoe Portflow de mogelijke rollen bepaalt. Is er maar één, dan die; zijn er meer, dan kies je de rol in de samenvatting, met de rol uit Portflow voorgeselecteerd.*
-- [ ] **Indienen met iets ontbrekends (F3, F6).** Mag Definitief indienen als er een niveau of toelichting ontbreekt (alleen een waarschuwing, zoals bij de andere acties), of moet de knop dan uit staan? *Voorstel: bij een ontbrekend niveau uit (een beoordeling zonder niveau heeft weinig zin), bij een ontbrekende toelichting alleen een waarschuwing.*
-- [ ] **i-icoon of kleine tekst (F1).** *Voorstel: het i-icoon met een tooltip, zodat de knoppen compact blijven.*
-- [ ] **Welke knop valt het meest op?** *Voorstel: Bewerken in Portflow als hoofdknop (zoals Naar Portflow nu), Indienen in Portflow (definitief) in een opvallende waarschuwingskleur, de andere twee als gewone knop.*
-- [ ] **Datum van indienen.** Na versturen staat er "Verstuurd naar Portflow op: …" (spec 073, F7). Moet er na indienen ook "Ingediend in Portflow op: …" komen? *Voorstel: ja, in plaats van de verstuurd-regel.*
+- [x] **Rol bij indienen (F6).** *Een coachstudent van de gebruiker: coach. Anders: beoordelaar.*
+- [x] **Indienen met iets ontbrekends (F3, F6).** *Mag, ook zonder niveau; alleen een waarschuwing.*
+- [x] **i-icoon of kleine tekst (F1).** *i-icoon met uitleg.*
+- [x] **Welke knop valt het meest op?** *Bewerken in Portflow als hoofdknop, Indienen in een waarschuwingskleur (F1).*
+- [x] **Datum van indienen.** *Ja: "Ingediend in Portflow op: …" in plaats van de verstuurd-regel (F6).*
 
 ## Logboek
 
@@ -230,3 +238,4 @@ Gedrag:
   - Een Portflow-pagina die ouder is dan 7 uur wordt opnieuw geladen voordat de evaluatie opent, omdat het token in die pagina na 8 uur verloopt.
   Nog niet getest: F5 (versturen en openen met een echte beoordeling), F9 (venster naar de achtergrond na indienen), Edge, Firefox met Portflow, en Windows.
 - 2026-12-14 – getest door de gebruiker: het venster kwam naar voren met de evaluatie, indienen in Portflow lukte, en daarna ging Chrome vanzelf naar de achtergrond (F9 afgevinkt). Daarna herzien op verzoek van de gebruiker: drie acties (concept, bewerken, definitief indienen), elk na een samenvatting met bevestiging, met een i-icoon met uitleg, en Open in Portflow als knop (F1, F5–F7). Het dashboard mag nu ook indienen, alleen via Definitief indienen. Status terug naar idee: vijf open vragen
+- 2026-12-14 – open vragen beantwoord door de gebruiker: rol coach bij een coachstudent, anders beoordelaar; indienen mag ook zonder niveau; i-icoon; Bewerken als hoofdknop en Indienen in een waarschuwingskleur; "Ingediend in Portflow op: …". Status: uitgewerkt. Zelf ingevuld: de rol staat in de samenvatting zonder keuze, en de Portflow-waarde voor beoordelaar wordt bij de bouw nagekeken

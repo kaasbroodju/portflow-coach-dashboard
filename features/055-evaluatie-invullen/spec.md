@@ -51,7 +51,7 @@ Herindeling van de evaluatiepagina uit [spec 039](../039-evaluatie-voorbereiden/
 
 ### Buiten scope
 
-- Versturen naar Portflow: dat doet [spec 073](../073-concept-naar-portflow/spec.md) (als concept, nooit indienen).
+- Versturen naar Portflow: dat doet [spec 073](../073-concept-naar-portflow/spec.md) (als concept) en [spec 074](../074-naar-portflow/spec.md) (concept, bewerken in Portflow of definitief indienen).
 - Het rechterdeel koppelen aan het AI-overzicht (gekozen 2026-12-08: los; "Jouw oordeel" vervalt door spec 067).
 - De pagina Evaluaties (lijst): [spec 065](../065-evaluaties-indelen/spec.md).
 - Bewijsstukken die de student niet noemt (die staan op de studentpagina).

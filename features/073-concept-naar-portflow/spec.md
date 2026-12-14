@@ -27,7 +27,7 @@ Het **indienen** zelf blijft in Portflow: daar zie ik als laatste wat de student
 
 - [x] **F0 – Algemene toelichting.** In het rechterdeel van de evaluatiepagina (spec 055) staat **boven de vaardigheden** een tekstvak **Algemene toelichting**, voor de toelichting bij de hele beoordeling. Het wordt net als de rest als concept bewaard (spec 055, F8) en heeft ook een knop **Kopiëren**. Dit vervangt "Geen algemene toelichting" in spec 055, F6.
   - *Acceptatie:* bij een verzoek met OC en KO staan drie tekstvakken: eerst Algemene toelichting, daarna OC en KO; een getypte algemene toelichting staat er nog na Evaluaties en terug.
-- [x] **F1 – Knop "Naar Portflow als concept".** **Helemaal onderaan** het rechterdeel (de zijbalk van de evaluatie), onder de laatste vaardigheid, staat een knop **Naar Portflow als concept**. De knop staat er alleen als het verzoek open is en aan de gebruiker gericht is. Zonder geldige Portflow-verbinding kun je er niet op klikken, en er staat bij waarom.
+- [x] **F1 – Knop "Naar Portflow als concept".** *(Wordt in [spec 074](../074-naar-portflow/spec.md), F1, vervangen door **Verstuur naar Portflow als concept**, met samenvatting.)* **Helemaal onderaan** het rechterdeel (de zijbalk van de evaluatie), onder de laatste vaardigheid, staat een knop **Naar Portflow als concept**. De knop staat er alleen als het verzoek open is en aan de gebruiker gericht is. Zonder geldige Portflow-verbinding kun je er niet op klikken, en er staat bij waarom.
   - *Acceptatie:* een open verzoek aan mij toont de knop; een verzoek aan een collega of een beoordeeld verzoek toont hem niet.
 - [ ] **F2 – Starten als dat nodig is.** Staat de uitnodiging in Portflow nog op "niet begonnen", dan start het dashboard de beoordeling eerst. Bij de student verandert de status dan in "in uitvoering".
   - *Acceptatie:* een verzoek dat op "niet begonnen" stond, staat na het versturen in Portflow op "in uitvoering".
@@ -36,7 +36,7 @@ Het **indienen** zelf blijft in Portflow: daar zie ik als laatste wat de student
   - *Acceptatie:* concept OC niveau 2 met "Goed overzicht." → in Portflow staat bij Overzicht creëren niveau 2 met de tekst "Goed overzicht.".
 - [x] **F4 – Niets anders wissen.** Wat het dashboard niet invult (subcriteria, een lege algemene toelichting, vaardigheden die niet in het concept staan), stuurt het ongewijzigd terug zoals het in Portflow stond.
   - *Acceptatie:* een beoordeling met een toelichting bij een subcriterium heeft die toelichting na het versturen nog steeds.
-- [ ] **F5 – Nooit indienen.** Het dashboard dient de beoordeling nooit in. Na het versturen staat er: "Staat als concept in Portflow. Kies daar je rol en dien de evaluatie in.", met een knop **Openen in Portflow (via Canvas)** (F9).
+- [ ] **F5 – Niet indienen bij versturen als concept.** *(Gewijzigd op 2026-12-14: indienen is toegestaan, maar alleen via **Indienen in Portflow (definitief)** in [spec 074](../074-naar-portflow/spec.md), F6.)* Versturen als concept dient de beoordeling niet in. Na het versturen staat er: "Staat als concept in Portflow. Kies daar je rol en dien de evaluatie in.", met een knop **Openen in Portflow (via Canvas)** (F9).
   - *Acceptatie:* na het versturen is de status van het verzoek in Portflow "in uitvoering", niet "ingediend", en in Portflow staat de ingevulde beoordeling.
 - [x] **F6 – Leeg overzetten, gevuld vragen.** Vóór het schrijven leest het dashboard de beoordeling in Portflow. Een veld dat daar **leeg** is (geen niveau en geen tekst bij een vaardigheid; geen algemene toelichting), vult het zonder te vragen. Staat er **al iets**, dan toont het dashboard per veld wat er in Portflow staat en wat er komt, en vraagt het of dat overschreven mag worden. Kies je nee, dan blijft dat veld in Portflow ongewijzigd en worden de andere velden wel verstuurd. Onder de knop staat altijd dat je de beoordeling niet tegelijk in Portflow open moet hebben, omdat Portflow anders je tekst kan overschrijven. Wat al in Portflow staat, is standaard niet aangevinkt.
   - *Acceptatie:* in Portflow staat al tekst bij OC en KO is leeg → het dashboard vraagt alleen naar OC; zeg je nee, dan heeft KO daarna je tekst en OC de oude.
@@ -49,7 +49,7 @@ Het **indienen** zelf blijft in Portflow: daar zie ik als laatste wat de student
 
 ### Buiten scope
 
-- Indienen in Portflow: dat blijft altijd bij de gebruiker (F5).
+- Indienen in Portflow: niet in deze functie. Dat kan sinds 2026-12-14 via [spec 074](../074-naar-portflow/spec.md), F6, na een samenvatting en bevestiging.
 - Een rol kiezen: dat gebeurt bij het indienen in Portflow.
 - Vermeldingen ("@bestand") omzetten naar klikbare vermeldingen in Portflow; die worden gewone tekst.
 - Subcriteria (beroepstaken) invullen.
@@ -99,9 +99,9 @@ Gedrag:
 
 ## Technische eisen
 
-- Dit verandert de beslissing "alleen lezen" in [architectuur.md](../../docs/architectuur.md#portflow-api) (gekozen door de gebruiker op 2026-12-14; geen toestemming van HU of Drieam nodig). Pas die bij het bouwen aan: lezen met `GET`, en als enige uitzondering het starten en opslaan van een eigen beoordeling. Nooit indienen, verwijderen of weigeren. Zet de keuze ook in de tabel met beslissingen.
+- Dit verandert de beslissing "alleen lezen" in [architectuur.md](../../docs/architectuur.md#portflow-api) (gekozen door de gebruiker op 2026-12-14; geen toestemming van HU of Drieam nodig). Pas die bij het bouwen aan: lezen met `GET`, en als enige uitzondering het starten en opslaan van een eigen beoordeling. Nooit verwijderen of weigeren. Zet de keuze ook in de tabel met beslissingen. *(Indienen is sinds 2026-12-14 toegestaan via spec 074, F6.)*
 - Spec 055 bijwerken: F6 (algemene toelichting, F0 hier), F9 en *Buiten scope* (versturen kan nu als concept).
-- Alle schrijvende aanroepen staan in `portflow_api.py`, apart herkenbaar (bijvoorbeeld `start_review`, `save_review`). Er komt geen functie voor indienen.
+- Alle schrijvende aanroepen staan in `portflow_api.py`, apart herkenbaar (bijvoorbeeld `start_review`, `save_review`). Indienen (`submit_review`) komt er met spec 074, F6; deze functie roept het niet aan.
 - Eerst één keer live testen op het verzoek dat de gebruiker daarvoor aanwees (een echt verzoek; de naam van de student komt niet in de repository) ([API §4.16](../../docs/portflow-API-reverse-engineer.md#416-schrijvende-aanroepen-voor-een-beoordeling-gevonden-en-getest-2026-12-14)): verwacht de server snake_case of camelCase, `level` als getal of als tekst, en wat geeft start-review terug? Leg de uitkomst vast in §4.16.
 - Tests met verzonnen namen en een nep-API. Test vooral F4 (niets wissen) en dat er nooit `…/submit` wordt aangeroepen.
 
@@ -124,3 +124,4 @@ Gedrag:
 - 2026-12-14 – op verzoek van de gebruiker: de link gaat via Canvas en opent in een nieuw tabblad (F9). Direct naar de evaluatie in Portflow lukt niet via Canvas (zie Data); de link opent Portflow op het eigen portfolio
 - 2026-12-14 – vervolg in [spec 074](../074-naar-portflow/spec.md): knop Naar Portflow met controle, en de evaluatie openen in de inlogbrowser
 - 2026-12-14 – op verzoek van de gebruiker vervangt [spec 074](../074-naar-portflow/spec.md) (in uitwerking) de knop Naar Portflow als concept door drie acties met een samenvatting: concept, bewerken in Portflow en definitief indienen. F5 (nooit indienen) vervalt daarmee zodra 074 gebouwd is
+- 2026-12-14 – besluit van de gebruiker: het dashboard mag indienen, alleen via Indienen in Portflow (definitief) in spec 074 (F6). F5, *Buiten scope* en de technische eisen hierop aangepast; F1 wordt in spec 074 vervangen
