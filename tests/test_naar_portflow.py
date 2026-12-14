@@ -478,6 +478,7 @@ class SummaryTest(unittest.TestCase):
         fetch.assert_called_once_with([1], screen=True)   # the request shows as assessed after fetching
         page = self.client.get("/evaluaties/70").get_data(as_text=True)
         self.assertIn("Ingediend in Portflow op: <span data-submitted-text>" + answer["submitted_at"], page)
+        self.assertRegex(page, r'data-action="indienen"[^>]* disabled>')   # the actions stay off
 
     def test_submit_as_assessor_without_overwriting(self):   # F4, F6
         filled = review()
@@ -520,7 +521,7 @@ class SummaryTest(unittest.TestCase):
         order = [page.index(f'data-action="{a}"') for a in ("bewerken", "concept", "indienen")]
         self.assertEqual(order, sorted(order))
         self.assertIn('class="button button-primary" type="button" data-action="bewerken"', page)
-        self.assertIn('class="button button-danger" type="button" data-action="indienen"', page)
+        self.assertIn('class="button button-caution" type="button" data-action="indienen"', page)
         self.assertEqual(page.count("data-info-tip"), 3)
         self.assertIn('role="tooltip" id="send-about-indienen">Niveaus en toelichtingen gaan naar Portflow, '
                       'en de evaluatie wordt ingediend. Portflow opent niet.', page)

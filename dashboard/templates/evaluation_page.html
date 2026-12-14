@@ -116,7 +116,7 @@
     {% set actions = [
       ("bewerken", "Bewerken in Portflow", "button-primary", "Niveaus en toelichtingen gaan naar Portflow, en de evaluatie opent in Portflow."),
       ("concept", "Verstuur naar Portflow als concept", "button-secondary", "Niveaus en toelichtingen gaan naar Portflow. De evaluatie wordt niet ingediend; Portflow opent niet."),
-      ("indienen", "Indienen in Portflow (definitief)", "button-danger", "Niveaus en toelichtingen gaan naar Portflow, en de evaluatie wordt ingediend. Portflow opent niet."),
+      ("indienen", "Indienen in Portflow (definitief)", "button-caution", "Niveaus en toelichtingen gaan naar Portflow, en de evaluatie wordt ingediend. Portflow opent niet."),
     ] %}
     <div class="assessment-send" data-send-portflow="{{ url_for('pages.send_review_draft', request_id=r.id) }}"
          data-summary="{{ url_for('pages.review_summary', request_id=r.id) }}"
@@ -125,7 +125,7 @@
       <div class="assessment-send-buttons">
         {% for key, label, style, about in actions %}
         <div class="send-action">
-          <button class="button {{ style }}" type="button" data-action="{{ key }}" data-about="{{ about }}"{% if off %} disabled{% endif %}>{{ label }}</button>
+          <button class="button {{ style }}" type="button" data-action="{{ key }}" data-about="{{ about }}"{% if off or data.extras.submitted_text %} disabled{% endif %}>{{ label }}</button>
           <span class="info-tip" data-info-tip>
             <button type="button" class="info-tip-button" aria-label="Uitleg bij {{ label }}" aria-describedby="send-about-{{ key }}" aria-expanded="false">i</button>
             <span class="info-tip-text" role="tooltip" id="send-about-{{ key }}">{{ about }}</span>

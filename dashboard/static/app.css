@@ -1157,8 +1157,13 @@ a.user-menu-item { text-decoration: none; }
 /* F7: a blank line, then the moment it was sent */
 .assessment-sent { margin: 1.4em 0 0; font-size: 13px; }
 /* Spec 074: the two buttons and the summary before sending */
-.assessment-send-buttons { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.send-action { display: flex; align-items: center; gap: 6px; }
+/* Spec 074, F1: four buttons of one width, the i icons in a column next to them */
+.assessment-send-buttons { display: grid; grid-template-columns: minmax(0, 1fr) 20px; align-items: center; gap: 8px; max-width: 340px; }
+.assessment-send-buttons .button { width: 100%; justify-content: center; padding: 8px 12px; font-size: 14px; text-align: center; }
+.assessment-send-buttons > .button { grid-column: 1; }
+.send-action { display: contents; }
+.button-caution { background: var(--card); border-color: var(--accent); color: #9a4f3b; }
+.button-caution:hover { background: #fbf1ed; }
 a.button.is-disabled { opacity: 0.5; pointer-events: none; }
 /* Spec 074, F1: the i icon with its explanation (hover, focus or a click/tap) */
 .info-tip { position: relative; display: inline-flex; }

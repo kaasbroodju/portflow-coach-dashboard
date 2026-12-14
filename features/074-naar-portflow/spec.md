@@ -46,7 +46,9 @@ Bijvangst: zolang de inlogbrowser open blijft, blijft ook de Canvas-sessie besta
   | **Open in Portflow** | Opent de evaluatie in Portflow, zonder iets te versturen en zonder samenvatting (F7). |
 
   - Bij elk van de drie acties staat een **i**-icoon. Bij aanwijzen, focussen of aantikken toont het de uitleg uit de tabel hierboven.
-  - **Bewerken in Portflow** is de hoofdknop. **Indienen in Portflow (definitief)** heeft een waarschuwingskleur. De andere twee zijn gewone knoppen.
+  - De vier knoppen zijn even breed; de i-iconen staan in een kolom ernaast.
+  - **Bewerken in Portflow** is de hoofdknop. **Indienen in Portflow (definitief)** heeft een rand en tekst in de waarschuwingskleur, zonder gevulde achtergrond. De andere twee zijn gewone knoppen. Alleen **Definitief indienen** in de samenvatting is gevuld in de waarschuwingskleur.
+  - Na het indienen staan de drie acties uit; **Open in Portflow** blijft werken.
   - Deze knoppen vervangen **Naar Portflow** en **Naar Portflow als concept** (spec 073, F1). Er is geen knop meer die verstuurt zonder samenvatting.
   - De knoppen staan er alleen als het verzoek open is en aan de gebruiker gericht is.
   - Zonder geldige Portflow-verbinding kun je op geen van de vier klikken, en er staat bij waarom.
@@ -240,3 +242,4 @@ Gedrag:
 - 2026-12-14 – getest door de gebruiker: het venster kwam naar voren met de evaluatie, indienen in Portflow lukte, en daarna ging Chrome vanzelf naar de achtergrond (F9 afgevinkt). Daarna herzien op verzoek van de gebruiker: drie acties (concept, bewerken, definitief indienen), elk na een samenvatting met bevestiging, met een i-icoon met uitleg, en Open in Portflow als knop (F1, F5–F7). Het dashboard mag nu ook indienen, alleen via Definitief indienen. Status terug naar idee: vijf open vragen
 - 2026-12-14 – open vragen beantwoord door de gebruiker: rol coach bij een coachstudent, anders beoordelaar; indienen mag ook zonder niveau; i-icoon; Bewerken als hoofdknop en Indienen in een waarschuwingskleur; "Ingediend in Portflow op: …". Status: uitgewerkt. Zelf ingevuld: de rol staat in de samenvatting zonder keuze, en de Portflow-waarde voor beoordelaar wordt bij de bouw nagekeken
 - 2026-12-14 – herbouwd volgens de herziene spec: vier knoppen met i-icoon (F1, F7), samenvatting met "Weet je het zeker?" en een bevestigknop per actie (F5), indienen met rol coach of assessor en "Ingediend in Portflow op: …" (F6; nieuwe kolom `review_draft_extras.submitted_at`). Het oude vraagvak van spec 073 is weg: elke actie gaat via de samenvatting. Indienen zonder iets te versturen (alles al in Portflow, niets aangevinkt om te overschrijven) dient wel in. Weigert Portflow het indienen, dan blijft het concept staan met een melding. Nog niet live getest: F5 en F6 (indienen)
+- 2026-12-14 – getest door de gebruiker in de productieomgeving: indienen gelukt ("Ingediend in Portflow op: 14 december 2026, 16:33"), Open in Portflow opende het Chrome-venster. Daarna op verzoek rustiger gemaakt: de knoppen even breed, en Indienen omlijnd in plaats van gevuld (F1). Fout hersteld: na het indienen zette Open in Portflow de drie acties weer aan

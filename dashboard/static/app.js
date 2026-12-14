@@ -1478,6 +1478,7 @@ const live = (() => {
   const sentAt = box.querySelector("[data-sent-at]");
   const submittedAt = box.querySelector("[data-submitted-at]");
   const actionButtons = [...box.querySelectorAll("[data-action]")];
+  let submitted = !submittedAt.hidden;   // F6: after submitting, the three actions stay off
   const openButton = box.querySelector("[data-open-button]");
   const el = (tag, text, className) => {
     const node = document.createElement(tag);
@@ -1522,7 +1523,7 @@ const live = (() => {
   const busy = (on, text) => {
     actionButtons.forEach((b) => {
       if (on) b.disabled = true;
-      else { b.disabled = false; b.textContent = b.dataset.label || b.textContent; }
+      else { b.disabled = submitted; b.textContent = b.dataset.label || b.textContent; }
     });
     if (openButton) openButton.disabled = on;
     if (on) result.hidden = true;
@@ -1565,6 +1566,7 @@ const live = (() => {
       show([`Ingediend in Portflow, als ${answer.role}.`, kept, ...remarks, "Het dashboard haalt de gegevens van de student opnieuw op."], false);
       submittedAt.querySelector("[data-submitted-text]").textContent = answer.submitted_at;
       submittedAt.hidden = false; sentAt.hidden = true;
+      submitted = true;
       actionButtons.forEach((b) => { b.disabled = true; });
     } else if (answer.status === "niet_ingediend") {
       markSent(answer);
