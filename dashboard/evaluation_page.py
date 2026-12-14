@@ -14,7 +14,7 @@ from . import lef, review_drafts
 from .evaluation_panel import _role, _staff, general_texts
 from .evidence import KINDS, _local_day, _nl, safe_html
 from .feedback import _remarks as feedback_remarks, _requests as feedback_requests
-from .portflow_send import nl_moment, review_link
+from .portflow_send import nl_moment
 from .requests_to_review import OPEN_STATUSES, waiting_text
 from .skills import CATEGORY, NAMES, PRODUCT_SKILLS, SKILLS
 
@@ -113,9 +113,6 @@ def build(conn: sqlite3.Connection, request_id: int, today: date, start: date, e
         "note_fetched": note is not None,                                     # not yet after the update
         "note": safe_html(note, mention) if note and re.sub(r"<[^>]+>|\s", "", note) else "",
         "general": texts["general"],                                          # spec 037, F9
-        # Spec 073, F5: the assessment in Portflow, once the invitation is known (after Verversen)
-        "portflow_link": review_link(received["invitation_id"], received["portfolio_id"])
-        if received and received["invitation_id"] and received["portfolio_id"] else None,
     }
 
     # Spec 067, F10: evidence tagged in the note or the student's general comments goes along for every skill

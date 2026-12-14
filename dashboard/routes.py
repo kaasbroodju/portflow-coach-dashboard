@@ -559,6 +559,7 @@ def evaluation_page(request_id: int):
     return render_template(
         "evaluation_page.html", page={"title": r["title"], "label": r["title"], "parent": parent},
         active=came_from, data=data, student_id=student_id, saved=request.args.get("bewaard") == "1",
+        canvas_url=current_app.extensions["portflow"].canvas_url,   # spec 073, F9: Portflow via Canvas
         mention_tabs=[{"id": eid, "label": label, "href": mention(eid, label)} for eid, label in data["mentions"]])
 
 
@@ -605,6 +606,8 @@ def send_review_draft(request_id: int):
         if error.unauthorized:
             connection.mark_unauthorized()
         return jsonify({"status": "fout", "message": str(error)})
+    if result["status"] == "verstuurd":
+        result["link"] = connection.canvas_url   # F5, F9: Portflow opens via Canvas
     if result["status"] == "verstuurd" and data["request"]["student_id"]:
         # Spec 073: fetch this student again, so the status of the request is right (spec 041)
         current_app.extensions["fetcher"].start([data["request"]["student_id"]], screen=True)

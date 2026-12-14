@@ -724,6 +724,8 @@ Antwoord `200`; `updated_at` van de review verandert, de uitnodiging blijft `in_
 
 Directe link naar de beoordeling in de webapp: `https://portfolio.drieam.app/portfolio/progress-review/start-review/{invitation_id}/portfolio/{portfolio_id}` (de routes van de webapp hangen onder `/portfolio`; zonder dat basispad geeft de server 404). De link werkt alleen in een browser die bij Portflow is ingelogd. Zonder sessie toont Portflow "Something went wrong" (401) en stuurt het niet door naar de inlogpagina. Inloggen buiten Canvas kan op `https://portfolio.drieam.app/sso` (e-mailadres van de instelling, daarna de inlog van de instelling). *Nagekeken 2026-12-14.*
 
+Via Canvas (*getest 2026-12-14*): de Canvas-tool (`https://canvas.hu.nl/accounts/1/external_tools/1134`) start Portflow met een LTI 1.3-launch naar `https://portfolio.drieam.app/lti/launches`. Canvas neemt een `?launch_url=` over als `target_link_uri`, maar Portflow weigert elk ander adres dan `/lti/launches` ("Invalid openid connect request"). `/lti/launches` met parameters (`?portfolio=…&invitation=…` of `?destination=…`) start wel, maar opent het eigen portfolio; de parameters worden genegeerd. "Openen in een nieuw tabblad" van de webapp (`POST /authentication/convert-launch-to-session` met `token` en `destination`) gaf `401` voor het token van het dashboard. Een link via Canvas die direct op een beoordeling uitkomt, is dus niet gevonden; het dashboard linkt naar de Canvas-tool (spec 073, F9).
+
 ---
 
 ### 4.7 `GET /portfolios/{portfolio_id}/evidence/{evidence_id}` — bewijsstuk (details)

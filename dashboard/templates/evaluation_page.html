@@ -124,8 +124,9 @@
           <button class="button button-secondary" type="button" data-send-cancel>Annuleren</button>
         </div>
       </div>
-      {% if r.portflow_link %}<p class="assessment-open"><a href="{{ r.portflow_link }}" target="_blank" rel="noopener">Openen in Portflow</a>
-        <span class="muted">(werkt als je in je browser bent ingelogd bij Portflow)</span></p>{% endif %}
+      {# F9: Portflow opens via Canvas in a new tab; it starts on the own portfolio (no deep link possible, 2026-12-14) #}
+      <p class="assessment-open"><a href="{{ canvas_url }}" target="_blank" rel="noopener" data-new-tab>Openen in Portflow (via Canvas)</a>
+        <span class="muted">Portflow opent op je portfolio; de evaluatie vind je onder Interacties.</span></p>
       <p class="assessment-sent" data-sent-at{% if not data.extras.sent_text %} hidden{% endif %}>Verstuurd naar Portflow op: <span data-sent-text>{{ data.extras.sent_text }}</span></p>
     </div>
   </form>

@@ -1489,8 +1489,8 @@ const live = (() => {
     result.replaceChildren(...paragraphs.filter(Boolean).map((text) => el("p", text)));
     if (link) {
       const p = el("p");
-      const a = el("a", "Openen in Portflow", "button button-secondary");
-      a.href = link; a.target = "_blank"; a.rel = "noopener";
+      const a = el("a", "Openen in Portflow (via Canvas)", "button button-secondary");
+      a.href = link; a.target = "_blank"; a.rel = "noopener"; a.dataset.newTab = "";
       p.append(a); result.append(p);
     }
     result.classList.toggle("is-error", Boolean(error));
@@ -1540,6 +1540,13 @@ const live = (() => {
       show([answer.message || "Versturen is niet gelukt. Je concept staat er nog.", ...remarks], true);
     }
   };
+  // F9: links to Portflow always open in a new tab, also where target="_blank" alone is not followed.
+  box.addEventListener("click", (event) => {
+    const link = event.target.closest("a[data-new-tab]");
+    if (!link) return;
+    event.preventDefault();
+    window.open(link.href, "_blank", "noopener");
+  });
   button.addEventListener("click", () => post({}));
   box.querySelector("[data-send-confirm]").addEventListener("click", () => {
     const chosen = [...askFields.querySelectorAll("input[data-overwrite]:checked")].map((input) => input.value);

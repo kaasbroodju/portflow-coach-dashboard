@@ -138,7 +138,6 @@ class SendCase(unittest.TestCase):
         self.assertEqual((portfolio, review_id), (101, 900))
         self.assertEqual(body["comment"], "<p>Mooi semester</p>")
         self.assertEqual(body["criterion_evaluations"][0], {"id": 41, "level": "2", "comment": "<p>Plant goed</p>"})
-        self.assertEqual(result["link"], "https://portfolio.drieam.app/portfolio/progress-review/start-review/555/portfolio/101")
         self.assertTrue(review_drafts.load_extras(self.conn, 70)["sent_at"])
         self.assertEqual(review_drafts.load(self.conn, 70)["PL"]["text"], "Plant goed")   # the draft stays
 
@@ -190,7 +189,7 @@ class SendCase(unittest.TestCase):
         self.assertIn('name="tekst-algemeen"', page)
         self.assertLess(page.index("tekst-algemeen"), page.index("tekst-PL"))   # above the skills
         self.assertIn("Naar Portflow als concept", page)
-        self.assertIn('href="https://portfolio.drieam.app/portfolio/progress-review/start-review/555/portfolio/101"', page)
+        self.assertIn('href="https://canvas.hu.nl/accounts/1/external_tools/1134" target="_blank"', page)   # F9: via Canvas
         self.assertNotIn("Verstuurd naar Portflow op: <span data-sent-text>1", page)
         api = FakeApi()
         with mock.patch.object(PortflowConnection, "token", new_callable=mock.PropertyMock, return_value="token"), \
@@ -200,6 +199,7 @@ class SendCase(unittest.TestCase):
                                       data={"niveau-PL": "3", "tekst-PL": "Plant", "tekst-algemeen": "Alles"},
                                       headers={"X-Requested-With": "fetch"}).get_json()
         self.assertEqual(answer["status"], "verstuurd")
+        self.assertEqual(answer["link"], "https://canvas.hu.nl/accounts/1/external_tools/1134")
         fetch.assert_called_once_with([1], screen=True)
         self.assertEqual(review_drafts.load_extras(self.conn, 70)["general"], "Alles")   # kept from the screen
         page = self.client.get("/evaluaties/70").get_data(as_text=True)

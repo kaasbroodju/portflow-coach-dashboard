@@ -16,7 +16,6 @@ from . import portflow_api, review_drafts
 from .skills import NAMES, SKILLS, skill_for_goal_name
 
 GENERAL = "algemeen"   # the key of the general comment among the fields
-WEB_APP = "https://portfolio.drieam.app"
 MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober",
           "november", "december"]
 
@@ -73,12 +72,6 @@ def nl_moment(stamp: str | None) -> str:
     except ValueError:
         return ""
     return f"{moment.day} {MONTHS[moment.month - 1]} {moment.year}, {moment:%H:%M}"
-
-
-def review_link(invitation_id: int, portfolio_id: int) -> str:
-    """F5: the assessment in the Portflow web app (API §4.16). Works in a browser that is logged in
-    to Portflow (portfolio.drieam.app/sso); otherwise Portflow shows an error page."""
-    return f"{WEB_APP}/portfolio/progress-review/start-review/{invitation_id}/portfolio/{portfolio_id}"
 
 
 def has_content(draft: dict[str, dict], general: str) -> bool:
@@ -169,7 +162,7 @@ def send(conn: sqlite3.Connection, request_id: int, token: str | None, overwrite
          api=None) -> dict:
     """F2-F7. overwrite None: ask first when a field in Portflow already has something
     ({'status': 'vragen', 'fields': [...]}); otherwise the keys that may be overwritten.
-    Sent: {'status': 'verstuurd', 'sent_at', 'link', 'remarks', 'sent', 'kept'}. Raises SendError."""
+    Sent: {'status': 'verstuurd', 'sent_at', 'remarks', 'sent', 'kept'}. Raises SendError."""
     api = api or portflow_api
     if not token:
         raise SendError("Er is geen verbinding met Portflow. Log eerst in via Portflow verbinden.")
@@ -198,5 +191,4 @@ def send(conn: sqlite3.Connection, request_id: int, token: str | None, overwrite
     _check_status(status)
     stamp = review_drafts.mark_sent(conn, request_id)
     return {"status": "verstuurd", "sent_at": nl_moment(stamp), "remarks": remarks, "kept": kept,
-            "sent": [f["label"] for f in chosen],
-            "link": review_link(received["invitation_id"], received["portfolio_id"])}
+            "sent": [f["label"] for f in chosen]}
