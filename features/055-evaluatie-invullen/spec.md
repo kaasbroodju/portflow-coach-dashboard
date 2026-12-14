@@ -36,13 +36,13 @@ Herindeling van de evaluatiepagina uit [spec 039](../039-evaluatie-voorbereiden/
   - *Acceptatie:* na "Overzicht vragen" staat het tabblad AI-overzicht open met de voortgang.
 - [x] **F5 – Rechts: niveau per vaardigheid.** Per gevraagde vaardigheid (OC … RE) staan de code en de naam, het niveau dat de student vraagt en de niveaus `0` … `4` **verticaal onder elkaar**. Elk niveau toont "**N · titel**" (de titel van dat niveau in LEF; bij `0` "Startniveau"). Het gekozen niveau toont daaronder ook de **omschrijving**: de LEF-tekst van dat niveau, letterlijk uit [vaardigheden-niveaus-LEF.md](../../docs/vaardigheden-niveaus-LEF.md).
   - *Acceptatie:* bij KO staan vijf regels onder elkaar, "0 · Startniveau" tot "4 · …"; je klikt op 2 → onder "2 · <titel>" staat de LEF-tekst van KO niveau 2; je klikt op 3 → die van niveau 3, en die van 2 is weg.
-- [x] **F6 – Rechts: toelichting.** Per vaardigheid een tekstvak voor je toelichting. Geen algemene toelichting.
+- [x] **F6 – Rechts: toelichting.** Per vaardigheid een tekstvak voor je toelichting. Sinds [spec 073](../073-concept-naar-portflow/spec.md) (F0) staat daarboven ook een tekstvak voor de algemene toelichting.
   - *Acceptatie:* bij een verzoek met OC en KO staan twee tekstvakken: OC en KO.
 - [x] **F7 – Wie beoordeelt.** Bij elke vaardigheid staat wie hem beoordeelt (coach of gildemeester, [vaardigheden-openict.md](../../docs/vaardigheden-openict.md)). Alle gevraagde vaardigheden zijn in te vullen.
   - *Acceptatie:* bij PL staat "gildemeester beoordeelt" en PL is in te vullen.
 - [x] **F8 – Concept bewaren.** Wat je invult, wordt lokaal bewaard terwijl je typt ("Concept bewaard"). Kom je terug op de pagina (bijvoorbeeld via Te beoordelen), dan staat het er nog. **Alles verwijderen** ([spec 014](../014-alles-verwijderen/spec.md)) wist de concepten.
   - *Acceptatie:* je kiest niveau 2 en typt een zin, gaat naar Evaluaties en weer terug → niveau 2 en de zin staan er nog.
-- [x] **F9 – Kopiëren.** Het dashboard verstuurt niets naar Portflow. Bij elke toelichting staat een knop **Kopiëren**, zodat je de tekst in Portflow kunt plakken.
+- [x] **F9 – Kopiëren.** Bij elke toelichting staat een knop **Kopiëren**, zodat je de tekst in Portflow kunt plakken. Sinds [spec 073](../073-concept-naar-portflow/spec.md) kan het dashboard het concept ook in Portflow zetten (niet indienen).
   - *Acceptatie:* Kopiëren bij OC zet de tekst van OC op het klembord en toont kort "Gekopieerd".
 - [x] **F10 – Weg van deze pagina.** Niet meer op de evaluatiepagina (gekozen 2026-12-08): de knoppen **Vorige / Volgende** (spec 039 F13), **Stand van zaken** met de weekgrafiek (spec 039 F2, F3), de tijdlijn **Bewijsstukken per vaardigheid** (F7), en per vaardigheid de lijsten bewijsstukken, eerdere evaluaties en feedbackvragen (F8, F11, F12). De LEF-tekst (F10) staat nu rechts (F5). Stand van zaken en de bewijsstukken staan op de studentpagina ([spec 032](../032-studentpagina/spec.md)), bereikbaar via de naam van de student.
   - *Acceptatie:* de evaluatiepagina bevat geen voortgangstabel, weekgrafiek of bewijsstukkentijdlijn meer.
@@ -51,7 +51,7 @@ Herindeling van de evaluatiepagina uit [spec 039](../039-evaluatie-voorbereiden/
 
 ### Buiten scope
 
-- Versturen naar Portflow: het dashboard blijft alleen lezen ([architectuur.md](../../docs/architectuur.md)).
+- Versturen naar Portflow: dat doet [spec 073](../073-concept-naar-portflow/spec.md) (als concept, nooit indienen).
 - Het rechterdeel koppelen aan het AI-overzicht (gekozen 2026-12-08: los; "Jouw oordeel" vervalt door spec 067).
 - De pagina Evaluaties (lijst): [spec 065](../065-evaluaties-indelen/spec.md).
 - Bewijsstukken die de student niet noemt (die staan op de studentpagina).
@@ -109,3 +109,4 @@ Schets (nog geen ontwerp in `design/`):
 - 2026-12-08 – overgenomen in deze repository; keuzes opnieuw bevestigd door de gebruiker (weghalen zoals Morris, "Jouw oordeel" los). Status uitgewerkt
 - 2026-12-08 – op verzoek van de gebruiker: het tabblad heet AI-overzicht en "Jouw oordeel" vervalt ([spec 067](../067-ai-overzicht/spec.md)); F2 en F4a aangepast
 - 2026-12-08 – gebouwd op basis van de code van Morris (pull request #15); door de gebruiker bekeken en op klaar gezet. Status klaar
+- 2026-12-14 – F6, F9 en *Buiten scope* bijgewerkt voor [spec 073](../073-concept-naar-portflow/spec.md): algemene toelichting erbij, versturen als concept

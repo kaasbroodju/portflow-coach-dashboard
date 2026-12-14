@@ -140,6 +140,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 070 | [Evaluatiepagina opent meteen, ook als Ollama niet draait](070-evaluatiepagina-zonder-wachten/spec.md) | `in bouw` |
 | 071 | [Aanwezigheid](071-aanwezigheid/spec.md) | `in bouw` |
 | 072 | [Tribe als standaardveld](072-tribe/spec.md) | `in bouw` |
+| 073 | [Beoordeling als concept naar Portflow sturen](073-concept-naar-portflow/spec.md) | `in bouw` |
 
 ## Kandidaten
 

@@ -84,7 +84,7 @@ Portflow (spec 003): `portflow_api.py` (alle API-aanroepen), `portflow_token.py`
 De volledige, gereverse-engineerde beschrijving staat in [portflow-API-reverse-engineer.md](portflow-API-reverse-engineer.md). Hieronder staat alleen wat het dashboard ervan gebruikt.
 
 - **Onofficieel:** endpoints kunnen zonder aankondiging veranderen. Houd alle API-aanroepen op één plek in de code.
-- **Alleen lezen:** de API wordt alleen met `GET` gebruikt. Beoordelen gebeurt in Portflow zelf.
+- **Lezen, plus één uitzondering:** de API wordt met `GET` gebruikt. De enige schrijvende aanroepen zijn het starten en opslaan van de eigen beoordeling als concept ([spec 073](../features/073-concept-naar-portflow/spec.md), `portflow_api.start_review` en `save_review`). Indienen, verwijderen of weigeren doet het dashboard nooit; indienen gebeurt in Portflow zelf.
 - **Basis-URL:** `https://portfolio.drieam.app/api/v1`, met de header `Authorization: Bearer <token>`.
 
 ### Inloggen
@@ -185,3 +185,4 @@ Het dashboard toont gegevens van studenten. Uitgangspunten:
 | 2026-11-30 | Inlogbrowser en dashboardbrowser instelbaar: de installer vraagt het één keer, daarna alleen in Instellingen › Browsers; Firefox via WebDriver BiDi met `websocket-client`, niet via Selenium | Gebruikers zonder Chrome (een collega gebruikte Firefox); één installer per besturingssysteem houdt bijwerken eenvoudig; BiDi zit in Firefox zelf, dus geen geckodriver-download ([spec 045](../features/045-browserkeuze/spec.md)) |
 | 2026-12-08 | Live bijwerken met Server-Sent Events in plaats van polling; één verbinding per browser (leidend tabblad via `BroadcastChannel`); automatisch verversen als instelling, standaard elk uur | Minder verzoeken en direct bijgewerkt; een browser staat maar zes verbindingen per server toe; sinds spec 047 is een ronde goedkoop genoeg om regelmatig te draaien. Op basis van pull request #16 van Morris ([spec 063](../features/063-live-bijwerken/spec.md); wijzigt de beslissing van 2026-11-09) |
 | 2026-12-09 | macOS-snelkoppeling: het dashboard negeert de SIGTERM die macOS 27 stuurt als het startscript klaar is, en het script wacht tot het dashboard antwoordt | Sinds macOS 27 stopt macOS wat een app zonder venster startte zodra die app stopt; het dashboard in de snelkoppeling laten draaien zou de tweede klik (I4) breken ([spec 020](../features/020-installatie/spec.md)) |
+| 2026-12-14 | Het dashboard mag een eigen beoordeling in Portflow starten en als concept opslaan, nooit indienen | Scheelt dubbel invoeren; indienen blijft bij de gebruiker in Portflow, zodat die als laatste ziet wat de student krijgt. Gekozen door de gebruiker; toestemming van HU of Drieam is niet nodig ([spec 073](../features/073-concept-naar-portflow/spec.md); wijzigt "alleen lezen") |

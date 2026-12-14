@@ -489,6 +489,7 @@ class Fetcher:
                 "created_at": str(item.get("created_at") or ""),
                 # "" when Portflow has no note (null): fetched, but nothing written; NULL = not fetched yet
                 "note": item.get("review_request_note") if isinstance(item.get("review_request_note"), str) else "",
+                "invitation_id": item.get("id") if isinstance(item.get("id"), int) else None,   # spec 073
             })
         conn = db.connect(self.database)
         try:
@@ -496,8 +497,8 @@ class Fetcher:
                 conn.execute("DELETE FROM received_requests")
                 conn.executemany(
                     "INSERT OR REPLACE INTO received_requests (review_request_id, title, student_name, "
-                    "student_portflow_id, portfolio_id, status, created_at, note) VALUES (:review_request_id, :title, "
-                    ":student_name, :student_portflow_id, :portfolio_id, :status, :created_at, :note)", rows)
+                    "student_portflow_id, portfolio_id, status, created_at, note, invitation_id) VALUES (:review_request_id, :title, "
+                    ":student_name, :student_portflow_id, :portfolio_id, :status, :created_at, :note, :invitation_id)", rows)
         finally:
             conn.close()
         db.set_setting(self.database, S_REQUESTS_FETCHED, self.now().isoformat())

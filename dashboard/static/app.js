@@ -1468,6 +1468,84 @@ const live = (() => {
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(field.value).then(shown, fallback);
     else fallback();
   });
+
+  // Spec 073: send the draft to Portflow (never submit). Portflow fields that already have something
+  // are only overwritten when the user ticks them (F6). Built with textContent: texts come from Portflow.
+  const box = form.querySelector("[data-send-portflow]");
+  if (!box) return;
+  const button = box.querySelector("[data-send-button]");
+  const result = box.querySelector("[data-send-result]");
+  const ask = box.querySelector("[data-send-ask]");
+  const askFields = box.querySelector("[data-send-fields]");
+  const sentAt = box.querySelector("[data-sent-at]");
+  const el = (tag, text, className) => {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  };
+  const levelText = (level) => (level === null || level === undefined ? "geen niveau" : `niveau ${level}`);
+  const show = (paragraphs, error, link) => {
+    result.replaceChildren(...paragraphs.filter(Boolean).map((text) => el("p", text)));
+    if (link) {
+      const p = el("p");
+      const a = el("a", "Openen in Portflow", "button button-secondary");
+      a.href = link; a.target = "_blank"; a.rel = "noopener";
+      p.append(a); result.append(p);
+    }
+    result.classList.toggle("is-error", Boolean(error));
+    result.hidden = false;
+  };
+  const done = () => { button.disabled = false; button.textContent = "Naar Portflow als concept"; };
+  const post = (extra) => {
+    clearTimeout(timer); timer = null;   // what is on the screen goes along and is kept
+    const body = new URLSearchParams(new FormData(form));
+    Object.entries(extra).forEach(([key, value]) => [].concat(value).forEach((v) => body.append(key, v)));
+    button.disabled = true; button.textContent = "Bezig…"; result.hidden = true;
+    return sending.then(() => fetch(box.dataset.sendPortflow, { method: "POST", body, headers: { "X-Requested-With": "fetch" } }))
+      .then((response) => (response.ok ? response.json() : { status: "fout", message: "Versturen is niet gelukt. Je concept staat er nog." }))
+      .catch(() => ({ status: "fout", message: "Versturen is niet gelukt: het dashboard reageert niet. Je concept staat er nog." }))
+      .then(handle);
+  };
+  const handle = (answer) => {
+    const remarks = answer.remarks || [];
+    if (answer.status === "vragen") {
+      askFields.replaceChildren(...answer.fields.map((f) => {
+        const label = el("label", undefined, "send-field");
+        const head = el("span", undefined, "send-field-head");
+        const tick = el("input"); tick.type = "checkbox"; tick.value = f.key; tick.dataset.overwrite = "";
+        head.append(tick, el("span", `${f.label} overschrijven`));
+        const compare = el("dl", undefined, "send-field-compare");
+        const now = [f.old_level !== null ? levelText(f.old_level) : "", f.old_text].filter(Boolean).join(" · ");
+        const next = [f.key !== "algemeen" && f.new_level !== null ? levelText(f.new_level) : "", f.new_text].filter(Boolean).join(" · ");
+        compare.append(el("dt", "Nu in Portflow"), el("dd", now || "(leeg)"), el("dt", "Wordt"), el("dd", next || "(niets)"));
+        label.append(head, compare);
+        return label;
+      }));
+      if (remarks.length) show(remarks, true);
+      ask.hidden = false;
+      button.textContent = "Wacht op je keuze…";
+      return;
+    }
+    ask.hidden = true;
+    done();
+    if (answer.status === "verstuurd") {
+      show(["Staat als concept in Portflow. Kies daar je rol en dien de evaluatie in.",
+        answer.kept && answer.kept.length ? `Niet overschreven: ${answer.kept.join(", ")}.` : "", ...remarks], false, answer.link);
+      sentAt.querySelector("[data-sent-text]").textContent = answer.sent_at;
+      sentAt.hidden = false;
+    } else if (answer.status === "niets") {
+      show(["Niets verstuurd: je koos niets om te overschrijven.", ...remarks], true);
+    } else {
+      show([answer.message || "Versturen is niet gelukt. Je concept staat er nog.", ...remarks], true);
+    }
+  };
+  button.addEventListener("click", () => post({}));
+  box.querySelector("[data-send-confirm]").addEventListener("click", () => {
+    const chosen = [...askFields.querySelectorAll("input[data-overwrite]:checked")].map((input) => input.value);
+    post({ bevestigd: "1", overschrijven: chosen });
+  });
+  box.querySelector("[data-send-cancel]").addEventListener("click", () => { ask.hidden = true; result.hidden = true; done(); });
 })();
 
 (() => {

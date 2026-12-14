@@ -24,7 +24,7 @@ referentiemateriaal om dezelfde API vanuit een ander project aan te spreken.
 | Base URL | `https://portfolio.drieam.app/api/v1` |
 | Auth scheme | `Authorization: Bearer <JWT>` (HTTP header) |
 | Content-type responses | JSON (behalve het evidence-downloadendpoint, dat een binaire bestandsstream teruggeeft) |
-| HTTP-methodes gebruikt door deze scripts | uitsluitend `GET` (read-only gebruik; er is geen `POST`/`PUT`/`PATCH`/`DELETE` reverse-engineerd) |
+| HTTP-methodes gebruikt door deze scripts | `GET`; daarnaast gebruikt het dashboard `POST …/start-review` en `PUT …/reviews/{id}` om een eigen beoordeling als concept op te slaan (indienen nooit), zie [§4.16](#416-schrijvende-aanroepen-voor-een-beoordeling-gevonden-en-getest-2026-12-14) |
 | Paginering | query-params `page` (1-based) en `per_page`; response is een platte JSON-array (behalve `/dashboard`, die een object teruggeeft) |
 | Max `per_page` | 50 voor de meeste endpoints; `/shares/shared-with-me` lijkt hard op 20 per pagina te zitten ongeacht de gevraagde waarde (zie [§3](#3-algemene-conventies)) |
 | Token-type | JWT met `exp`-claim; lokaal te valideren zonder API-call |
@@ -668,7 +668,7 @@ Gevonden in de openbare JavaScript van de Portflow-webapp (de pagina "Samenvatti
 
 *Live nagekeken 2026-12-03 (alleen lezen, alleen de vorm):* elk item van `criteria` heeft `id`, `name` (de naam van het doel, zoals bij §4.4), `nickname`, `description`, `type` (`goal`), `excluded` (bool), `level_set`, `sub_criteria` en `aggregated_scores` (per rol `{role, rating_count, aggregated_score}`). De vaardigheden van een verzoek staan hier ook als de student **geen niveau** koos (`aggregated_scores` leeg) of zijn zelfevaluatie **nog niet heeft afgerond** (status van de student `in_progress`); in die gevallen geeft §4.5 voor dat verzoek geen zelfevaluatie. Het dashboard leest ze met `portflow_fetch.request_skills` ([spec 046](../features/046-ingediend-bij-collega/spec.md), F12).
 
-Andere `progress-review`-paden uit dezelfde bundel (niet getest): `GET …/progress-review/reviews/{id}`, `GET …/progress-review/goals/{id}/results`, `GET …/progress-review/criteria/{id}/evaluations` en `…/results`. Schrijvende paden (niet gebruiken): `POST …/requests`, `DELETE …/requests/{id}`, `POST …/invitations/{id}/deny`, `PUT`/`POST …/reviews/{id}[/submit]`.
+Andere `progress-review`-paden uit dezelfde bundel (niet getest): `GET …/progress-review/reviews/{id}`, `GET …/progress-review/goals/{id}/results`, `GET …/progress-review/criteria/{id}/evaluations` en `…/results`. Schrijvende paden (niet gebruiken): `POST …/requests`, `DELETE …/requests/{id}`, `POST …/invitations/{id}/deny`, `PUT`/`POST …/reviews/{id}[/submit]` (uitgewerkt in [§4.16](#416-schrijvende-aanroepen-voor-een-beoordeling-gevonden-en-getest-2026-12-14)).
 
 ### 4.15 `GET /portfolios/{portfolio_id}/progress-review/reviews` — alle ingediende reviews op een portfolio (gevonden 2026-11-23)
 
@@ -681,6 +681,48 @@ Gevonden in het zijproject P2M en live gecontroleerd door Morris op 2026-11-23 (
 `GET /portfolios/{portfolio_id}/progress-review/reviews/{id}` geeft één review met daarnaast `criterion_evaluations` (per `criterion_id`: `level`, `score`, `comment`) en `criteria` (met `goal_id`).
 
 Het dashboard gebruikt dit endpoint, samen met §4.12, om te zien of er bij een student iets is veranderd sinds de vorige ophaalronde (`portflow_fetch.portfolio_signature`, [spec 047](../features/047-sneller-verversen/spec.md)). Sinds [spec 037](../features/037-evaluaties-lezen/spec.md), F7, bewaart het ook `comment`: de **algemene toelichting** bij de hele evaluatie, los van de tekst per vaardigheid (`criterion_evaluations[].comment` hieronder, en `evaluation.comment` in §4.5). Een student schrijft zijn zelfevaluatie soms alleen hier (`portflow_fetch.parse_review_comments`). *Live nagekeken 2026-12-05: bij een verzoek waarvan de tekst per vaardigheid en de toelichting bij het verzoek leeg waren, stond de zelfevaluatie van de student in `comment`.*
+
+---
+
+### 4.16 Schrijvende aanroepen voor een beoordeling (gevonden en getest 2026-12-14)
+
+Gevonden in de openbare JavaScript van de Portflow-webapp (`portfolio.drieam.app/vite/assets/…`, de pagina waarop een beoordelaar een verzoek invult). Starten en opslaan zijn **live getest op 2026-12-14**, op één echt verzoek: een testtekst en een niveau gezet, teruggelezen en weer leeggemaakt. Indienen is niet getest. Het dashboard gebruikt starten en opslaan voor [spec 073](../features/073-concept-naar-portflow/spec.md) (`portflow_api.start_review`, `save_review`); indienen nooit.
+
+Een beoordeling doorloopt drie stappen. De webapp zet de gegevens in camelCase klaar, maar de server neemt **snake_case** aan (getest), zoals hieronder.
+
+| Stap | Aanroep | Body | Wat het doet |
+|---|---|---|---|
+| Starten | `POST /progress-review/invitations/{invitation_id}/start-review` (zonder portfolio in het pad) | geen, maar wel `Content-Type: application/json` (anders `415`) | Gebeurt in de webapp elke keer dat de beoordelaar een uitnodiging opent, ook als die al `in_progress` is. Een uitnodiging die `not_started` was, gaat naar `in_progress`. Geeft de review terug: `id`, `invitation_id`, `role` (bijvoorbeeld `coach`), `comment`, `criteria`, `criterion_evaluations` (elk met eigen `id`, `criterion_id`, `level`, `comment`), `sub_criterion_evaluations`, `review_request`. `invitation_id` = `id` op §4.6. |
+| Opslaan (concept) | `PUT /portfolios/{portfolio_id}/progress-review/reviews/{review_id}` | zie hieronder | Tussentijds opslaan; de webapp doet dit vanzelf tijdens het typen. |
+| Indienen | `POST /portfolios/{portfolio_id}/progress-review/reviews/{review_id}/submit` | als opslaan, plus `role` | De beoordelaar kiest de rol in het bevestigingsvenster (alleen als er meer dan één rol mogelijk is, en niet bij een zelfevaluatie). |
+
+`portfolio_id` is het portfolio van de **student**. Het `review_id` van een gestarte beoordeling staat ook op §4.13 (de review met `invitation.reviewer_id` = jij).
+
+**Body van opslaan** (getest), opgebouwd uit de review die start-review teruggeeft:
+
+```json
+{
+  "comment": "<p>algemene toelichting (HTML)</p>",
+  "criterion_evaluations": [
+    {"id": 111, "level": "2", "comment": "<p>toelichting bij deze vaardigheid</p>"}
+  ],
+  "sub_criterion_evaluations": [
+    {"id": 222, "level": null, "comment": ""}
+  ]
+}
+```
+
+Antwoord `200`; `updated_at` van de review verandert, de uitnodiging blijft `in_progress`.
+
+- `id` in `criterionEvaluations` is het id van de **evaluatie binnen deze review** (uit `criterion_evaluations` van de review), niet het id van het doel. Welke vaardigheid het is, volgt uit `criterion_id` → `criteria[].goal_id` → §4.4.
+- `level` is het id (tekst) uit de `level_set` van dat doel; `null` maakt het niveau leeg (getest). Bij het geteste verzoek was de `level_set` `{"id": "1", "label": "1"}` … `{"id": "5", "label": "5"}`, zonder "Startniveau"; koppel dus op het label, net als bij lezen (§4.5).
+- `comment` is HTML uit de teksteditor van Portflow (met vermeldingen als in §6); maximaal 100.000 tekens per veld.
+- De webapp stuurt **alle** evaluaties van de review mee, ook de subcriteria. Stuur onveranderde delen ongewijzigd terug, zodat niets wordt gewist.
+- Indienen stuurt `{"role": "<rol>", …dezelfde velden…}`; de mogelijke rollen komen uit de webapp (`ui.user.roles.*`), bijvoorbeeld `coach`. Niet getest en niet gebruikt.
+
+**Let op:** omdat de webapp zelf tussentijds opslaat, kan een open venster in Portflow een eerder verstuurde versie overschrijven met wat daar nog stond.
+
+Directe link naar de beoordeling in de webapp: `https://portfolio.drieam.app/portfolio/progress-review/start-review/{invitation_id}/portfolio/{portfolio_id}` (de routes van de webapp hangen onder `/portfolio`; zonder dat basispad geeft de server 404). De link werkt alleen in een browser die bij Portflow is ingelogd. Zonder sessie toont Portflow "Something went wrong" (401) en stuurt het niet door naar de inlogpagina. Inloggen buiten Canvas kan op `https://portfolio.drieam.app/sso` (e-mailadres van de instelling, daarna de inlog van de instelling). *Nagekeken 2026-12-14.*
 
 ---
 
@@ -957,9 +999,9 @@ Belangrijk voor een nieuwe implementatie om niet blind op te vertrouwen:
    paginalengte als stop-conditie, niet een aangenomen constante.
 5. **`profile_picture_url` is een pre-signed S3-URL** met een vervaltijd in de
    query-string (`X-Amz-Expires`/`X-Amz-Date`); niet geschikt om langdurig te cachen.
-6. **Alleen GET-gebruik gereverse-engineerd.** Er is geen inzicht in hoe je via de API
-   zelf een evaluatie zou **indienen/schrijven** (self-evaluatie aanmaken, beoordeling
-   geven, bewijsstuk uploaden) — deze scripts zijn puur lezend.
+6. **Schrijven beperkt getest.** Starten en opslaan van een beoordeling zijn op 2026-12-14
+   live getest, indienen niet ([§4.16](#416-schrijvende-aanroepen-voor-een-beoordeling-gevonden-en-getest-2026-12-14)).
+   Voor zelfevaluaties aanmaken of bewijsstukken uploaden is niets uitgezocht.
 7. **Rate limiting** is niet waargenomen/behandeld; ga hier voorzichtig mee om bij hoog
    verkeer (bv. expliciete backoff en niet onnodig veel parallelle requests).
 8. **Authenticatie vereist een echte browsersessie** (SSO/LTI-login); er is geen

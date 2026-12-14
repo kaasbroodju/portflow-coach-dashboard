@@ -7,7 +7,7 @@ from pathlib import Path
 
 from urllib.parse import urlencode
 
-from flask import Blueprint, abort, current_app, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, send_file, url_for
 
 from . import (choices, columns as column_data, demo, guilds, overview as overview_data, portflow_link, projects, reset,
                requests_to_review, semesters as semester_data, staff, student_edit, student_intake, summary, timeline)
@@ -15,6 +15,7 @@ from . import browsers, db, evidence, evidence_files, feedback, hide_names, mark
 from . import attendance as attendance_data
 from . import notes as note_data
 from . import evaluations_layout, review_drafts, table_columns, workload   # specs 065, 055, 057, 068
+from . import portflow_send   # spec 073
 from .portflow_fetch import AUTO_REFRESH_CHOICES, auto_refresh_setting   # spec 063, F7
 from . import evaluation_panel as evaluation_panel_data
 from . import evaluation_page as evaluation_page_data
@@ -573,9 +574,41 @@ def save_review_draft(request_id: int):
     if not data["editable"]:   # F11: only a request that is open to the user
         abort(409)
     review_drafts.save(conn, request_id, review_drafts.from_form(data["codes"], request.form))
+    if review_drafts.GENERAL_FIELD in request.form:   # spec 073, F0
+        review_drafts.save_general(conn, request_id, request.form[review_drafts.GENERAL_FIELD])
     if request.headers.get("X-Requested-With") == "fetch":
         return ("", 204)
     return redirect(url_for("pages.evaluation_page", request_id=request_id, bewaard=1))
+
+
+@bp.post("/evaluaties/<int:request_id>/naar-portflow")
+def send_review_draft(request_id: int):
+    """Spec 073: send the draft to Portflow (never submit). Without `bevestigd` the answer may be a
+    question about fields that already have something in Portflow (F6); with it, `overschrijven`
+    lists the fields the user agreed to overwrite. Answers JSON for app.js."""
+    conn = get_db()
+    today = date.today()
+    start, end, _ = overview_data.semester_period(conn, today)
+    data = evaluation_page_data.build(conn, request_id, today, start, end)
+    if data is None:
+        abort(404)
+    if not data["editable"]:   # F1: only a request that is open to the user
+        abort(409)
+    review_drafts.save(conn, request_id, review_drafts.from_form(data["codes"], request.form))   # what is on the screen
+    if review_drafts.GENERAL_FIELD in request.form:
+        review_drafts.save_general(conn, request_id, request.form[review_drafts.GENERAL_FIELD])
+    overwrite = set(request.form.getlist("overschrijven")) if request.form.get("bevestigd") == "1" else None
+    connection = current_app.extensions["portflow"]
+    try:
+        result = portflow_send.send(conn, request_id, connection.token, overwrite)
+    except portflow_send.SendError as error:
+        if error.unauthorized:
+            connection.mark_unauthorized()
+        return jsonify({"status": "fout", "message": str(error)})
+    if result["status"] == "verstuurd" and data["request"]["student_id"]:
+        # Spec 073: fetch this student again, so the status of the request is right (spec 041)
+        current_app.extensions["fetcher"].start([data["request"]["student_id"]], screen=True)
+    return jsonify(result)
 
 
 @bp.get("/studenten/<int:student_id>/feedback")

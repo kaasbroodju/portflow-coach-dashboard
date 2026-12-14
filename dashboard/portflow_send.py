@@ -1,0 +1,202 @@
+"""Spec 073: send the own assessment of a review request to Portflow as a draft.
+
+The dashboard starts (or opens) the user's review, fills in the general comment and per skill the
+level and comment, and saves it. It never submits: the user does that in Portflow (F5).
+A field that already has something in Portflow is only overwritten after the user agrees (F6);
+everything the dashboard does not fill in goes back unchanged (F4). API §4.16.
+Labels are Dutch: they are shown to the user.
+"""
+
+import html
+import re
+import sqlite3
+from datetime import datetime
+
+from . import portflow_api, review_drafts
+from .skills import NAMES, SKILLS, skill_for_goal_name
+
+GENERAL = "algemeen"   # the key of the general comment among the fields
+WEB_APP = "https://portfolio.drieam.app"
+MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober",
+          "november", "december"]
+
+_TAG = re.compile(r"<[^>]+>")
+_BLOCK_END = re.compile(r"</p>|<br\s*/?>|</li>|</h\d>", re.IGNORECASE)
+
+
+class SendError(Exception):
+    """Sending did not work; the message is shown to the user (F8)."""
+
+    def __init__(self, message: str, unauthorized: bool = False):
+        super().__init__(message)
+        self.unauthorized = unauthorized
+
+
+def to_html(text: str) -> str:
+    """F3: plain text to the HTML of the Portflow editor: every line a paragraph, `<` and `&` stay text."""
+    lines = (text or "").strip().replace("\r\n", "\n").split("\n")
+    return "".join(f"<p>{html.escape(line.strip(), quote=False)}</p>" for line in lines) if (text or "").strip() else ""
+
+
+def to_text(value: str | None) -> str:
+    """The visible text of a Portflow comment (HTML), for the question whether to overwrite it (F6)."""
+    text = _BLOCK_END.sub("\n", value or "")
+    text = html.unescape(_TAG.sub("", text)).replace("\xa0", " ")
+    return "\n".join(line.strip() for line in text.split("\n") if line.strip())
+
+
+def level_id(level_set: list | None, level: int) -> str | None:
+    """The id in Portflow's level set of dashboard level 0-4: matched on the label, "Startniveau" is 0
+    (as portflow_fetch.resolve_level reads it)."""
+    for option in level_set or []:
+        if not isinstance(option, dict) or option.get("id") is None:
+            continue
+        label = str(option.get("label", "")).strip()
+        if (level == 0 and label.casefold() == "startniveau") or label == str(level):
+            return str(option["id"])
+    return None
+
+
+def level_label(level_set: list | None, value) -> str | None:
+    """The label of a level id, to show what Portflow has now ("Startniveau" as 0)."""
+    for option in level_set or []:
+        if isinstance(option, dict) and value is not None and str(option.get("id")) == str(value):
+            label = str(option.get("label", "")).strip()
+            return "0" if label.casefold() == "startniveau" else label
+    return None if value is None else str(value)
+
+
+def nl_moment(stamp: str | None) -> str:
+    """F7: "14 december 2026, 15:42" in local time."""
+    try:
+        moment = datetime.fromisoformat(stamp or "").astimezone()
+    except ValueError:
+        return ""
+    return f"{moment.day} {MONTHS[moment.month - 1]} {moment.year}, {moment:%H:%M}"
+
+
+def review_link(invitation_id: int, portfolio_id: int) -> str:
+    """F5: the assessment in the Portflow web app (API §4.16). Works in a browser that is logged in
+    to Portflow (portfolio.drieam.app/sso); otherwise Portflow shows an error page."""
+    return f"{WEB_APP}/portfolio/progress-review/start-review/{invitation_id}/portfolio/{portfolio_id}"
+
+
+def has_content(draft: dict[str, dict], general: str) -> bool:
+    return bool((general or "").strip()) or any(p["level"] is not None or p["text"] for p in draft.values())
+
+
+def plan(review: dict, draft: dict[str, dict], general: str) -> tuple[list[dict], list[str]]:
+    """The fields to fill in, with what Portflow has now, and the remarks for what cannot be sent.
+
+    A field: {key, label, conflict, old_level, old_text, new_level, new_text, evaluation_id, level_id}.
+    conflict: Portflow already has a level or a text there (F6)."""
+    fields, remarks = [], []
+    if (general or "").strip():
+        old = to_text(review.get("comment"))
+        fields.append({"key": GENERAL, "label": "Algemene toelichting", "conflict": bool(old),
+                       "old_level": None, "old_text": old, "new_level": None, "new_text": general.strip()})
+    evaluations = {e.get("criterion_id"): e for e in review.get("criterion_evaluations") or [] if isinstance(e, dict)}
+    by_skill = {}
+    for criterion in review.get("criteria") or []:
+        code = skill_for_goal_name(criterion.get("name")) if isinstance(criterion, dict) else None
+        if code and not criterion.get("excluded") and criterion.get("id") in evaluations:
+            by_skill.setdefault(code, (criterion, evaluations[criterion["id"]]))
+    for code in SKILLS:
+        part = draft.get(code)
+        if not part or (part["level"] is None and not part["text"]):
+            continue
+        if code not in by_skill:
+            remarks.append(f"{code} staat niet in dit verzoek in Portflow; niet verstuurd.")
+            continue
+        criterion, evaluation = by_skill[code]
+        new_level_id = None
+        if part["level"] is not None:
+            new_level_id = level_id(criterion.get("level_set"), part["level"])
+            if new_level_id is None:
+                remarks.append(f"Niveau {part['level']} bestaat in Portflow niet bij {code}; {code} is niet verstuurd.")
+                continue
+        old_text = to_text(evaluation.get("comment"))
+        old_level = level_label(criterion.get("level_set"), evaluation.get("level"))
+        fields.append({"key": code, "label": f"{code} {NAMES[code]}",
+                       "conflict": evaluation.get("level") is not None or bool(old_text),
+                       "old_level": old_level, "old_text": old_text, "new_level": part["level"], "new_text": part["text"],
+                       "evaluation_id": evaluation.get("id"), "level_id": new_level_id})
+    return fields, remarks
+
+
+def body(review: dict, fields: list[dict]) -> dict:
+    """F3, F4: the whole review as Portflow has it, with only the given fields replaced. A field
+    without a new level keeps its level; without a new text it keeps its text."""
+    comment = review.get("comment") or ""
+    replace = {f["evaluation_id"]: f for f in fields if f["key"] != GENERAL}
+    for f in fields:
+        if f["key"] == GENERAL:
+            comment = to_html(f["new_text"])
+    criterion_evaluations = []
+    for e in review.get("criterion_evaluations") or []:
+        if not isinstance(e, dict):
+            continue
+        level, text = e.get("level"), e.get("comment") or ""
+        f = replace.get(e.get("id"))
+        if f:
+            level = f["level_id"] if f["level_id"] is not None else level
+            text = to_html(f["new_text"]) if f["new_text"] else text
+        criterion_evaluations.append({"id": e.get("id"), "level": level, "comment": text})
+    sub = [{"id": e.get("id"), "level": e.get("level"), "comment": e.get("comment") or ""}
+           for e in review.get("sub_criterion_evaluations") or [] if isinstance(e, dict)]
+    return {"comment": comment, "criterion_evaluations": criterion_evaluations, "sub_criterion_evaluations": sub}
+
+
+def _check_status(status: int) -> None:
+    if status == 401:
+        raise SendError("Verbinding met Portflow verlopen, log opnieuw in.", unauthorized=True)
+    if status == 0:
+        raise SendError("Portflow is niet bereikbaar. Controleer je internetverbinding en probeer het opnieuw.")
+    if status != 200:
+        raise SendError(f"Portflow gaf een fout (status {status}). Je concept staat er nog; kopieer je tekst als het "
+                        "blijft mislukken.")
+
+
+def _check(status: int, review: dict | None) -> dict:
+    _check_status(status)
+    if not review or not isinstance(review.get("id"), int) or not isinstance(review.get("criterion_evaluations"), list):
+        raise SendError("Portflow gaf een onverwacht antwoord; misschien is Portflow veranderd. Je concept staat er nog; "
+                        "kopieer je tekst naar Portflow.")
+    return review
+
+
+def send(conn: sqlite3.Connection, request_id: int, token: str | None, overwrite: set[str] | None = None,
+         api=None) -> dict:
+    """F2-F7. overwrite None: ask first when a field in Portflow already has something
+    ({'status': 'vragen', 'fields': [...]}); otherwise the keys that may be overwritten.
+    Sent: {'status': 'verstuurd', 'sent_at', 'link', 'remarks', 'sent', 'kept'}. Raises SendError."""
+    api = api or portflow_api
+    if not token:
+        raise SendError("Er is geen verbinding met Portflow. Log eerst in via Portflow verbinden.")
+    received = conn.execute("SELECT * FROM received_requests WHERE review_request_id = ?", (request_id,)).fetchone()
+    if received is None or received["invitation_id"] is None or received["portfolio_id"] is None:
+        raise SendError("Het dashboard kent dit verzoek in Portflow nog niet. Klik op Verversen en probeer het daarna opnieuw.")
+    draft = review_drafts.load(conn, request_id)
+    general = review_drafts.load_extras(conn, request_id)["general"]
+    if not has_content(draft, general):
+        raise SendError("Er is nog niets ingevuld om te versturen.")
+
+    review = _check(*api.start_review(token, received["invitation_id"]))
+    fields, remarks = plan(review, draft, general)
+    if not fields:
+        raise SendError(" ".join(remarks) or "Er is niets om te versturen.")
+    conflicts = [f for f in fields if f["conflict"]]
+    if overwrite is None and conflicts:
+        return {"status": "vragen", "remarks": remarks,
+                "fields": [{k: f[k] for k in ("key", "label", "old_level", "old_text", "new_level", "new_text")}
+                           for f in conflicts]}
+    chosen = [f for f in fields if not f["conflict"] or f["key"] in (overwrite or set())]
+    kept = [f["label"] for f in fields if f not in chosen]
+    if not chosen:
+        return {"status": "niets", "remarks": remarks, "kept": kept}
+    status, _ = api.save_review(token, received["portfolio_id"], review["id"], body(review, chosen))
+    _check_status(status)
+    stamp = review_drafts.mark_sent(conn, request_id)
+    return {"status": "verstuurd", "sent_at": nl_moment(stamp), "remarks": remarks, "kept": kept,
+            "sent": [f["label"] for f in chosen],
+            "link": review_link(received["invitation_id"], received["portfolio_id"])}

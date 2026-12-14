@@ -1,7 +1,7 @@
 """Spec 055, F8: the user's own draft assessment of a review request, kept on the laptop.
 
-Per requested skill a level (0-4) and a comment. Nothing goes
-to Portflow (F9); the user copies the texts. Separate from the own judgment of the AI advice
+Per requested skill a level (0-4) and a comment, and (spec 073, F0) a general comment. The user
+copies the texts (F9) or sends them to Portflow as a draft (spec 073, portflow_send). Separate from the own judgment of the AI advice
 (spec 040, ai_judgment), as chosen on 2026-12-08 (F4a).
 """
 
@@ -42,3 +42,30 @@ def save(conn: sqlite3.Connection, request_id: int, draft: dict[str, dict]) -> N
             "INSERT INTO review_drafts (review_request_id, skill, level, text, updated_at) VALUES (?, ?, ?, ?, ?)",
             [(request_id, skill, part["level"], part["text"], now) for skill, part in draft.items()
              if part["level"] is not None or part["text"]])
+
+
+GENERAL_FIELD = "tekst-algemeen"   # spec 073, F0
+
+
+def load_extras(conn: sqlite3.Connection, request_id: int) -> dict:
+    """Spec 073: {'general': str, 'sent_at': ISO timestamp or None} of this request."""
+    row = conn.execute("SELECT general, sent_at FROM review_draft_extras WHERE review_request_id = ?",
+                       (request_id,)).fetchone()
+    return {"general": row["general"] if row else "", "sent_at": row["sent_at"] if row else None}
+
+
+def save_general(conn: sqlite3.Connection, request_id: int, text: str) -> None:
+    """Spec 073, F0: keep the general comment; the time it was sent stays."""
+    with conn:
+        conn.execute("INSERT INTO review_draft_extras (review_request_id, general) VALUES (?, ?) "
+                     "ON CONFLICT (review_request_id) DO UPDATE SET general = excluded.general",
+                     (request_id, (text or "").strip()))
+
+
+def mark_sent(conn: sqlite3.Connection, request_id: int, moment: datetime | None = None) -> str:
+    """Spec 073, F7: remember when the draft was sent to Portflow. Returns the stored timestamp."""
+    stamp = (moment or datetime.now(timezone.utc)).isoformat()
+    with conn:
+        conn.execute("INSERT INTO review_draft_extras (review_request_id, sent_at) VALUES (?, ?) "
+                     "ON CONFLICT (review_request_id) DO UPDATE SET sent_at = excluded.sent_at", (request_id, stamp))
+    return stamp

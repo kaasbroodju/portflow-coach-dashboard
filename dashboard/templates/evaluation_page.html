@@ -71,13 +71,20 @@
 
 </section>
 
-{# F5-F9, F11: the own assessment (spec 055: no general comment) #}
+{# F5-F9, F11: the own assessment; spec 073: with a general comment (F0) and sending to Portflow as a draft #}
 <aside class="card evaluation-right" aria-labelledby="assessment-title">
   {% if data.editable %}
   <form method="post" action="{{ url_for('pages.save_review_draft', request_id=r.id) }}" data-review-draft>
     <h2 id="assessment-title">Jouw beoordeling</h2>
-    <p class="muted assessment-hint">Een concept op deze laptop; er gaat niets naar Portflow. Kopieer je tekst naar Portflow.</p>
+    <p class="muted assessment-hint">Een concept op deze laptop. Kopieer je tekst, of zet alles onderaan als concept in Portflow; indienen doe je in Portflow.</p>
     {% if not data.skills and data.no_skills %}<p class="muted" title="{{ data.no_skills[1] }}">{{ data.no_skills[0] }}</p>{# spec 041, F10 #}{% endif %}
+    {# spec 073, F0: the comment on the whole assessment, above the skills #}
+    <div class="assessment-skill assessment-general">
+      <label class="assessment-general-label" for="tekst-algemeen">Algemene toelichting</label>
+      <textarea id="tekst-algemeen" name="tekst-algemeen" rows="4">{{ data.extras.general }}</textarea>
+      <div class="assessment-copy"><button type="button" class="button button-secondary" data-copy-field="tekst-algemeen">Kopiëren</button>
+        <span class="muted" data-copy-done hidden>Gekopieerd</span></div>
+    </div>
     {% for s in data.skills %}
     {% set own = data.draft.get(s.code) or {} %}
     <fieldset class="assessment-skill cat-line-{{ s.category }}">
@@ -103,6 +110,23 @@
     <div class="assessment-save">
       <button class="button button-secondary" type="submit" data-draft-button>Concept bewaren</button>
       <span class="muted" data-draft-status role="status">{% if saved %}Concept bewaard{% endif %}</span>
+    </div>
+    {# spec 073, F1-F8: at the very bottom of the sidebar #}
+    <div class="assessment-send" data-send-portflow="{{ url_for('pages.send_review_draft', request_id=r.id) }}">
+      <button class="button button-primary" type="button" data-send-button{% if not portflow.valid_until %} disabled{% endif %}>Naar Portflow als concept</button>
+      <p class="muted assessment-send-hint">{% if portflow.valid_until %}Je dient zelf in, in Portflow. Heb de beoordeling daar niet tegelijk open: Portflow kan je tekst dan overschrijven.{% else %}Er is geen verbinding met Portflow; log eerst in via Portflow verbinden.{% endif %}</p>
+      <div class="assessment-send-result" data-send-result role="status" hidden></div>
+      <div class="assessment-send-ask" data-send-ask hidden>
+        <p><strong>In Portflow staat hier al iets.</strong> Vink aan wat je wilt overschrijven; de rest blijft in Portflow zoals het is.</p>
+        <div data-send-fields></div>
+        <div class="assessment-save">
+          <button class="button button-primary" type="button" data-send-confirm>Versturen</button>
+          <button class="button button-secondary" type="button" data-send-cancel>Annuleren</button>
+        </div>
+      </div>
+      {% if r.portflow_link %}<p class="assessment-open"><a href="{{ r.portflow_link }}" target="_blank" rel="noopener">Openen in Portflow</a>
+        <span class="muted">(werkt als je in je browser bent ingelogd bij Portflow)</span></p>{% endif %}
+      <p class="assessment-sent" data-sent-at{% if not data.extras.sent_text %} hidden{% endif %}>Verstuurd naar Portflow op: <span data-sent-text>{{ data.extras.sent_text }}</span></p>
     </div>
   </form>
   {% else %}

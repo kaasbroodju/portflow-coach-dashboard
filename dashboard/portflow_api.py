@@ -1,6 +1,8 @@
 """All calls to the (unofficial) Portflow API live here (docs/architectuur.md).
 
-Only GET requests. See docs/portflow-API-reverse-engineer.md for the details.
+Only GET requests, with one exception (spec 073): starting and saving the user's own assessment
+(start_review, save_review). Never submitting, deleting or denying. See
+docs/portflow-API-reverse-engineer.md for the details.
 """
 
 import json
@@ -41,6 +43,38 @@ def get_json(path: str, token: str, timeout: float = TIMEOUT_S) -> tuple[int, ob
         return error.code, None
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
         return 0, None
+
+
+def _send_json(method: str, path: str, token: str, body: dict | None = None,
+               timeout: float = TIMEOUT_S) -> tuple[int, object]:
+    """Spec 073: POST or PUT with a JSON body. Portflow answers 415 without the JSON content type,
+    also when there is no body (API §4.16). Returns (HTTP status, parsed JSON or None)."""
+    request = urllib.request.Request(
+        BASE_URL + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/json", "User-Agent": "Mozilla/5.0",
+                 "Content-Type": "application/json"},
+    )
+    try:
+        with _opener.open(request, timeout=timeout) as response:
+            data = response.read()
+            return response.status, (json.loads(data) if data else None)
+    except urllib.error.HTTPError as error:
+        return error.code, None
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
+        return 0, None
+
+
+def start_review(token: str, invitation_id: int) -> tuple[int, dict | None]:
+    """Spec 073, F2: open the user's assessment of an invitation, as the Portflow web app does. Starts
+    it when it was not started yet; returns the review (id, criteria, criterion_evaluations), API §4.16."""
+    status, data = _send_json("POST", f"/progress-review/invitations/{invitation_id}/start-review", token)
+    return status, data if isinstance(data, dict) else None
+
+
+def save_review(token: str, portfolio_id: int, review_id: int, body: dict) -> tuple[int, dict | None]:
+    """Spec 073, F3: save the user's assessment as a draft (never submits it), API §4.16."""
+    status, data = _send_json("PUT", f"/portfolios/{portfolio_id}/progress-review/reviews/{review_id}", token, body)
+    return status, data if isinstance(data, dict) else None
 
 
 def check_token(token: str) -> int:

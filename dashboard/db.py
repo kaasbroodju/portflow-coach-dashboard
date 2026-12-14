@@ -208,7 +208,8 @@ CREATE TABLE IF NOT EXISTS received_requests (
     portfolio_id       INTEGER,
     status             TEXT NOT NULL,             -- not_started, in_progress, submitted, scored, denied
     created_at         TEXT NOT NULL DEFAULT '',  -- ISO timestamp (UTC)
-    note               TEXT                       -- the student's note (HTML), spec 039
+    note               TEXT,                      -- the student's note (HTML), spec 039
+    invitation_id      INTEGER                    -- the invitation to the user (API §4.6 `id`), spec 073
 );
 
 -- Spec 037, F7: the note of every review request of a student (API §4.12), replaced per portfolio
@@ -242,6 +243,13 @@ CREATE TABLE IF NOT EXISTS review_drafts (
     text               TEXT NOT NULL DEFAULT '',
     updated_at         TEXT NOT NULL,             -- ISO timestamp (UTC)
     PRIMARY KEY (review_request_id, skill)
+);
+
+-- Spec 073: per review request the own general comment (F0) and when the draft was last sent to Portflow (F7).
+CREATE TABLE IF NOT EXISTS review_draft_extras (
+    review_request_id  INTEGER PRIMARY KEY,
+    general            TEXT NOT NULL DEFAULT '',
+    sent_at            TEXT                       -- ISO timestamp (UTC), NULL = never sent
 );
 
 -- Spec 040, F9: the last AI advice per review request (stays on the laptop).
@@ -361,6 +369,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE evidence_comments ADD COLUMN version INTEGER")   # spec 043, F1
     if "note" not in {row["name"] for row in conn.execute("PRAGMA table_info(received_requests)")}:
         conn.execute("ALTER TABLE received_requests ADD COLUMN note TEXT")   # spec 039, F5
+    if "invitation_id" not in {row["name"] for row in conn.execute("PRAGMA table_info(received_requests)")}:
+        conn.execute("ALTER TABLE received_requests ADD COLUMN invitation_id INTEGER")   # spec 073
     if _table_exists(conn, "ai_advice") and "service" not in {r["name"] for r in conn.execute("PRAGMA table_info(ai_advice)")}:
         conn.execute("ALTER TABLE ai_advice ADD COLUMN service TEXT NOT NULL DEFAULT 'lokaal'")   # spec 040, F14
     if _table_exists(conn, "ai_advice") and "seconds" not in {r["name"] for r in conn.execute("PRAGMA table_info(ai_advice)")}:

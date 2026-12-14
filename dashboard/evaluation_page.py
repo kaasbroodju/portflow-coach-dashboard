@@ -14,6 +14,7 @@ from . import lef, review_drafts
 from .evaluation_panel import _role, _staff, general_texts
 from .evidence import KINDS, _local_day, _nl, safe_html
 from .feedback import _remarks as feedback_remarks, _requests as feedback_requests
+from .portflow_send import nl_moment, review_link
 from .requests_to_review import OPEN_STATUSES, waiting_text
 from .skills import CATEGORY, NAMES, PRODUCT_SKILLS, SKILLS
 
@@ -112,6 +113,9 @@ def build(conn: sqlite3.Connection, request_id: int, today: date, start: date, e
         "note_fetched": note is not None,                                     # not yet after the update
         "note": safe_html(note, mention) if note and re.sub(r"<[^>]+>|\s", "", note) else "",
         "general": texts["general"],                                          # spec 037, F9
+        # Spec 073, F5: the assessment in Portflow, once the invitation is known (after Verversen)
+        "portflow_link": review_link(received["invitation_id"], received["portfolio_id"])
+        if received and received["invitation_id"] and received["portfolio_id"] else None,
     }
 
     # Spec 067, F10: evidence tagged in the note or the student's general comments goes along for every skill
@@ -126,13 +130,15 @@ def build(conn: sqlite3.Connection, request_id: int, today: date, start: date, e
     # F8, F11: the own draft while the request is open to the user; otherwise what the assessors gave.
     editable = request["to_me"] and request["open"]
     draft = review_drafts.load(conn, request_id) if editable else {}
+    extras = review_drafts.load_extras(conn, request_id) if editable else {"general": "", "sent_at": None}   # spec 073
+    extras["sent_text"] = nl_moment(extras["sent_at"]) if extras["sent_at"] else ""
 
     no_skills = None
     if not codes and received is not None:   # spec 041, F10
         from .requests_to_review import NO_SKILLS, no_skills_reason
         no_skills = NO_SKILLS.get(no_skills_reason(conn, received["student_portflow_id"], received["created_at"]))
     return {"request": request, "skills": skills, "codes": codes, "full_assessment": bool(codes) and set(codes) >= set(SKILLS),
-            "no_skills": no_skills, "mentions": mentions, "editable": editable, "draft": draft}
+            "no_skills": no_skills, "mentions": mentions, "editable": editable, "draft": draft, "extras": extras}
 
 
 def _skill(conn, student_id: int, code: str, rows: list[dict], request_id: int, start: date, end: date,

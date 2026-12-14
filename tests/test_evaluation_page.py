@@ -139,7 +139,8 @@ class TestPage(PageCase):
                      'data-tab="uitleg"', 'data-tab="ai-advies"', "Jouw beoordeling", 'name="niveau-PL"',
                      'name="tekst-BD"', "coach beoordeelt", 'data-copy-field="tekst-PL"'):
             self.assertIn(text, html)
-        for text in ("2 van 3", "Vorige", "Volgende", 'name="tekst-algemeen"'):   # spec 055, F6, F10
+        self.assertIn('name="tekst-algemeen"', html)   # spec 073, F0 (replaces spec 055, F6: no general comment)
+        for text in ("2 van 3", "Vorige", "Volgende"):   # spec 055, F10
             self.assertNotIn(text, html)
         self.assertIn('class="evaluation-work" data-refresh-scope data-refresh-student="1"', html)   # spec 041, F3: Verversen fetches only Lotte
         self.assertNotIn('evaluation-head', html)   # spec 055, F1: no card with the request

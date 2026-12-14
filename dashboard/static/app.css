@@ -1145,6 +1145,24 @@ a.user-menu-item { text-decoration: none; }
 .assessment-copy { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .assessment-copy .button, .assessment-save .button { padding: 5px 12px; font-size: 13px; }
 .assessment-save { display: flex; align-items: center; gap: 10px; }
+/* Spec 073: the general comment (F0) and sending to Portflow as a draft (F1-F8), at the bottom of the sidebar */
+.assessment-general-label { display: block; margin: 0 0 4px; font-weight: 600; font-size: 15px; }
+.assessment-send { margin-top: 18px; padding-top: 14px; border-top: 3px solid var(--border); }
+.assessment-send-hint { margin: 8px 0 0; font-size: 13px; }
+.assessment-send-result { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-small); background: #eef1ec; font-size: 14px; }
+.assessment-send-result.is-error { background: #f7e4df; color: #7a2e1d; }
+.assessment-send-result p { margin: 0 0 6px; }
+.assessment-send-result p:last-child { margin-bottom: 0; }
+.assessment-send-ask { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: var(--radius-small); font-size: 14px; }
+.assessment-send-ask > p { margin: 0 0 8px; }
+.send-field { display: block; margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.send-field-head { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.send-field-compare { margin: 6px 0 0 24px; font-size: 13px; }
+.send-field-compare dt { color: var(--text-muted); }
+.send-field-compare dd { margin: 0 0 6px; white-space: pre-wrap; }
+.assessment-open { margin: 10px 0 0; font-size: 13px; }
+/* F7: a blank line, then the moment it was sent */
+.assessment-sent { margin: 1.4em 0 0; font-size: 13px; }
 
 
 /* Spec 065: the period and the choice "wie" above the parts of Evaluaties */
