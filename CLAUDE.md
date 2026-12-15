@@ -20,6 +20,7 @@ Volg dit bij **elke** functie, ook als de gebruiker alleen "bouw X" zegt:
 | Vaardigheden: codes, volgorde, categorieën | `docs/vaardigheden-openict.md` |
 | Vaardigheden: volledige LEF-tekst per niveau | `docs/vaardigheden-niveaus-LEF.md` |
 | Afstuderen: de vijf vermogens (LU1–LU5), indicatoren, bewijslast per afstudeerrichting | `docs/leeruitkomsten-afstuderen.md` |
+| Meegeleverde sets van vaardigheden (templates, doelnamen, niveaus) | `docs/sets-van-vaardigheden.md` |
 | Evaluaties, toetsprogramma per semester, semester behaald, weergave van niveaus | `docs/voortgangsregels.md` |
 | Beroepsrollen (begrip; codes en namen staan bij de gildes) | `docs/beroepsrollen.md` |
 | Gildes van Open-ICT met hun beroepsrol (code, gilde, beroepsrol) | `docs/gildes-openict.md` |

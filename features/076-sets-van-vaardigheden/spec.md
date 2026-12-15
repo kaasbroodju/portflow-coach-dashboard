@@ -1,6 +1,6 @@
 # 076 – Verschillende sets van vaardigheden
 
-**Status:** idee <!-- idee | uitgewerkt | in bouw | klaar -->
+**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-12-15
 
 ## Doel
@@ -32,7 +32,7 @@ Een student kiest aan het begin van het semester in Portflow meestal een templat
 
 ## Sets
 
-Het dashboard levert deze sets mee. **Elke set is aan te passen**, ook de meegeleverde, en de gebruiker kan eigen sets maken.
+Het dashboard levert deze sets mee; de precieze inhoud staat in [sets-van-vaardigheden.md](../../docs/sets-van-vaardigheden.md). **Elke set is aan te passen**, ook de meegeleverde, en de gebruiker kan eigen sets maken.
 
 | Soort | Set | Vaardigheden | Niveaus | Doelnamen | Templates |
 |---|---|---|---|---|---|
@@ -51,7 +51,7 @@ Eerste opzet; nog niet toetsbaar genoeg om te bouwen.
 
 - [ ] **F1** – Het dashboard levert de sets uit de tabel [Sets](#sets) mee. Bij een nieuwe installatie staan ze er met hun codes in de vaste volgorde.
   - *Acceptatie:* gegeven een nieuwe installatie, wanneer de gebruiker de pagina met sets opent, dan staan de vijf meegeleverde sets er.
-- [ ] **F2** – **Elke set is aan te passen:** naam, vaardigheden (code, naam, categorie, volgorde), niveaus en herkenning (doelnamen en templatenamen). De gebruiker kan een set kopiëren als begin van een eigen set, en een eigen set verwijderen.
+- [ ] **F2** – **Elke set is aan te passen:** naam, vaardigheden (code, naam, categorie, volgorde), herkenning (doelnamen en templatenamen), niveaus, weergave in de cel (*niveaus achter elkaar* of *een plek per peilmoment*) en of het toetsprogramma van Open-ICT geldt ([ontwerp](design/03-set-bewerken.png)). Een set heeft minstens één vaardigheid; codes zijn binnen een set uniek. Een meegeleverde set die verwijderd is, komt terug met "Meegeleverde sets toevoegen". De gebruiker kan een set kopiëren als begin van een eigen set, en een eigen set verwijderen.
   - *Acceptatie:* gegeven de set Open-ICT, wanneer de gebruiker hem kopieert en de kopie "Opleiding X" noemt, dan is er een nieuwe set met dezelfde tien vaardigheden en herkenning, die los van Open-ICT te bewerken is.
 - [ ] **F3** – **Herkennen is een instelling** per set: de templatenamen waaraan het dashboard de set van een student herkent (F5), en per vaardigheid de doelnamen waaronder Portflow hem kent, met de bestaande vergelijkregels (hoofdletters, accenten, streepjes; het begin van de naam is genoeg, als heel woord; spec 005, F14). Geen nieuwe regels zoals "ergens in de naam" (V9).
   - *Acceptatie:* gegeven een portfolio met het doel "⟨SD-naam voor Plannen⟩", wanneer de gebruiker die naam bij PL in de set Software Development zet en ververst, dan staan de evaluaties op dat doel in de kolom PL.
@@ -76,9 +76,9 @@ Eerste opzet; nog niet toetsbaar genoeg om te bouwen.
   - *Acceptatie:* gegeven drie studenten met Open-ICT en twee met Afstuderen Open-ICT, dan staan er twee blokken onder elkaar, "Open-ICT · 3 studenten" met tien kolommen en "Afstuderen Open-ICT · 2 studenten" met vijf kolommen.
 - [ ] **F7** – **Filter op set** op Overzicht, naast de filters op semester, invulling, squad en gilde; standaard alle sets. Het filter wordt onthouden ([spec 023](../023-filters-onthouden/spec.md)).
   - *Acceptatie:* gegeven het filter "Afstuderen Open-ICT", dan staat alleen dat blok op Overzicht.
-- [ ] **F8** – Het toetsprogramma en *semester behaald* gelden **alleen voor de set Open-ICT, semester 1 tot en met 7** ([voortgangsregels.md](../../docs/voortgangsregels.md#toetsprogramma-eisen-per-semester)). Bij alle andere sets, en bij Open-ICT-studenten zonder semester of in semester 8, toont het dashboard de niveaus maar geen oordeel over het semester.
+- [ ] **F8** – Het toetsprogramma, *semester behaald* en de signalen (filter "Aan te sporen") gelden **alleen voor een set met het vinkje Toetsprogramma (meegeleverd: Open-ICT), semester 1 tot en met 7** ([voortgangsregels.md](../../docs/voortgangsregels.md#toetsprogramma-eisen-per-semester)). Bij alle andere sets, en bij Open-ICT-studenten zonder semester of in semester 8, toont het dashboard de niveaus maar geen oordeel over het semester.
   - *Acceptatie:* gegeven een student met de set HU Duaal in semester 3, dan toont het dashboard zijn niveaus maar niet of hij het semester gehaald heeft.
-  - Nog na te gaan bij het uitwerken: welke andere onderdelen nu op het toetsprogramma steunen (zoals het signaal "Aan te sporen") en wat die bij andere sets doen.
+  - Het zelfassessment ("Assessment ingeleverd"; een verzoek met alle vaardigheden telt niet mee als evaluatie) geldt bij sets met de weergave *niveaus achter elkaar*. Bij *een plek per peilmoment* is zo'n verzoek een gewoon peilmoment.
 - [ ] **F9** – Studentpagina, Evaluaties, evaluatiepagina, AI-overzicht en export gebruiken de vaardigheden, namen en (bij LEF en Afstuderen) beschrijvingen van de set van de student.
 
 ### Buiten scope
@@ -113,7 +113,23 @@ Gekozen: B2 met een standaardset. B1 viel af omdat de vier LEF-sets (voorlopig) 
 
 ## Schermen
 
-Nog geen ontwerp. Nodig voor:
+Gemaakt op 2026-12-15 met de demodata; alle namen zijn verzonnen.
+
+| Scherm | Bestand | Opmerking |
+|---|---|---|
+| Overzicht met twee sets | [`design/01-overzicht-twee-sets.png`](design/01-overzicht-twee-sets.png) | Een blok per set met titel en aantal; bij Afstuderen de legenda van de afkortingen en een plek per peilmoment. Het filter Set staat bij de andere filters (ingeklapt in het ontwerp) |
+| Beheer › Sets | [`design/02-beheer-sets.png`](design/02-beheer-sets.png) | Beheerbalk met aantallen; per set de codes, waaraan hij herkend wordt en het aantal studenten; de standaardset heeft een label en geen knoppen Maak standaard en Verwijderen |
+| Set bewerken | [`design/03-set-bewerken.png`](design/03-set-bewerken.png) | Daaronder, in een eigen kaart, de niet-herkende templates en doelen (F4) |
+| Student bewerken | [`design/04-student-set.png`](design/04-student-set.png) | Het veld Set van vaardigheden, met bovenaan "Automatisch: …" (wat het dashboard zelf kiest) |
+
+Gedrag dat niet uit de afbeeldingen blijkt:
+
+- In Beheer staat **Sets** in het menu na Kolommen.
+- Staat er maar één set op het scherm, dan heeft het blok toch een titel.
+- Zoeken verbergt een blok waarin geen student meer overblijft; sorteren werkt per blok.
+- De compacte tabel (Evaluaties, Overzicht, de pagina van één student) splitst ook per set.
+
+Eerder genoemd als nodig:
 
 - **Beheer › Sets**, een eigen beheerpagina naast Kolommen (V12), met een plek in de beheerbalk ([spec 027](../027-beheerbalk/spec.md)): de lijst sets; een set maken, kopiëren, bewerken (vaardigheden, niveaus en herkenning), standaard maken en verwijderen; de niet-herkende doelen en templates (F4).
 - **Overzicht** met twee blokken, elk met titel en eigen kolomkoppen (F6), en het filter op set (F7).
@@ -137,7 +153,7 @@ Nog geen ontwerp. Nodig voor:
 ## Open vragen
 
 - [x] **V1 – Naam van het begrip.** "Leerdoel" betekent in LEF iets anders ([begrippen.md](../../docs/begrippen.md), *Leerdoel / leerplan*). Voorstel: "set van vaardigheden" (code `skill_set`) en een vermogen is daarin ook een "vaardigheid". Of liever "leeruitkomsten", "kader" of "vaardighedenset"? *Antwoord (2026-12-15):* "Set van vaardigheden"; soms gaat het om vermogens, vaker om vaardigheden.
-- [ ] **V2 – Namen bij Software Development.** Hoe heten de tien vaardigheden in de portfolio's van Software-Development-studenten? Graag de lijst, of een geanonimiseerde export van de doelen. Hetzelfde voor HU Duaal, als die afwijken. *Stand (2026-12-15):* de gebruiker vraagt het na; tot dan dezelfde namen als Open-ICT. Blokkeert het bouwen niet.
+- [x] **V2 – Namen bij Software Development.** Hoe heten de tien vaardigheden in de portfolio's van Software-Development-studenten? Graag de lijst, of een geanonimiseerde export van de doelen. Hetzelfde voor HU Duaal, als die afwijken. *Stand (2026-12-15):* de gebruiker vraagt het na; tot dan dezelfde namen als Open-ICT. Blokkeert het bouwen niet. *Besluit (2026-12-15):* bouwen met de namen van Open-ICT.
 - [x] **V3 – Andere sets.** Meegeleverd: Open-ICT, HU Duaal, Master HCAI, Software Development, Afstuderen Open-ICT; daarnaast eigen sets (2026-12-15).
 - [x] **V4 – Niveaus bij afstuderen.** Welke `level_set` heeft een LU-doel in Portflow? *Antwoord (2026-12-15, bekeken in het portfolio van een afstudeerder):* vier niveaus, Gestart, In ontwikkeling, Op niveau, Boven niveau (de aanname was drie, zonder Gestart). Vastgelegd in [leeruitkomsten-afstuderen.md](../../docs/leeruitkomsten-afstuderen.md#portflow). Wanneer het afstuderen behaald is, valt buiten deze spec.
 - [x] **V5 – Beoordelaars bij afstuderen.** *Antwoord (2026-12-15):* per peilmoment 1, 2 en 3 een zelfevaluatie door de student, een beoordeling door een examinator en eventueel een tweede beoordeling door de tweede examinator ([leeruitkomsten-afstuderen.md](../../docs/leeruitkomsten-afstuderen.md#portflow)). De regels van *Welke evaluaties tellen* nemen al elke beoordeling die geen zelfevaluatie is, dus er hoeft niets bij.
@@ -149,7 +165,7 @@ Nog geen ontwerp. Nodig voor:
 - [x] **V11 – Set zonder instelling.** *Antwoord (2026-12-15):* herken de Portflow-template en kies de set die erbij past; anders de standaardset, instelbaar, met Open-ICT als standaard voor een nieuwe gebruiker (F5, F5a).
 - [x] **V12 – Plek van de sets.** Een eigen beheerpagina (Beheer › Sets, naast Kolommen) of een sectie in Instellingen? *Antwoord (2026-12-15):* een eigen beheerpagina.
 
-- [ ] **V13 – Templates van de andere opleidingen.** Hoe heten de Portflow-templates van HU Duaal, de master HCAI en Software Development? Tot ze bekend zijn, krijgen die studenten de standaardset, tenzij de gebruiker een set instelt. Via F4 zijn ze ook later toe te voegen.
+- [x] **V13 – Templates van de andere opleidingen.** Hoe heten de Portflow-templates van HU Duaal, de master HCAI en Software Development? Tot ze bekend zijn, krijgen die studenten de standaardset, tenzij de gebruiker een set instelt. Via F4 zijn ze ook later toe te voegen. *Antwoord (2026-12-15):* akkoord met dit voorstel.
 - [x] **V14 – Weergave van de afstudeerniveaus.** Hoe staat een niveau in een cel: voluit, afgekort (bijvoorbeeld `G`, `IO`, `ON`, `BN`; ON en BN zijn ook semesteroordelen) of als kleur? Per peilmoment een plek, zoals bij HCAI ([voortgangsregels.md](../../docs/voortgangsregels.md#peilmomenten))? *Antwoord (2026-12-15):* afgekort, per peilmoment. Een peilmoment is één evaluatieverzoek, zodat beide examinatoren op dezelfde plek vallen ([voortgangsregels.md](../../docs/voortgangsregels.md#afstuderen)).
 - [x] **V15 – Twee examinatoren, ander niveau.** Wat toont een plek als de examinator en de tweede examinator bij één peilmoment een ander niveau geven: het laatste oordeel, het laagste, of beide (bijvoorbeeld `IO·ON`)? *Antwoord (2026-12-15):* beide, op volgorde van indienen; bij hetzelfde niveau één keer ([voortgangsregels.md](../../docs/voortgangsregels.md#afstuderen)).
 
@@ -161,3 +177,4 @@ Nog geen ontwerp. Nodig voor:
 - 2026-12-15 – V1, V4, V5 en V11 beantwoord, V2 voorlopig (namen als Open-ICT). Niveaus van afstuderen bekeken in Portflow: vier in plaats van drie. Nieuw: standaardset (F5a), niveaus per set (F5b), herkenning van templates; nieuwe open vragen V13 en V14.
 - 2026-12-15 – V14 beantwoord: afgekort, per peilmoment; weergave vastgelegd in voortgangsregels.md. Nieuwe open vraag V15.
 - 2026-12-15 – V15 beantwoord: bij verschil tussen de examinatoren beide niveaus tonen.
+- 2026-12-15 – ontwerpen gemaakt (design/01–04), V2 en V13 beantwoord, meegeleverde sets vastgelegd in `docs/sets-van-vaardigheden.md`. Weergave, niveaus en toetsprogramma zijn eigenschappen van een set geworden (F2, F8). Status `in bouw`.
