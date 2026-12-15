@@ -158,6 +158,26 @@ Kiest de gebruiker in Instellingen het kleurschema **HCAI: peilmomenten** ([spec
 - Een openstaande evaluatie staat op de eerstvolgende plek, als `?` in blauw (bij een collega: paars, [spec 046](../features/046-ingediend-bij-collega/spec.md)).
 - Dit is alleen een **weergave**: wat meetelt voor "semester behaald", de signalen en de filters blijft zoals hierboven (een beoordeling zonder niveau telt niet mee).
 
+<a id="afstuderen"></a>
+### Weergave bij afstuderen (vijf vermogens)
+
+Voor studenten met de set **Afstuderen Open-ICT** ([spec 076](../features/076-sets-van-vaardigheden/spec.md); vermogens, niveaus en peilmomenten in [leeruitkomsten-afstuderen.md](leeruitkomsten-afstuderen.md#portflow)) toont een cel altijd per **peilmoment** één plek, los van het kleurschema in Instellingen. Besloten 2026-12-15.
+
+- Een plek toont het niveau **afgekort**:
+
+  | Niveau | Afkorting |
+  |---|---|
+  | Gestart | `G` |
+  | In ontwikkeling | `IO` |
+  | Op niveau | `ON` |
+  | Boven niveau | `BN` |
+
+- Een peilmoment is één **evaluatieverzoek** (in Portflow "Peilmoment 1", "Peilmoment 2", …), niet één beoordeling: de beoordelingen van de examinator en de tweede examinator bij hetzelfde verzoek horen bij dezelfde plek. De verzoeken staan op volgorde van datum.
+- Wat een plek toont als de twee examinatoren bij één peilmoment een ander niveau geven, is nog open ([spec 076](../features/076-sets-van-vaardigheden/spec.md), V15).
+- Er zijn altijd minstens **drie** plekken; een peilmoment dat nog niet is geweest, is een lege grijze plek. Een openstaande evaluatie staat op de eerstvolgende plek als `?`, zoals bij HCAI.
+- De zelfevaluatie van de student telt niet mee, zoals overal ([Welke evaluaties tellen](#welke-evaluaties-tellen)).
+- Het toetsprogramma en *semester behaald* gelden niet voor afstuderen ([Toetsprogramma](#toetsprogramma-eisen-per-semester)).
+
 <a id="signalen"></a>
 ## Signalen: lege vaardigheden
 
