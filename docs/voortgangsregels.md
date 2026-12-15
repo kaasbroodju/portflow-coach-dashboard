@@ -75,6 +75,8 @@ Aan het eind van het semester dient de student een **zelfassessment** in: een ev
 
 Bron: *Tabel 1: Toetsprogramma – de eisen per semester* ([`screenshots/toetsprogramma-eisen-per-semester.webp`](../screenshots/toetsprogramma-eisen-per-semester.webp)).
 
+Het toetsprogramma en de regel *semester behaald* gelden **alleen voor Open-ICT, semester 1 tot en met 7**. Niet voor HU Duaal, de master HCAI, Software Development, afstuderen of eigen sets ([spec 076](../features/076-sets-van-vaardigheden/spec.md), besloten 2026-12-15).
+
 | Semester | Niveau opdracht | Code | Minimum niveau toetsing (LEF) | Niveau KPM | Beheersingsniveau studenten |
 |---|---|---|---|---|---|
 | 1 | Taak | TICT-OV1SE1-26 | 4 van 10 op 1 | Nvt | |

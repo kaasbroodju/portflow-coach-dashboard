@@ -37,12 +37,12 @@ Het dashboard levert deze sets mee. **Elke set is aan te passen**, ook de meegel
 |---|---|---|---|
 | Generiek: 10 LEF-vaardigheden | **Open-ICT** | OC … RE ([vaardigheden-openict.md](../../docs/vaardigheden-openict.md)) | Eigen namen, zoals nu (spec 005, F14) |
 | | **HU Duaal** | OC … RE | Eigen namen |
-| | **Master HCAI** | OC … RE | Eigen namen, met de toevoegingen van HCAI rond de naam ("Boodschap delen (HCAI) - semester 1"; zie V9) |
+| | **Master HCAI** | OC … RE | Eigen namen; de toevoeging van HCAI achter de naam ("Boodschap delen (HCAI) - semester 1") wordt herkend zoals nu: het begin van de naam is genoeg (V9) |
 | | **Software Development** | OC … RE | Eigen namen (zie V2) |
 | Afstuderen: 5 vermogens | **Afstuderen Open-ICT** | LU1 … LU5 ([leeruitkomsten-afstuderen.md](../../docs/leeruitkomsten-afstuderen.md)) | `LU1 - Onderzoekend vermogen`, `Afstuderen S8 LU1: …` en dergelijke |
 | Eigen sets | door de gebruiker gemaakt | eigen codes en namen | eigen namen |
 
-De vier LEF-sets hebben dezelfde tien vaardigheden (codes, volgorde, categorieën, LEF-teksten); ze verschillen alleen in de herkenning. Zie V10 over de vraag of ze ook in voortgangsregels verschillen.
+De vier LEF-sets hebben dezelfde tien vaardigheden (codes, volgorde, categorieën, LEF-teksten); ze verschillen in de herkenning, en alleen Open-ICT heeft een toetsprogramma (F8).
 
 ## Functionele eisen
 
@@ -52,7 +52,7 @@ Eerste opzet; nog niet toetsbaar genoeg om te bouwen.
   - *Acceptatie:* gegeven een nieuwe installatie, wanneer de gebruiker de pagina met sets opent, dan staan de vijf meegeleverde sets er.
 - [ ] **F2** – **Elke set is aan te passen:** naam, vaardigheden (code, naam, categorie, volgorde) en herkenning. De gebruiker kan een set kopiëren als begin van een eigen set, en een eigen set verwijderen.
   - *Acceptatie:* gegeven de set Open-ICT, wanneer de gebruiker hem kopieert en de kopie "Opleiding X" noemt, dan is er een nieuwe set met dezelfde tien vaardigheden en herkenning, die los van Open-ICT te bewerken is.
-- [ ] **F3** – **Herkennen is een instelling** per set: per vaardigheid de doelnamen waaronder Portflow hem kent, met de bestaande vergelijkregels (hoofdletters, accenten, streepjes, begin van de naam; spec 005, F14).
+- [ ] **F3** – **Herkennen is een instelling** per set: per vaardigheid de doelnamen waaronder Portflow hem kent, met de bestaande vergelijkregels (hoofdletters, accenten, streepjes; het begin van de naam is genoeg, als heel woord; spec 005, F14). Geen nieuwe regels zoals "ergens in de naam" (V9).
   - *Acceptatie:* gegeven een portfolio met het doel "⟨SD-naam voor Plannen⟩", wanneer de gebruiker die naam bij PL in de set Software Development zet en ververst, dan staan de evaluaties op dat doel in de kolom PL.
 - [ ] **F4** – **Niet-herkende doelen** op het scherm waar een set gemaakt of bewerkt wordt: een lijst met de doelnamen die het dashboard in de opgehaalde portfolio's tegenkwam en die in geen enkele set herkend worden, met het aantal studenten. Per naam kan de gebruiker hem in één handeling aan een vaardigheid van de set koppelen, of hem negeren.
   - *Acceptatie:* gegeven een student met het doel "LU1 - Onderzoekend vermogen" dat nergens herkend wordt, wanneer de gebruiker de set Afstuderen Open-ICT bewerkt, dan staat die naam in de lijst; na koppelen aan LU1 verdwijnt hij eruit.
@@ -62,7 +62,9 @@ Eerste opzet; nog niet toetsbaar genoeg om te bouwen.
   - *Acceptatie:* gegeven drie studenten met Open-ICT en twee met Afstuderen Open-ICT, dan staan er twee blokken onder elkaar, "Open-ICT · 3 studenten" met tien kolommen en "Afstuderen Open-ICT · 2 studenten" met vijf kolommen.
 - [ ] **F7** – **Filter op set** op Overzicht, naast de filters op semester, invulling, squad en gilde; standaard alle sets. Het filter wordt onthouden ([spec 023](../023-filters-onthouden/spec.md)).
   - *Acceptatie:* gegeven het filter "Afstuderen Open-ICT", dan staat alleen dat blok op Overzicht.
-- [ ] **F8** – De voortgangsregels (toetsprogramma, semester behaald, signaal "Aan te sporen") gelden alleen voor de LEF-sets. Voor andere sets toont het dashboard de niveaus, maar geen oordeel over het semester, tot daar regels voor zijn vastgelegd in [voortgangsregels.md](../../docs/voortgangsregels.md).
+- [ ] **F8** – Het toetsprogramma en *semester behaald* gelden **alleen voor de set Open-ICT, semester 1 tot en met 7** ([voortgangsregels.md](../../docs/voortgangsregels.md#toetsprogramma-eisen-per-semester)). Bij alle andere sets, en bij Open-ICT-studenten zonder semester of in semester 8, toont het dashboard de niveaus maar geen oordeel over het semester.
+  - *Acceptatie:* gegeven een student met de set HU Duaal in semester 3, dan toont het dashboard zijn niveaus maar niet of hij het semester gehaald heeft.
+  - Nog na te gaan bij het uitwerken: welke andere onderdelen nu op het toetsprogramma steunen (zoals het signaal "Aan te sporen") en wat die bij andere sets doen.
 - [ ] **F9** – Studentpagina, Evaluaties, evaluatiepagina, AI-overzicht en export gebruiken de vaardigheden, namen en (bij LEF en Afstuderen) beschrijvingen van de set van de student.
 
 ### Buiten scope
@@ -79,6 +81,9 @@ Besproken met de gebruiker op 2026-12-15.
 - **Sets:** meegeleverd en aanpasbaar, plus eigen sets (F1, F2).
 - **Herkennen:** per set extra namen per vaardigheid, met de lijst niet-herkende doelen op het scherm waar de gebruiker een set maakt of bewerkt (F3, F4).
 - **Overzicht:** een tabelblok per set, met titel, plus een filter op set (F6, F7). Afgewezen: kolommen per positie (een kolom betekent per rij iets anders), alle kolommen naast elkaar (te breed), vermogens over de LEF-kolommen (zie Buiten scope), alleen één set tegelijk (dan niet tegelijk zichtbaar).
+- **Voortgangsregels:** alleen voor Open-ICT, semester 1–7 (F8).
+- **Herkennen:** zoals nu, geen nieuwe regels (V9).
+- **Plek:** een eigen beheerpagina, Beheer › Sets (V12).
 - **Set van een student zonder instelling:** nog open (V11).
 
 Mogelijkheden voor V11, uit het eerste voorstel:
@@ -94,7 +99,7 @@ Mogelijkheden voor V11, uit het eerste voorstel:
 
 Nog geen ontwerp. Nodig voor:
 
-- **Beheer › Sets** (of een sectie in Instellingen, zie V12): de lijst sets; een set maken, kopiëren, bewerken (vaardigheden en herkenning) en verwijderen; de niet-herkende doelen (F4).
+- **Beheer › Sets**, een eigen beheerpagina naast Kolommen (V12), met een plek in de beheerbalk ([spec 027](../027-beheerbalk/spec.md)): de lijst sets; een set maken, kopiëren, bewerken (vaardigheden en herkenning) en verwijderen; de niet-herkende doelen (F4).
 - **Overzicht** met twee blokken, elk met titel en eigen kolomkoppen (F6), en het filter op set (F7).
 - **Student bewerken** en **Beheer › Studenten:** het veld Set.
 
@@ -123,12 +128,13 @@ Nog geen ontwerp. Nodig voor:
 - [ ] **V6 – Mapping gebruiken?** Moet het dashboard bij een afstudeerder ook de LEF-vaardigheden van eerdere semesters tonen, of de mapping (LU1 = KO + JKO) gebruiken om eerdere niveaus bij een vermogen te laten zien?
 - [x] **V7 – Keuze richting.** Overzicht: een tabelblok per set met titel, plus filter (2026-12-15).
 - [ ] **V8 – BOKSA.** Is BOKSA ([begrippen.md](../../docs/begrippen.md)) hetzelfde als de vijf vermogens, of een methodiek eromheen?
-- [ ] **V9 – HCAI: voor of achter.** De HCAI-doelen die we kennen hebben de toevoeging **achter** de naam ("Boodschap delen (HCAI) - semester 1"). Komen er ook toevoegingen **vóór** de naam voor (prefixen)? Dan moet herkennen ook "ergens in de naam" kunnen.
-- [ ] **V10 – Voortgangsregels per LEF-set.** Gelden het toetsprogramma en "semester behaald" ([voortgangsregels.md](../../docs/voortgangsregels.md)) voor alle vier LEF-sets, of alleen voor Open-ICT? HCAI werkt bijvoorbeeld met peilmomenten.
+- [x] **V9 – HCAI: voor of achter.** De HCAI-doelen die we kennen hebben de toevoeging **achter** de naam ("Boodschap delen (HCAI) - semester 1"). Komen er ook toevoegingen **vóór** de naam voor (prefixen)? Dan moet herkennen ook "ergens in de naam" kunnen. *Antwoord (2026-12-15):* onbekend; houd de huidige herkenning aan.
+- [x] **V10 – Voortgangsregels per LEF-set.** Gelden het toetsprogramma en "semester behaald" ([voortgangsregels.md](../../docs/voortgangsregels.md)) voor alle vier LEF-sets, of alleen voor Open-ICT? HCAI werkt bijvoorbeeld met peilmomenten. *Antwoord (2026-12-15):* alleen voor Open-ICT, semester 1 tot en met 7 (F8).
 - [ ] **V11 – Set zonder instelling.** Welke set krijgt een student als er bij hem niets is ingesteld: B1 (doelen), B2 (template), B3 (semester), een vaste standaardset, of een volgorde daarvan? (Het antwoord van 2026-12-15 was afgebroken: "gebruik dan optie …".)
-- [ ] **V12 – Plek van de sets.** Een eigen beheerpagina (Beheer › Sets, naast Kolommen) of een sectie in Instellingen?
+- [x] **V12 – Plek van de sets.** Een eigen beheerpagina (Beheer › Sets, naast Kolommen) of een sectie in Instellingen? *Antwoord (2026-12-15):* een eigen beheerpagina.
 
 ## Logboek
 
 - 2026-12-15 – spec aangemaakt (status `idee`); leeruitkomsten van het afstuderen vastgelegd in `docs/leeruitkomsten-afstuderen.md`.
 - 2026-12-15 – keuzes van de gebruiker verwerkt: meegeleverde en aanpasbare sets, niet-herkende doelen bij het bewerken van een set, tabelblok per set met titel, filter op set. Nieuwe open vragen V9–V12.
+- 2026-12-15 – V9 (huidige herkenning), V10 (toetsprogramma alleen Open-ICT, semester 1–7) en V12 (eigen beheerpagina) beantwoord.
