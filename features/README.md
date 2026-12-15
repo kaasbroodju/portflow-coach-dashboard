@@ -28,6 +28,7 @@ Een spec herhaalt deze informatie niet, maar verwijst ernaar:
 | [`docs/begrippen.md`](../docs/begrippen.md) | Domeintaal: squad, tribe, gilde, coach, gildemeester, … |
 | [`docs/vaardigheden-openict.md`](../docs/vaardigheden-openict.md) | De tien vaardigheden: codes, volgorde, categorieën |
 | [`docs/vaardigheden-niveaus-LEF.md`](../docs/vaardigheden-niveaus-LEF.md) | Volledige LEF-tekst per vaardigheid en niveau 1–4 |
+| [`docs/leeruitkomsten-afstuderen.md`](../docs/leeruitkomsten-afstuderen.md) | Afstuderen: de vijf vermogens (LU1–LU5), indicatoren en bewijslast per afstudeerrichting |
 | [`docs/voortgangsregels.md`](../docs/voortgangsregels.md) | Evaluaties, toetsprogramma per semester, semester behaald, weergave van niveaus (`-/-`, `1/2`) |
 | [`docs/beroepsrollen.md`](../docs/beroepsrollen.md) | De negen beroepsrollen en hun codes |
 | [`docs/HBOi-beroepstaken.md`](../docs/HBOi-beroepstaken.md) | De 25 HBO-i-beroepstaken (laag × activiteit) |
@@ -143,6 +144,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 073 | [Beoordeling als concept naar Portflow sturen](073-concept-naar-portflow/spec.md) | `in bouw` |
 | 074 | [Naar Portflow: controleren en dan als concept versturen, bewerken of indienen](074-naar-portflow/spec.md) | `in bouw` |
 | 075 | [Eerdere evaluaties mee naar de AI, met eerder gebruikt bewijs](075-eerdere-evaluaties-naar-ai/spec.md) | `in bouw` (issue #22) |
+| 076 | [Verschillende sets van vaardigheden](076-sets-van-vaardigheden/spec.md) | `idee` |
 
 ## Kandidaten
 

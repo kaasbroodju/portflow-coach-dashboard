@@ -41,6 +41,7 @@ De negen beroepsrollen met hun codes (UX, BIT, CS, CI, FE, BE, AI, GD, TI) staan
 | **Semester** | De opleiding telt 8 semesters; elk semester vraagt een hoger eindniveau. Elke student is gekoppeld aan precies één semester. Semester 8 is afstuderen en gebruikt BOKSA |
 | **Fase** | Groepering van semesters: **propedeuse** (semester 1–2), **hoofdfase** (semester 3–7), **afstudeerfase** (semester 8) |
 | **BOKSA** | Methodiek voor het afstuderen (semester 8), met 5 vermogens in plaats van 10 vaardigheden. Wordt later uitgewerkt |
+| **Vermogen (leeruitkomst)** | Een van de vijf leeruitkomsten van het afstuderen, LU1 tot en met LU5 (bijvoorbeeld LU1 Onderzoekend vermogen). Elk vermogen omvat twee vaardigheden uit LEF. Zie [leeruitkomsten-afstuderen.md](leeruitkomsten-afstuderen.md) |
 | **Toetsprogramma** | De eisen per semester: hoeveel vaardigheden op welk niveau moeten zijn aangetoond, plus een minimum voor KPM. Zie [voortgangsregels.md](voortgangsregels.md#toetsprogramma-eisen-per-semester) |
 | **Eindniveau** | Het niveau dat in een semester moet zijn aangetoond. Ligt niet vast per vaardigheid, maar als verdeling over de tien vaardigheden (bijvoorbeeld "4 op 2, 6 op 1") |
 | **Niveau opdracht** | Niveau van de opdracht per semester: taak (sem. 1–2), probleem (sem. 3–4), situatie (sem. 5–8) |

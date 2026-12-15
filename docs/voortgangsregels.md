@@ -95,7 +95,7 @@ Hoe de tabel te lezen is:
 - "Op 2" betekent **op 2 of hoger**: een vaardigheid op niveau 3 telt ook mee voor "op 2".
 - **Semester 1 en 2:** de student hoeft nog niet alle vaardigheden te evalueren. In semester 1 zijn dat er **4**, in semester 2 **8**. Vanaf semester 3 worden alle 10 vaardigheden geëvalueerd.
 - De eisen gelden voor **iedereen, ongeacht de beroepsrol**.
-- **Semester 8** (afstuderen) gebruikt een andere methodiek, **BOKSA**, met 5 vermogens in plaats van 10 vaardigheden. Valt voorlopig buiten deze regels; wordt later uitgewerkt.
+- **Semester 8** (afstuderen) gebruikt een andere methodiek, **BOKSA**, met 5 vermogens in plaats van 10 vaardigheden ([leeruitkomsten-afstuderen.md](leeruitkomsten-afstuderen.md)). Valt voorlopig buiten deze regels; wordt later uitgewerkt.
 - Niveau 4 komt in dit toetsprogramma niet voor; het hoogste gevraagde niveau is 3.
 
 ## Semester behaald
@@ -181,7 +181,7 @@ Een `?` telt niet als gevuld. Het filter **"Aan te sporen"** toont alleen studen
 - [x] **Semester 1 en 2, weergave:** grijs of leeg in plaats van `-/-`.
 - [x] **Volgorde:** chronologisch.
 - [x] **Meer dan twee evaluaties:** mogelijk; alle tonen. Drie is een uitzondering, vier een hoge uitzondering, meer komt niet voor.
-- [ ] **Semester 8 / BOKSA:** 5 vermogens in plaats van 10 vaardigheden. Komt later.
+- [ ] **Semester 8 / BOKSA:** 5 vermogens in plaats van 10 vaardigheden ([leeruitkomsten-afstuderen.md](leeruitkomsten-afstuderen.md)). Hoe het dashboard ermee omgaat: [spec 076](../features/076-sets-van-vaardigheden/spec.md).
 - [x] **Grijs of leeg:** grijs.
 - [x] **Niet behaald:** bestaat niet; een evaluatie levert altijd een niveau op.
 - [x] **Startniveau:** evaluatie gedaan, niveau nog geen 1. Wordt bewaard, telt mee als evaluatie en wordt weergegeven als `0` (bijvoorbeeld `0/2`, hoogste niveau 2).
