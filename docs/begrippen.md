@@ -41,6 +41,8 @@ De negen beroepsrollen met hun codes (UX, BIT, CS, CI, FE, BE, AI, GD, TI) staan
 | **Semester** | De opleiding telt 8 semesters; elk semester vraagt een hoger eindniveau. Elke student is gekoppeld aan precies één semester. Semester 8 is afstuderen en gebruikt BOKSA |
 | **Fase** | Groepering van semesters: **propedeuse** (semester 1–2), **hoofdfase** (semester 3–7), **afstudeerfase** (semester 8) |
 | **BOKSA** | Methodiek voor het afstuderen (semester 8), met 5 vermogens in plaats van 10 vaardigheden. Wordt later uitgewerkt |
+| **Set van vaardigheden** | Benoemde, geordende lijst vaardigheden (of vermogens) waarop een student wordt gevolgd, met codes, namen, niveaus en de doel- en templatenamen waaronder Portflow ze kent. Bijvoorbeeld de tien LEF-vaardigheden van Open-ICT, of de vijf vermogens van het afstuderen. Elke student heeft één set ([spec 076](../features/076-sets-van-vaardigheden/spec.md)) |
+| **Examinator** | Beoordelaar bij het afstuderen; per peilmoment beoordeelt een examinator de vermogens, eventueel gevolgd door een tweede examinator. Zie [leeruitkomsten-afstuderen.md](leeruitkomsten-afstuderen.md#portflow) |
 | **Vermogen (leeruitkomst)** | Een van de vijf leeruitkomsten van het afstuderen, LU1 tot en met LU5 (bijvoorbeeld LU1 Onderzoekend vermogen). Elk vermogen omvat twee vaardigheden uit LEF. Zie [leeruitkomsten-afstuderen.md](leeruitkomsten-afstuderen.md) |
 | **Toetsprogramma** | De eisen per semester: hoeveel vaardigheden op welk niveau moeten zijn aangetoond, plus een minimum voor KPM. Zie [voortgangsregels.md](voortgangsregels.md#toetsprogramma-eisen-per-semester) |
 | **Eindniveau** | Het niveau dat in een semester moet zijn aangetoond. Ligt niet vast per vaardigheid, maar als verdeling over de tien vaardigheden (bijvoorbeeld "4 op 2, 6 op 1") |
@@ -132,6 +134,7 @@ De code is Engelstalig, de interface Nederlands. Gebruik deze vertalingen, zodat
 | Semester, fase | `semester`, `phase` |
 | Semesterperiode, startdatum | `semester_period`, `start_date` |
 | Vaardigheid | `skill` |
+| Set van vaardigheden | `skill_set` |
 | Niveau, startniveau | `level`, `start_level` (weergave `0`) |
 | Evaluatie | `evaluation` |
 | Evaluatieverzoek | `review_request` |

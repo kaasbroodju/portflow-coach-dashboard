@@ -8,6 +8,7 @@ Studenten die afstuderen (semester 8) worden niet beoordeeld op de tien vaardigh
 **Inhoud**
 
 - [De vijf vermogens (overzicht)](#overzicht)
+- [In Portflow: doelen, niveaus en peilmomenten](#portflow)
 - [Leeruitkomsten](#leeruitkomsten)
 - [Semesterleeruitkomst](#semesterleeruitkomst)
 - Leeruitkomsten: [LU1](#lu1) · [LU2](#lu2) · [LU3](#lu3) · [LU4](#lu4) · [LU5](#lu5)
@@ -29,7 +30,22 @@ Gebruik in het dashboard deze **codes** en deze **volgorde**.
 | 4 | **LU4** | Zelflerend vermogen | PH, RE |
 | 5 | **LU5** | Vakbekwaamheid | KPM, OC |
 
-De bron beschrijft per vermogen één eindniveau, geen niveaus 1 tot en met 4 zoals LEF. Welke niveaus of oordelen een evaluatie op een vermogen in Portflow krijgt, is nog niet bekend (zie [spec 076](../features/076-sets-van-vaardigheden/spec.md), open vragen).
+De bron beschrijft per vermogen één eindniveau, geen niveaus 1 tot en met 4 zoals LEF. In Portflow heeft een vermogen vier niveaus; zie hieronder.
+
+<a id="portflow"></a>
+## In Portflow: doelen, niveaus en peilmomenten
+
+Waargenomen op 2026-12-15 in het portfolio van één afstudeerder (alleen lezen), en aangevuld door de gebruiker.
+
+- **Template:** de student maakt de collectie aan met de template `Afstuderen 25-26` (in een eerdere steekproef ook `Afstuderen - 4e jaar IICT`, [API §4.8](portflow-API-reverse-engineer.md#48-get-portfoliosportfolio_idcollections--collecties-gevonden-2026-11-18)). Het portfolio had alleen de vijf LU-doelen, geen LEF-vaardigheden.
+- **Doelnamen:** `LU1 - Onderzoekend vermogen`, `LU2 - Organiserend vermogen`, `LU3 - Interactief vermogen`, `LU4 - (Zelf)lerend vermogen`, `LU5 - Vakbekwaamheid`. Let op: LU4 heet in Portflow "(Zelf)lerend vermogen", in de bron "Zelflerend vermogen". Elders komt ook `Afstuderen S8 LU1: …` voor.
+- **Niveaus:** vier, van laag naar hoog: **Gestart**, **In ontwikkeling**, **Op niveau**, **Boven niveau** (de `level_set` van elk LU-doel). Dit zijn geen getallen zoals bij LEF.
+- **Peilmomenten:** er zijn drie peilmomenten (1, 2 en 3). Het evaluatieverzoek heet naar het peilmoment ("Peilmoment 1"). Per peilmoment is er:
+  - een **zelfevaluatie** door de student (rol `self`);
+  - een **beoordeling door een examinator**;
+  - eventueel een **tweede beoordeling** door de tweede examinator.
+  
+  De rol van een examinator in Portflow wisselt: zowel `assessor` als `teacher` kwam voor, en bij één peilmoment twee keer `assessor`.
 
 <a id="leeruitkomsten"></a>
 ## Leeruitkomsten
