@@ -33,6 +33,12 @@
     <input name="student_number" value="{{ form.student_number }}">
   </label>
 
+  <label>Set van vaardigheden <span class="muted">(welke vaardigheden het dashboard bij deze student laat zien)</span>{# spec 076, F5 #}
+    <select name="skill_set">
+      <option value="">Automatisch: {{ options.automatic_set }}</option>
+      {% for id, name in options.skill_sets %}<option value="{{ id }}" {% if form.skill_set == id %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+  </label>
   <label>Semester
     <select name="semester">
       <option value="">Geen (Nog in te delen)</option>

@@ -54,6 +54,15 @@
         {% for s in t.options.semesters %}<option value="{{ s }}" {% if t.args.semester == s|string %}selected{% endif %}>Semester {{ s }}</option>{% endfor %}
       </select>
     </label>
+    {% if t.options.sets|length > 1 %}{# spec 076, F7 #}
+    <label class="select">
+      <span class="visually-hidden">Set van vaardigheden</span>
+      <select name="set">
+        <option value="">Alle sets</option>
+        {% for set_id, label in t.options.sets %}<option value="{{ set_id }}" {% if t.args.set == set_id %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
     {% if t.options.tribes %}{# spec 072, F6: only when there are tribes #}
     <label class="select">
       <span class="visually-hidden">Tribe</span>

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{# Beheer › Sets van vaardigheden (spec 076, F1-F5a; design/02-beheer-sets.png). #}
+{% block page_actions %}
+<a class="button button-primary" href="{{ url_for('pages.skill_set_new') }}">+ Nieuwe set</a>
+{% endblock %}
+{% block content %}
+{% if confirm %}
+{% set c = counts.get(confirm.id, {}) %}
+<div class="confirm" role="alertdialog" aria-labelledby="remove-title">
+  <p id="remove-title">
+    <strong>Set {{ confirm.name }} verwijderen?</strong>
+    {% if c.students %}{{ c.students }} student{{ "en krijgen" if c.students != 1 else " krijgt" }} daarna de set volgens de template of de standaardset.{% else %}Geen enkele student heeft deze set.{% endif %}
+    De evaluaties in Portflow blijven staan.
+  </p>
+  <div class="actions">
+    <a class="button button-secondary" href="{{ url_for('pages.skill_sets') }}">Annuleren</a>
+    <form method="post" action="{{ url_for('pages.skill_set_action', set_id=confirm.id, action='verwijderen') }}">
+      <button class="button button-danger" type="submit">Verwijderen</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% if message %}<p class="panel-message" role="status">{{ message }}</p>{% endif %}
+
+<section class="card manage-card">
+  <table class="manage-table sets-table">
+    <thead>
+      <tr><th scope="col">Set</th><th scope="col">Vaardigheden</th><th scope="col">Herkend aan</th><th scope="col">Studenten</th><th scope="col"><span class="visually-hidden">Acties</span></th></tr>
+    </thead>
+    <tbody>
+      {% for s in sets %}{% set c = counts.get(s.id, {}) %}
+      <tr>
+        <td><strong>{{ s.name }}</strong>{% if s.is_default %}<br><span class="badge badge-default">Standaard</span>{% endif %}</td>
+        <td><span class="code-chips">{% for code in s.codes %}<span class="code-chip" title="{{ s.names[code] }}">{{ code }}</span>{% endfor %}</span></td>
+        <td class="muted">
+          {%- if s.templates %}{{ s.templates|length }} template{{ "s" if s.templates|length != 1 }}{% else %}nog geen templates{% endif %}
+          {%- if s.program %} · toetsprogramma semester 1–7{% endif %}
+          {%- if s.per_moment %} · per peilmoment{% endif %}
+        </td>
+        <td>{{ c.students or 0 }}{% if c.default %} (waarvan {{ c.default }} standaard){% endif %}</td>
+        <td class="manage-actions">
+          <form method="post" action="{{ url_for('pages.skill_set_action', set_id=s.id, action='omhoog') }}">
+            <button class="icon-button" type="submit" title="Naar voren" aria-label="{{ s.name }} naar voren" {% if loop.first %}disabled{% endif %}>↑</button>
+          </form>
+          <form method="post" action="{{ url_for('pages.skill_set_action', set_id=s.id, action='omlaag') }}">
+            <button class="icon-button" type="submit" title="Naar achteren" aria-label="{{ s.name }} naar achteren" {% if loop.last %}disabled{% endif %}>↓</button>
+          </form>
+          <a class="button button-secondary button-compact" href="{{ url_for('pages.skill_set_edit', set_id=s.id) }}">Bewerken</a>
+          <form method="post" action="{{ url_for('pages.skill_set_action', set_id=s.id, action='kopieren') }}">
+            <button class="button button-secondary button-compact" type="submit">Kopiëren</button>
+          </form>
+          {% if not s.is_default %}
+          <form method="post" action="{{ url_for('pages.skill_set_action', set_id=s.id, action='standaard') }}">
+            <button class="button button-secondary button-compact" type="submit">Maak standaard</button>
+          </form>
+          <a class="button button-secondary button-compact" href="{{ url_for('pages.skill_sets', verwijder=s.id) }}">Verwijderen</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted manage-note">Een student krijgt de set die je bij hem instelt; anders de set waarvan de template past bij zijn nieuwste collectie in Portflow; anders de standaardset. Namen die Portflow gebruikt maar die in geen enkele set staan, koppel je bij <em>Bewerken</em> aan een set. De volgorde hier is de volgorde van de tabelblokken in het Overzicht.</p>
+  <form method="post" action="{{ url_for('pages.skill_sets_supplied') }}" class="manage-note">
+    <button class="button button-secondary button-compact" type="submit">Meegeleverde sets toevoegen</button>
+    <span class="muted">Zet de meegeleverde sets terug die je hebt verwijderd; bestaande sets blijven zoals ze zijn.</span>
+  </form>
+</section>
+{% endblock %}

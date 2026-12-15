@@ -156,9 +156,13 @@ De semesters van de opleiding, met de eisen uit het toetsprogramma als vrije tek
 
 De kolommen van het studentenoverzicht:
 
-- De **tien vaardigheden** (OC … RE) staan altijd vast, in de vaste volgorde. Ze zijn niet te bewerken of te verwijderen. Hun beschrijving is letterlijk de LEF-tekst ([vaardigheden-niveaus-LEF.md](vaardigheden-niveaus-LEF.md)). De waarde komt uit de evaluaties in Portflow.
+- De **vaardigheden** komen uit de **set van vaardigheden** van de student (zie hieronder): bij Open-ICT de tien LEF-vaardigheden (OC … RE) in de vaste volgorde, met letterlijk de LEF-tekst als beschrijving ([vaardigheden-niveaus-LEF.md](vaardigheden-niveaus-LEF.md)). Ze zijn geen eigen kolommen en staan niet op de pagina Kolommen. De waarde komt uit de evaluaties in Portflow.
 - **Eigen kolommen** kan de gebruiker toevoegen, bewerken, verplaatsen en verwijderen (pagina Kolommen, [spec 024](../features/024-keuzelijsten/spec.md)). Velden: code, naam, beschrijving, type (**percentage**, **vrije tekst** of **keuzelijst**). Het type ligt vast zodra de kolom bestaat. De gebruiker vult de waarde per student in de tabel in; bij een keuzelijst is dat één keuze uit de eigen lijst van de kolom.
 - Er zijn twee **voortgangstabellen**: de **compacte** (Evaluaties, Overzicht, studentpagina) en de **gedetailleerde** (Overzicht, Evaluaties; met filters en groepering). Per tabel kiest de gebruiker welke kolommen aan staan en in welke volgorde; de tien vaardigheden zijn daarin één kolom "Behaalde niveaus", altijd aan, en Student staat altijd vooraan ([spec 068](../features/068-voortgangstabellen-kiezen/spec.md)). De volgorde op de pagina Kolommen geldt voor de Studentenlijst.
+
+## Sets van vaardigheden
+
+Een **set van vaardigheden** ([begrippen.md](begrippen.md)) bepaalt welke vaardigheden het dashboard bij een student laat zien, hoe Portflow ze noemt, welke niveaus er zijn en of het toetsprogramma van Open-ICT geldt. De meegeleverde sets staan in [sets-van-vaardigheden.md](sets-van-vaardigheden.md); daarna zijn het de sets van de gebruiker, op Beheer › Sets ([spec 076](../features/076-sets-van-vaardigheden/spec.md)). Elke student heeft één set: de set die bij hem is ingesteld, anders die van de template van zijn nieuwste collectie in Portflow, anders de standaardset. Het overzicht toont een tabelblok per set.
 
 ## Keuzelijsten
 

@@ -17,6 +17,18 @@ from .progress import panel_args
 from .requests_to_review import OPEN_STATUSES, waiting_text
 from .skills import CATEGORY, NAMES, SKILLS
 
+
+def _name(cells: dict, code: str) -> str:
+    """Spec 076: the name of a skill in the student's set (the LEF name without a set)."""
+    return getattr(cells.get(code), "name", "") or NAMES.get(code, code)
+
+
+def _category(row: dict, code: str) -> str:
+    """Spec 076: the category of a skill in the student's set; a skill without one counts as personal."""
+    skill_set = row.get("skill_set")
+    category = skill_set.categories.get(code) if skill_set is not None else CATEGORY.get(code)
+    return category or CATEGORY.get(code) or "personal"
+
 S_WHO = "evaluations_who"   # F2: the choice of Evaluaties, apart from Overzicht
 # Spec 051: the kinds in the week charts that can be switched off, one choice for every chart.
 S_HIDDEN_KINDS = "week_chart_hidden"
@@ -127,30 +139,32 @@ def swarm(rows: list[dict], start: date, end: date, hidden: list[str] | tuple = 
     day_width = SWARM_WIDTH / days
     found: list[dict] = []
 
-    def add(value: str, code: str, kind: str, tip: str, request_id, student_id: int) -> None:
+    def add(value: str, code: str, kind: str, tip: str, request_id, student_id: int, category: str) -> None:
         day = _day(value)
         if day is None or not start <= day <= end:
             return
-        found.append({"kind": kind, "category": CATEGORY[code], "tip": tip, "day": day, "student": student_id,   # F6
+        found.append({"kind": kind, "category": category, "tip": tip, "day": day, "student": student_id,   # F6
                       "x": round(((day - first).days + 0.5) * day_width, 2),
                       "href": href(request_id) if href and request_id is not None else None})
 
     for row in rows:
         cells = row["progress"].cells
-        for code in SKILLS:
+        for code in cells:   # spec 076: the skills of the student's set
+            category = _category(row, code)
             for evaluation in cells[code].evaluations:
                 handed_in, assessed = _day(evaluation.submitted), _day(evaluation.date)
-                tip = f"{row['name']} · {code} {NAMES[code]} · niveau {evaluation.level} · ingediend {_nl_date(handed_in or assessed)}"
+                tip = f"{row['name']} · {code} {_name(cells, code)} · niveau {evaluation.level} · ingediend {_nl_date(handed_in or assessed)}"
                 if assessed and assessed != handed_in:
                     tip += f", beoordeeld {_nl_date(assessed)}"
                 if evaluation.assessor:
                     tip += f" door {evaluation.assessor}"
-                add(evaluation.submitted or evaluation.date, code, "achieved", tip, evaluation.request_id, row["id"])
+                add(evaluation.submitted or evaluation.date, code, "achieved", tip, evaluation.request_id, row["id"], category)
             pending = cells[code].pending   # a full assessment has none (voortgangsregels.md#openstaand)
             if pending:
-                tip = (f"{row['name']} · {code} {NAMES[code]} · ? · {pending.submitted_to} "
+                tip = (f"{row['name']} · {code} {_name(cells, code)} · ? · {pending.submitted_to} "
                        f"{_nl_date(_day(pending.date))}, nog niet beoordeeld" + (f" ({pending.title})" if pending.title else ""))
-                add(pending.date, code, "pending" if pending.to_me else "pending_other", tip, pending.request_id, row["id"])
+                add(pending.date, code, "pending" if pending.to_me else "pending_other", tip, pending.request_id, row["id"],
+                    category)
 
     dots = [d for d in found if d["kind"] not in hidden]
     dots.sort(key=lambda d: (d["day"], _CATEGORY_ORDER[d["category"]], d["tip"]))   # F2: the groups together
@@ -231,18 +245,18 @@ def student_weeks(row: dict, start: date, end: date, hidden: list[str] | tuple =
         return weeks[(day - first).days // 7] if day is not None and start <= day <= end else None
 
     cells = row["progress"].cells
-    for code in SKILLS:
+    for code in cells:   # spec 076: the skills of the student's set
         for evaluation in cells[code].evaluations:
             week = week_of(evaluation.submitted or evaluation.date)
             if week is not None:
                 handed_in, assessed = _day(evaluation.submitted), _day(evaluation.date)
-                tip = f"{NAMES[code]}: niveau {evaluation.level}, ingediend {_nl_date(handed_in)}"
+                tip = f"{_name(cells, code)}: niveau {evaluation.level}, ingediend {_nl_date(handed_in)}"
                 if assessed and assessed != handed_in:
                     tip += f", beoordeeld {_nl_date(assessed)}"
                 if evaluation.assessor:
                     tip += f" door {evaluation.assessor}"
-                week["achieved"].append({"code": code, "label": f"{code} {evaluation.level}",
-                                         "category": CATEGORY[code], "tip": tip,
+                week["achieved"].append({"code": code, "label": f"{code} {cells[code].short(evaluation.level)}",
+                                         "category": _category(row, code), "tip": tip,
                                          "panel": panel_args([evaluation])})   # spec 037, F3
         pending = cells[code].pending
         if pending:   # spec 046, F7: sent to a colleague is purple again (2026-12-02)
@@ -250,7 +264,7 @@ def student_weeks(row: dict, start: date, end: date, hidden: list[str] | tuple =
             if week is not None:
                 kind = "pending" if pending.to_me else "pending_other"
                 week[kind].append({"code": code, "label": f"{code} ?", "category": kind,   # spec 046, F11
-                                        "tip": f"{NAMES[code]}: {pending.submitted_to} {_nl_date(_day(pending.date))}, nog niet beoordeeld"
+                                        "tip": f"{_name(cells, code)}: {pending.submitted_to} {_nl_date(_day(pending.date))}, nog niet beoordeeld"
                                                + (f" ({pending.title})" if pending.title else ""),
                                         "panel": panel_args([], pending)})
     for week in weeks:
@@ -269,7 +283,7 @@ def student_open_requests(conn: sqlite3.Connection, row: dict, today: date) -> l
         "SELECT review_request_id FROM received_requests WHERE status IN (?, ?)", OPEN_STATUSES)}
     grouped: dict = {}
     progress = row["progress"]
-    for code in SKILLS:
+    for code in progress.cells:   # spec 076: the skills of the student's set
         pending = progress.cells[code].pending
         if pending:
             key = pending.request_id if pending.request_id is not None else (pending.title, pending.date)

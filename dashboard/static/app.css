@@ -1882,3 +1882,30 @@ label.att-pick-row:hover { background: #f4f6f1; }
 .att-pick-none { margin: 0; padding: 16px 24px; }
 .att-picker-foot { display: flex; align-items: center; gap: 10px; padding: 14px 20px 14px 24px; }
 .att-picker-foot > .muted { margin-right: auto; }
+
+/* Sets van vaardigheden (spec 076) ---------------------------------------------------------- */
+
+.badge-default { background: #dae9dd; color: #406b52; }
+.code-chips { display: flex; flex-wrap: wrap; gap: 4px; max-width: 150px; }
+.sets-table td { vertical-align: middle; }
+.set-form { max-width: 1100px; }
+.set-form-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.set-form-columns .names-form { max-width: none; align-content: start; }
+.set-form .type-choice { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; }
+.set-form .type-choice legend { font-weight: 600; font-size: 14px; padding: 0 0 6px; }
+.set-form .type-choice .radio { font-weight: 400; }
+.set-form-heading { margin: 28px 0 8px; font-size: 18px; }
+.set-skills input, .set-skills select, .set-skills textarea { width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius-small); font: inherit; font-weight: 400; }
+.set-skills .input-code { width: 72px; }
+.set-skills textarea { min-height: 52px; font-size: 13px; }
+.set-skills td { vertical-align: top; }
+.inline-form { display: inline-flex; gap: 6px; align-items: center; }
+#niet-herkend h2 { margin: 0 0 6px; font-size: 18px; }
+
+/* Overzicht: a block per set (spec 076, F6) */
+.set-block + .set-block { margin-top: 28px; }
+.set-block-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; }
+.set-block-title h2, .set-block-title h3 { margin: 0; font-size: 17px; }
+.set-legend { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-muted); }
+.set-legend b { color: var(--text); }
+.compact-set-title { margin-top: 18px; }

@@ -16,6 +16,7 @@ from . import attendance as attendance_data
 from . import notes as note_data
 from . import evaluations_layout, review_drafts, table_columns, workload   # specs 065, 055, 057, 068
 from . import portflow_send   # spec 073
+from . import skill_sets as set_data   # spec 076
 from .portflow_fetch import AUTO_REFRESH_CHOICES, auto_refresh_setting   # spec 063, F7
 from . import evaluation_panel as evaluation_panel_data
 from . import evaluation_page as evaluation_page_data
@@ -61,6 +62,9 @@ PAGES = [
     {"endpoint": "columns", "path": "/kolommen", "label": "Kolommen", "icon": "columns",
      "title": "Kolommen",
      "placeholder": None},
+    {"endpoint": "skill_sets", "path": "/sets", "label": "Sets", "icon": "layers",   # spec 076, F2
+     "title": "Sets van vaardigheden",
+     "placeholder": None},
     {"endpoint": "choice_lists", "path": "/keuzelijsten", "label": "Keuzelijsten", "icon": "list",
      "title": "Keuzelijsten",
      "placeholder": None},
@@ -74,8 +78,9 @@ PAGES = [
 # Spec 002, F17: the management pages sit in one collapsible group "Beheer", in this order.
 MENU_ORDER = ["overview", "evaluations", "attendance", "notes",   # spec 058, F1: after Evaluaties, not under Beheer
               "students", "semesters", "guilds", "guild_masters", "coaches", "squads", "columns",
-              "choice_lists", "settings"]   # spec 018: no Beroepsrollen any more
-MANAGEMENT = {"students", "semesters", "guilds", "guild_masters", "coaches", "squads", "columns", "choice_lists"}
+              "skill_sets", "choice_lists", "settings"]   # spec 018: no Beroepsrollen any more
+MANAGEMENT = {"students", "semesters", "guilds", "guild_masters", "coaches", "squads", "columns", "skill_sets",
+              "choice_lists"}
 PAGES.sort(key=lambda page: MENU_ORDER.index(page["endpoint"]))
 for _page in PAGES:
     _page["group"] = "beheer" if _page["endpoint"] in MANAGEMENT else None
@@ -134,13 +139,14 @@ def shell_context():
         "browser_missing": browsers.dashboard_choice(current_app.config["DATABASE"]).missing,   # spec 045, F10
         "notes_on": note_data.enabled(get_db()),                             # spec 058, F17
         "attendance_on": attendance_data.enabled(get_db()),                  # spec 071, F2
+        "compact_by_set": overview_data.compact_by_set,                      # spec 076
     }
 
 
 def render_page(endpoint: str, **context):
     page = dict(PAGES_BY_ENDPOINT[endpoint])
     template = {"settings": "settings.html", "overview": "overview.html",
-                "columns": "columns.html", "choice_lists": "choice_lists.html",
+                "columns": "columns.html", "choice_lists": "choice_lists.html", "skill_sets": "skill_sets.html",
                 "students": "students.html",
                 "semesters": "semesters.html",
                 "squads": "projects.html", "evaluations": "evaluations.html", "notes": "notes.html"}.get(endpoint, "page.html")
@@ -194,6 +200,7 @@ def _table_context(who: str | None = None) -> dict:
     return {
         "table": {
             "groups": overview_data.group_rows(shown, grouping, overview_data.column_items(conn)),
+            "set_blocks": overview_data.set_blocks(shown, grouping, overview_data.column_items(conn)),   # spec 076, F6
             "total": len(all_rows),
             "matching": len(rows),
             "shown": len(shown),
@@ -958,6 +965,99 @@ def column_move(column_id: int, direction: str):
 def column_delete(column_id: int):
     column_data.delete(get_db(), column_id)
     return redirect(url_for("pages.columns"))
+
+
+# Sets van vaardigheden (spec 076, F1-F5a) ------------------------------------------------------
+
+@bp.get("/sets")
+def skill_sets():
+    conn = get_db()
+    sets = set_data.load_sets(conn)
+    counts = set_data.set_counts(conn, sets)
+    unknown = set_data.unrecognised(conn, sets)
+    total = sum(c["students"] for c in counts.values())
+    by_template = sum(c[set_data.TEMPLATE] for c in counts.values())
+    management = [summary.count_item(len(sets), "set", "sets"),
+                  summary.count_item(total, "student", "studenten",
+                                     extra={"value": by_template, "label": "via een template"}),
+                  summary.count_item(len(unknown), "naam uit Portflow niet herkend", "namen uit Portflow niet herkend",
+                                     attention=True)]
+    confirm_id = request.args.get("verwijder", "")
+    return render_page("skill_sets", sets=sets, counts=counts, management=management,
+                       confirm=next((s for s in sets if str(s.id) == confirm_id and not s.is_default), None),
+                       message=request.args.get("melding", ""))
+
+
+def _skill_set_form(skill_set=None):
+    conn = get_db()
+    error = None
+    if request.method == "POST":
+        form = set_data.read_form(request.form)
+        if request.form.get("actie") == "vaardigheid":   # "+ Vaardigheid": the form again with an empty row
+            form["skills"].append({"code": "", "name": "", "category": "", "goal_names": ""})
+        else:
+            error = set_data.check_form(conn, form, skill_set.id if skill_set else None)
+            if not error:
+                set_data.save_set(conn, skill_set.id if skill_set else None, form)
+                return redirect(url_for("pages.skill_sets"))
+    else:
+        form = set_data.form_of(skill_set)
+    page = _sub_page("skill_sets", f"Set bewerken: {skill_set.name}" if skill_set else "Nieuwe set")
+    sets = set_data.load_sets(conn)
+    return render_template("skill_set_form.html", active="skill_sets", form=form, error=error, page=page,
+                           skill_set=skill_set, displays=set_data.DISPLAYS, categories=set_data.CATEGORIES,
+                           unknown=set_data.unrecognised(conn, sets) if skill_set else [])
+
+
+@bp.route("/sets/nieuw", methods=["GET", "POST"])
+def skill_set_new():
+    return _skill_set_form()
+
+
+def _find_set(set_id: int):
+    found = set_data.get_set(set_data.load_sets(get_db()), set_id)
+    if found is None:
+        abort(404)
+    return found
+
+
+@bp.route("/sets/<int:set_id>/bewerken", methods=["GET", "POST"])
+def skill_set_edit(set_id: int):
+    return _skill_set_form(_find_set(set_id))
+
+
+@bp.post("/sets/<int:set_id>/<action>")
+def skill_set_action(set_id: int, action: str):
+    conn = get_db()
+    _find_set(set_id)
+    if action in ("omhoog", "omlaag"):
+        set_data.move_set(conn, set_id, -1 if action == "omhoog" else 1)
+    elif action == "kopieren":
+        set_data.copy_set(conn, set_id)
+    elif action == "standaard":
+        set_data.make_default(conn, set_id)
+    elif action == "verwijderen":
+        set_data.delete_set(conn, set_id)
+    elif action == "template":   # F4: a template seen in Portflow joins this set
+        set_data.link_template(conn, set_id, request.form.get("naam", ""))
+        return redirect(url_for("pages.skill_set_edit", set_id=set_id, _anchor="niet-herkend"))
+    elif action == "doel":       # F4: a goal name becomes a name of a skill of this set
+        set_data.link_goal(conn, set_id, request.form.get("code", ""), request.form.get("naam", ""))
+        return redirect(url_for("pages.skill_set_edit", set_id=set_id, _anchor="niet-herkend"))
+    elif action == "negeren":
+        set_data.ignore_name(conn, request.form.get("soort", ""), request.form.get("naam", ""))
+        return redirect(url_for("pages.skill_set_edit", set_id=set_id, _anchor="niet-herkend"))
+    else:
+        abort(404)
+    return redirect(url_for("pages.skill_sets"))
+
+
+@bp.post("/sets/meegeleverd")
+def skill_sets_supplied():
+    """F2: the supplied sets that are not there (by name) come back."""
+    added = set_data.add_missing_supplied(get_db())
+    message = f"{added} meegeleverde set{'s' if added != 1 else ''} toegevoegd." if added else "Alle meegeleverde sets zijn er al."
+    return redirect(url_for("pages.skill_sets", melding=message))
 
 
 # Keuzelijsten (spec 024, L1-L5) ----------------------------------------------------------------
@@ -1735,7 +1835,8 @@ def _with_message(target: str, message: str) -> str:
 def _student_form_from_request() -> dict:
     """The fields of the student form (spec 011, 016, 017) from the request."""
     form = {key: request.form.get(key, "") for key in (
-        "name", "student_number", "semester", "start_date", "squad_id", "track", "squad_role", "tribe", "coach_id", "notes")}
+        "name", "student_number", "semester", "start_date", "squad_id", "track", "squad_role", "tribe", "coach_id", "notes",
+        "skill_set")}
     # Spec 026: the custom columns ("kolom-<id>").
     form["custom"] = {key[6:]: value for key, value in request.form.items() if key.startswith("kolom-")}
     form["guilds"] = [{"guild_id": r, "guild_master_id": m} for r, m in
@@ -1823,7 +1924,7 @@ def student_edit_page(student_id: int):
     page = dict(PAGES_BY_ENDPOINT["students"], title="Student bewerken",
                 label=f"Student bewerken · {student['name']}")
     return render_template("student_edit.html", page=page, active="students", student=student, form=form,
-                           error=error, options=student_edit.options(conn),
+                           error=error, options=student_edit.options(conn, student_id),
                            link_info=student_edit.portflow_link(conn, student), back=_list_path(),
                            link_choices=_link_choices(conn, student_id),
                            confirm=request.args.get("bevestig") == "verbergen")

@@ -76,7 +76,7 @@ class TestPages(ShellTestCase):
         self.assertIn("Beheer", group.group(2))
         order = re.findall(r'href="(/[a-z]+)"', group.group(2))
         self.assertEqual(order, ["/studenten", "/semesters", "/gildes", "/gildemeesters", "/coaches", "/projecten",
-                                 "/kolommen", "/keuzelijsten"])
+                                 "/kolommen", "/sets", "/keuzelijsten"])
         outside = html.replace(group.group(0), "")
         for path in ("/", "/evaluaties", "/instellingen"):
             self.assertIn(f'href="{path}"', outside)

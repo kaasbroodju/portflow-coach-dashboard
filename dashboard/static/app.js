@@ -507,7 +507,9 @@ const live = (() => {
     input.addEventListener("change", () => input.form.submit());
   });
 
-  const table = document.getElementById("students");
+  // Spec 076, F6: Overzicht has a table per set; search, sort and count work on all of them.
+  const tables = Array.from(card.querySelectorAll("table.student-table"));
+  const table = tables[0];
   const count = document.getElementById("table-count");
   const search = document.getElementById("table-search");
 
@@ -538,7 +540,7 @@ const live = (() => {
           const left = group ? group.querySelectorAll(".student-row").length : 0;
           if (header) header.textContent = `${left} student${left === 1 ? "" : "en"}`;
           if (group && left === 0) group.remove();
-          if (!table.querySelector(".student-row")) { location.reload(); return; }
+          if (!tables.some((t) => t.querySelector(".student-row"))) { location.reload(); return; }
           updateCount();
         } else {
           row.classList.toggle("is-hidden-student", hide);
@@ -578,19 +580,25 @@ const live = (() => {
 
   function updateCount() {
     if (!table || !count) return;
-    const visible = table.querySelectorAll(".student-row:not([hidden])").length;
+    const visible = tables.reduce((n, t) => n + t.querySelectorAll(".student-row:not([hidden])").length, 0);
     count.textContent = `${visible} van ${count.dataset.total} studenten`;
   }
 
   search?.addEventListener("input", () => {
     const query = search.value.trim().toLowerCase();
-    table?.querySelectorAll(".table-group").forEach((group) => {
-      let any = false;
-      group.querySelectorAll(".student-row").forEach((row) => {
-        row.hidden = Boolean(query) && !row.dataset.search.includes(query);
-        any = any || !row.hidden;
+    tables.forEach((t) => {
+      let inTable = false;
+      t.querySelectorAll(".table-group").forEach((group) => {
+        let any = false;
+        group.querySelectorAll(".student-row").forEach((row) => {
+          row.hidden = Boolean(query) && !row.dataset.search.includes(query);
+          any = any || !row.hidden;
+        });
+        group.hidden = !any;
+        inTable = inTable || any;
       });
-      group.hidden = !any;
+      const block = t.closest("[data-set-block]");   // spec 076: a block without students disappears
+      if (block) block.hidden = !inTable;
     });
     updateCount();
   });
@@ -612,7 +620,7 @@ const live = (() => {
     return value !== "" && !Number.isNaN(Number(value)) ? Number(value) : value;
   }
 
-  table?.querySelectorAll("thead th[data-sort]").forEach((th, index) => {
+  tables.forEach((table) => table.querySelectorAll("thead th[data-sort]").forEach((th, index) => {
     th.querySelector("button")?.addEventListener("click", () => {
       const ascending = th.getAttribute("aria-sort") !== "ascending";
       table.querySelectorAll("thead th").forEach((other) => other.removeAttribute("aria-sort"));
@@ -630,7 +638,7 @@ const live = (() => {
         rows.forEach((row) => group.appendChild(row));
       });
     });
-  });
+  }));
 })();
 
 (() => {
@@ -2196,4 +2204,23 @@ const live = (() => {
   // From a box on Aanwezigheid (F6): that student is the current one.
   const target = document.getElementById(location.hash.slice(1));
   if (target?.matches("[data-att-row]")) { choose(target, false); target.scrollIntoView({ block: "center" }); }
+})();
+
+// Spec 076, F2: on Set bewerken, move a skill up or down, or take it away (without a page load).
+(() => {
+  const body = document.querySelector("[data-set-skills]");
+  if (!body) return;
+  body.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    const row = button?.closest("[data-skill-row]");
+    if (!row) return;
+    if (button.hasAttribute("data-skill-remove")) {
+      if (body.querySelectorAll("[data-skill-row]").length > 1) row.remove();
+      else row.querySelectorAll("input, textarea").forEach((field) => { field.value = ""; });
+    } else if (button.dataset.skillMove === "-1" && row.previousElementSibling) {
+      row.parentNode.insertBefore(row, row.previousElementSibling);
+    } else if (button.dataset.skillMove === "1" && row.nextElementSibling) {
+      row.parentNode.insertBefore(row.nextElementSibling, row);
+    }
+  });
 })();

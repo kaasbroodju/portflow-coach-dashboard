@@ -10,6 +10,7 @@
     <div>
       <h2 id="student-progress-title">Voortgang</h2>
       <p class="muted">{{ period }}{% if not period_saved %} (het lopende semester){% endif %}</p>
+      <p class="muted">Set van vaardigheden: {{ row.skill_set_source }}</p>{# spec 076, F5 #}
     </div>
     <div class="head-actions">
       <a class="button button-secondary" href="{{ edit_url }}">{{ icon("pencil") }}<span>Bewerken</span></a>

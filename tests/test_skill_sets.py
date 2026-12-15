@@ -1,0 +1,216 @@
+"""Tests for sets of skills (spec 076). Invented students; no real Portflow calls."""
+
+import sqlite3
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+from dashboard import create_app, db, progress, skill_sets
+from dashboard.portflow_fetch import collection_templates, missing_self_rows
+
+
+class SetsTestCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db_path = Path(self.tmp.name) / "data" / "test.sqlite3"
+        self.app = create_app(self.db_path)
+        self.client = self.app.test_client()
+        self.conn = db.connect(str(self.db_path))
+
+    def tearDown(self):
+        self.conn.close()
+        self.tmp.cleanup()
+
+    def add_student(self, name="Fenna de Wit", semester=8):
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO students (name, semester, has_access) VALUES (?, ?, 1)", (name, semester))
+        return cur.lastrowid
+
+    def sets(self):
+        return {s.name: s for s in skill_sets.load_sets(self.conn)}
+
+    def add_evaluation(self, student_id, goal_name, level, day, assessor="Examinator A", request_id=1, kind="assessed"):
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO evaluations (student_id, skill, kind, level, date, assessor, review_request_id, goal_name) "
+                "VALUES (?, '', ?, ?, ?, ?, ?, ?)", (student_id, kind, level, day, assessor, request_id, goal_name))
+
+
+class SuppliedSetsTest(SetsTestCase):
+    def test_new_dashboard_has_the_supplied_sets_with_open_ict_as_default(self):
+        sets = skill_sets.load_sets(self.conn)
+        self.assertEqual([s.name for s in sets],
+                         ["Open-ICT", "HU Duaal", "Master HCAI", "Software Development", "Afstuderen Open-ICT"])
+        self.assertTrue(sets[0].is_default)
+        self.assertEqual(sum(s.is_default for s in sets), 1)
+        self.assertEqual(sets[0].codes, ["OC", "KO", "JKO", "KPM", "PL", "BD", "SW", "FO", "PH", "RE"])
+        self.assertTrue(sets[0].program)
+        self.assertFalse(sets[1].program)
+
+    def test_graduation_set_has_five_vermogens_four_levels_and_places_per_moment(self):
+        s = self.sets()["Afstuderen Open-ICT"]
+        self.assertEqual(s.codes, ["LU1", "LU2", "LU3", "LU4", "LU5"])
+        self.assertEqual([abbr for _, abbr in s.levels], ["G", "IO", "ON", "BN"])
+        self.assertTrue(s.per_moment)
+        self.assertTrue(s.has_template("Afstuderen 25-26"))
+        self.assertEqual(s.match("LU4 - (Zelf)lerend vermogen"), "LU4")
+        self.assertIsNone(s.match("Plannen"))
+
+    def test_lef_names_are_recognised_as_before(self):
+        s = self.sets()["Open-ICT"]
+        self.assertEqual(s.match("Boodschap delen (HCAI) - semester 1"), "BD")
+        self.assertIsNone(s.match("LU1 - Onderzoekend vermogen"))
+
+    def test_supplied_sets_come_back_by_name(self):
+        hu = self.sets()["HU Duaal"]
+        self.assertTrue(skill_sets.delete_set(self.conn, hu.id))
+        self.assertEqual(skill_sets.add_missing_supplied(self.conn), 1)
+        self.assertIn("HU Duaal", self.sets())
+        self.assertEqual(skill_sets.add_missing_supplied(self.conn), 0)
+
+    def test_default_set_cannot_be_deleted_and_can_be_changed(self):
+        sets = self.sets()
+        self.assertFalse(skill_sets.delete_set(self.conn, sets["Open-ICT"].id))
+        skill_sets.make_default(self.conn, sets["HU Duaal"].id)
+        self.assertTrue(self.sets()["HU Duaal"].is_default)
+        self.assertFalse(self.sets()["Open-ICT"].is_default)
+
+
+class StudentSetTest(SetsTestCase):
+    def test_manual_then_newest_template_then_default(self):
+        sid = self.add_student()
+        sets = self.sets()
+        self.assertEqual(skill_sets.student_sets(self.conn)[sid][:2], (sets["Open-ICT"], skill_sets.DEFAULT))
+        skill_sets.save_seen(self.conn, sid, None, [("7. Semester 7 Open Afstudeerfase", "2026-02-01T10:00:00Z"),
+                                                     ("Afstuderen 25-26", "2026-09-01T10:00:00Z")])
+        entry = skill_sets.student_sets(self.conn)[sid]
+        self.assertEqual(entry[0].name, "Afstuderen Open-ICT")
+        self.assertEqual(entry[1], skill_sets.TEMPLATE)
+        self.assertIn("Afstuderen 25-26", skill_sets.source_text(entry))
+        skill_sets.set_student_set(self.conn, sid, sets["HU Duaal"].id)
+        self.assertEqual(skill_sets.student_sets(self.conn)[sid][:2], (sets["HU Duaal"], skill_sets.MANUAL))
+
+    def test_codes_follow_the_set_of_the_student(self):
+        sid = self.add_student()
+        self.add_evaluation(sid, "LU2 - Organiserend vermogen", "Op niveau", "2026-10-01")
+        self.add_evaluation(sid, "Plannen", "2", "2026-10-01")
+        skill_sets.assign_skills(self.conn)
+        codes = lambda: sorted(r[0] for r in self.conn.execute("SELECT skill FROM evaluations"))
+        self.assertEqual(codes(), ["", "PL"])   # default set Open-ICT
+        skill_sets.set_student_set(self.conn, sid, self.sets()["Afstuderen Open-ICT"].id)
+        self.assertEqual(codes(), ["", "LU2"])
+
+    def test_unrecognised_names_and_linking(self):
+        sid = self.add_student()
+        skill_sets.save_seen(self.conn, sid, ["Plannen", "LU 3 Interactief", "Roadmap"],
+                             [("Afstuderen 26-27", "2026-09-01")])
+        names = [(u["kind"], u["name"]) for u in skill_sets.unrecognised(self.conn)]
+        self.assertEqual(names[0], ("template", "Afstuderen 26-27"))
+        self.assertIn(("goal", "LU 3 Interactief"), names)
+        self.assertNotIn(("goal", "Plannen"), names)
+        graduation = self.sets()["Afstuderen Open-ICT"]
+        skill_sets.link_goal(self.conn, graduation.id, "LU3", "LU 3 Interactief")
+        skill_sets.link_template(self.conn, graduation.id, "Afstuderen 26-27")
+        skill_sets.ignore_name(self.conn, "goal", "Roadmap")
+        self.assertEqual(skill_sets.unrecognised(self.conn), [])
+        self.assertEqual(self.sets()["Afstuderen Open-ICT"].match("LU 3 Interactief"), "LU3")
+
+
+class GraduationProgressTest(SetsTestCase):
+    def progress_of(self, rows):
+        s = self.sets()["Afstuderen Open-ICT"]
+        return progress.student_progress(rows, semester=8, period=(date(2026, 9, 1), date(2027, 1, 31)), skill_set=s)
+
+    def row(self, level, day, request_id, assessor="Examinator A", kind="assessed", skill="LU1", rid=None):
+        return {"id": rid or hash((level, day, assessor)) % 10000, "skill": skill, "kind": kind, "level": level,
+                "date": day, "assessor": assessor, "review_request_id": request_id, "review_request_status": "completed"}
+
+    def test_a_place_per_moment_with_both_examiners_when_they_differ(self):
+        p = self.progress_of([
+            self.row("In ontwikkeling", "2026-10-01", 1, "Examinator A"),
+            self.row("In ontwikkeling", "2026-10-02", 1, "Examinator B"),
+            self.row("In ontwikkeling", "2026-12-01", 2, "Examinator A"),
+            self.row("Op niveau", "2026-12-02", 2, "Examinator B"),
+            self.row("Boven niveau", "2026-12-01", 2, "Student", kind="self"),   # self-evaluation does not count
+        ])
+        cell = p.cells["LU1"]
+        self.assertEqual([s["text"] for s in cell.slots[:2]], ["IO", "IO·ON"])
+        self.assertEqual(cell.highest, 2)   # Op niveau
+        self.assertEqual(set(p.cells), {"LU1", "LU2", "LU3", "LU4", "LU5"})
+        self.assertEqual(p.signals, [])   # no toetsprogramma
+
+    def test_all_vermogens_in_one_request_is_an_ordinary_moment(self):
+        rows = [self.row("Op niveau", "2026-10-01", 7, skill=code, rid=i) for i, code in enumerate(["LU1", "LU2", "LU3", "LU4", "LU5"], 1)]
+        p = self.progress_of(rows)
+        self.assertFalse(p.full_assessment)
+        self.assertEqual(p.cells["LU3"].slots[0]["text"], "ON")
+
+    def test_without_a_set_the_lef_rules_stay(self):
+        p = progress.student_progress([], semester=4, period=(date(2026, 9, 1), date(2027, 1, 31)))
+        self.assertEqual(list(p.cells), ["OC", "KO", "JKO", "KPM", "PL", "BD", "SW", "FO", "PH", "RE"])
+
+
+class FetchHelpersTest(unittest.TestCase):
+    def test_collection_templates(self):
+        self.assertEqual(collection_templates([
+            {"last_import": {"template_name": "Afstuderen 25-26", "imported_at": "2026-09-01T10:00:00Z"}},
+            {"last_import": None}, {"name": "Eigen collectie"}]),
+            [("Afstuderen 25-26", "2026-09-01T10:00:00Z")])
+
+    def test_missing_self_rows_by_goal_name(self):
+        results = {"created_at": "2026-10-01T10:00:00Z", "title": "Peilmoment 1",
+                   "criteria": [{"type": "goal", "name": "LU1 - Onderzoekend vermogen"}, {"type": "goal", "name": "Roadmap"}]}
+        known = lambda name: name.startswith("LU")
+        rows = missing_self_rows([], 5, results, "open", known)
+        self.assertEqual([(r["goal_name"], r["skill"]) for r in rows], [("LU1 - Onderzoekend vermogen", "")])
+
+
+class PagesTest(SetsTestCase):
+    def test_sets_page_and_edit_form(self):
+        html = self.client.get("/sets").get_data(as_text=True)
+        self.assertIn("Afstuderen Open-ICT", html)
+        self.assertIn("Standaard", html)
+        graduation = self.sets()["Afstuderen Open-ICT"]
+        html = self.client.get(f"/sets/{graduation.id}/bewerken").get_data(as_text=True)
+        self.assertIn("Gestart = G", html)
+        self.assertIn("Niet herkend in Portflow", html)
+
+    def test_new_set_and_validation(self):
+        response = self.client.post("/sets/nieuw", data={"naam": "Open-ICT", "code": ["A"], "vaardigheid": ["Alpha"],
+                                                          "categorie": [""], "doelnamen": [""], "weergave": "levels"})
+        self.assertIn("Er is al een set", response.get_data(as_text=True))
+        response = self.client.post("/sets/nieuw", data={"naam": "Minor X", "code": ["A", "B"], "vaardigheid": ["Alpha", "Beta"],
+                                                          "categorie": ["", "product"], "doelnamen": ["Alfa", ""],
+                                                          "weergave": "levels", "niveaus": "Laag = L\nHoog = H"})
+        self.assertEqual(response.status_code, 302)
+        s = self.sets()["Minor X"]
+        self.assertEqual(s.codes, ["A", "B"])
+        self.assertEqual(s.match("Alfa - week 3"), "A")
+        self.assertEqual(s.levels, [("Laag", "L"), ("Hoog", "H")])
+
+    def test_overview_shows_a_block_per_set_and_filters_on_set(self):
+        a = self.add_student("Fenna de Wit")
+        b = self.add_student("Joris Baan", semester=4)
+        skill_sets.save_seen(self.conn, a, None, [("Afstuderen 25-26", "2026-09-01")])
+        html = self.client.get("/?f=1").get_data(as_text=True)
+        self.assertEqual(html.count('class="set-block"'), 2)
+        self.assertLess(html.index("<h2>Open-ICT</h2>"), html.index("<h2>Afstuderen Open-ICT</h2>"))
+        self.assertIn(">LU1</button>", html)
+        graduation = self.sets()["Afstuderen Open-ICT"]
+        self.add_evaluation(a, "LU1 - Onderzoekend vermogen", "In ontwikkeling", date.today().isoformat(), "Examinator A", 1)
+        self.add_evaluation(a, "LU1 - Onderzoekend vermogen", "Op niveau", date.today().isoformat(), "Examinator B", 1)
+        skill_sets.assign_skills(self.conn)
+        response = self.client.get("/?f=1")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Peilmoment 1 · Op niveau", response.get_data(as_text=True))
+        self.assertEqual(self.client.get(f"/studenten/{a}").status_code, 200)
+        self.assertIn("volgens de template", self.client.get(f"/studenten/{a}/bewerken").get_data(as_text=True))
+        html = self.client.get(f"/?f=1&set={graduation.id}").get_data(as_text=True)
+        self.assertEqual(html.count('class="set-block"'), 1)
+        self.assertNotIn("Joris Baan", html)
+
+
+if __name__ == "__main__":
+    unittest.main()

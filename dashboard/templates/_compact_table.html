@@ -6,6 +6,10 @@
 {% set cols = compact_columns %}
 {% set before = namespace(n=0, found=False) %}
 {% for col in cols %}{% if col.key == "levels" %}{% set before.found = True %}{% elif not before.found %}{% set before.n = before.n + 1 %}{% endif %}{% endfor %}
+{# Spec 076: a table per set, each with the skills of that set. #}
+{% set by_set = compact_by_set(blocks) %}
+{% for part in by_set %}{% set sset = part.set %}
+  {% if by_set|length > 1 %}<div class="set-block-title compact-set-title"><h3>{{ sset.name }}</h3></div>{% endif %}
   <div class="table-scroll compact-table-wrap">
   <table class="student-table compact-table">
     <thead>
@@ -13,7 +17,7 @@
         <th scope="col" class="col-student">Student</th>
         {% for col in cols %}
         {% if col.key == "levels" %}
-        {% for code in skills %}<th scope="col" class="col-skill cat-{{ skill_category[code] }}{% if requested and code in requested %} is-requested{% endif %}" title="{{ skill_names[code] }}{% if requested and code in requested %} · gevraagd in deze evaluatie{% endif %}">{{ code }}</th>{% endfor %}
+        {% for code in sset.codes %}<th scope="col" class="col-skill{% if sset.categories.get(code) %} cat-{{ sset.categories[code] }}{% endif %}{% if requested and code in requested %} is-requested{% endif %}" title="{{ sset.names[code] }}{% if requested and code in requested %} · gevraagd in deze evaluatie{% endif %}">{{ code }}</th>{% endfor %}
         {% elif col.custom %}
         <th scope="col" class="col-custom" title="{{ col.custom.name }}">{{ col.header }}</th>
         {% else %}
@@ -22,7 +26,7 @@
         {% endfor %}
       </tr>
     </thead>
-    {% for block in blocks %}
+    {% for block in part.blocks %}
     <tbody class="compact-block">
       {% for row in block %}
       {% set p = row.progress %}
@@ -34,7 +38,7 @@
         </th>
         {% for col in cols %}{% set key = col.key %}
         {% if key == "levels" %}
-        {% for code in skills %}{{ level_cell(code, p.cells[code], row.id) }}{% endfor %}
+        {% for code in sset.codes %}{{ level_cell(code, p.cells[code], row.id) }}{% endfor %}
         {% elif col.custom %}{% set value = row.custom_text.get(col.custom.id, "") %}
         <td class="col-custom">{% if value %}{{ value }}{% if col.custom.type == "percentage" %}%{% endif %}{% else %}–{% endif %}</td>
         {% elif key == "guild" %}<td>{{ guild_badges(row.guilds) }}</td>
@@ -44,7 +48,7 @@
         {% endif %}
         {% endfor %}
       </tr>
-      {% if show_self_assessment %}{# spec 059, F3-F4: only on the page of one student #}
+      {% if show_self_assessment and not sset.per_moment %}{# spec 059, F3-F4: only on the page of one student; spec 076, F8: not per peilmoment #}
       {% set a = self_assessment %}
       <tr class="assessment-row" data-live="self-assessment-{{ row.id }}">
         <th scope="row" class="col-student">
@@ -54,13 +58,13 @@
         </th>
         {% if before.n %}<td colspan="{{ before.n }}"></td>{% endif %}{# spec 068, F14: under the levels, wherever they are #}
         {% if a %}
-        {% for code in skills %}{% set sk = a.skills[code] %}
+        {% for code in sset.codes if code in a.skills %}{% set sk = a.skills[code] %}
         <td class="col-skill"><span class="level assessed-level assessment-level{% if sk.differs %} is-different{% endif %}" tabindex="0" title="{{ sk.tip }}" aria-label="{{ sk.tip }}">
           {{- sk.self if sk.self is not none else "–" }}{% if sk.assessed is not none %} → {{ sk.assessed }}{% endif -%}
         </span></td>
         {% endfor %}
         {% else %}
-        <td colspan="{{ skills|length }}" class="muted assessment-empty">Nog geen zelfassessment ingeleverd</td>
+        <td colspan="{{ sset.codes|length }}" class="muted assessment-empty">Nog geen zelfassessment ingeleverd</td>
         {% endif %}
         {% if cols|length - 1 - before.n %}<td colspan="{{ cols|length - 1 - before.n }}"></td>{% endif %}
       </tr>
@@ -70,3 +74,4 @@
     {% endfor %}
   </table>
   </div>
+{% endfor %}

@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{# Set toevoegen en bewerken (spec 076, F2-F4; design/03-set-bewerken.png). #}
+{% block content %}
+<form method="post" class="card manage-form set-form" id="set-form">
+  {% if error %}<p class="panel-message" role="alert">{{ error }}</p>{% endif %}
+  <div class="set-form-columns">
+    <div class="names-form">
+      <label>Naam
+        <input name="naam" value="{{ form.naam }}" required>
+      </label>
+      <label>Templates in Portflow <span class="muted">(één per regel; een student met een collectie uit zo'n template krijgt deze set)</span>
+        <textarea name="templates" rows="3">{{ form.templates }}</textarea>
+      </label>
+    </div>
+    <div class="names-form">
+      <fieldset class="type-choice">
+        <legend>Weergave in de cel</legend>
+        {% for value, label, example in displays %}
+        <label class="radio"><input type="radio" name="weergave" value="{{ value }}" {% if form.weergave == value %}checked{% endif %}> {{ label }} <span class="muted">{{ example }}</span></label>
+        {% endfor %}
+      </fieldset>
+      <label>Niveaus, van laag naar hoog <span class="muted">(naam in Portflow = afkorting; leeg: startniveau en 1–4)</span>
+        <textarea name="niveaus" rows="4">{{ form.niveaus }}</textarea>
+      </label>
+      <label class="checkbox"><input type="checkbox" name="toetsprogramma" value="1" {% if form.toetsprogramma %}checked{% endif %}> Toetsprogramma van Open-ICT (semester 1–7) en <em>semester behaald</em></label>
+    </div>
+  </div>
+
+  <h2 class="set-form-heading">Vaardigheden</h2>
+  <table class="manage-table set-skills">
+    <thead>
+      <tr><th scope="col">Code</th><th scope="col">Naam</th><th scope="col">Categorie</th><th scope="col">Doelnamen in Portflow <span class="muted">(naast de naam; één per regel)</span></th><th scope="col"><span class="visually-hidden">Acties</span></th></tr>
+    </thead>
+    <tbody data-set-skills>
+      {% for s in form.skills %}
+      <tr data-skill-row>
+        <td><input name="code" value="{{ s.code }}" maxlength="8" class="input-code" aria-label="Code"></td>
+        <td><input name="vaardigheid" value="{{ s.name }}" aria-label="Naam"></td>
+        <td><select name="categorie" aria-label="Categorie">{% for key, label in categories %}<option value="{{ key }}" {% if s.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+        <td><textarea name="doelnamen" rows="2" aria-label="Doelnamen in Portflow">{{ s.goal_names }}</textarea></td>
+        <td class="manage-actions">
+          <button class="icon-button js-only" type="button" data-skill-move="-1" title="Naar voren" aria-label="Naar voren">↑</button>
+          <button class="icon-button js-only" type="button" data-skill-move="1" title="Naar achteren" aria-label="Naar achteren">↓</button>
+          <button class="icon-button js-only" type="button" data-skill-remove title="Weghalen" aria-label="Vaardigheid weghalen">×</button>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p><button class="button button-secondary button-compact" type="submit" name="actie" value="vaardigheid" formnovalidate>+ Vaardigheid</button></p>
+  <p class="muted">Een vaardigheid haal je ook weg door code, naam en doelnamen leeg te maken.</p>
+  <div class="actions">
+    <a class="button button-secondary" href="{{ url_for('pages.skill_sets') }}">Annuleren</a>
+    <button class="button button-primary" type="submit">Opslaan</button>
+  </div>
+</form>
+
+{% if skill_set %}
+<section class="card manage-card" id="niet-herkend">
+  <h2>Niet herkend in Portflow</h2>
+  {% if unknown %}
+  <p class="muted">Deze namen kwamen voor in de portfolio's die je ophaalde, maar staan in geen enkele set.</p>
+  <table class="manage-table">
+    <thead><tr><th scope="col">Naam</th><th scope="col">Soort</th><th scope="col">Studenten</th><th scope="col">Koppelen</th><th scope="col"><span class="visually-hidden">Negeren</span></th></tr></thead>
+    <tbody>
+      {% for u in unknown %}
+      <tr>
+        <td><strong>{{ u.name }}</strong></td>
+        <td>{{ "template" if u.kind == "template" else "doel" }}</td>
+        <td>{{ u.students }}</td>
+        <td>
+          {% if u.kind == "template" %}
+          <form method="post" action="{{ url_for('pages.skill_set_action', set_id=skill_set.id, action='template') }}">
+            <input type="hidden" name="naam" value="{{ u.name }}">
+            <button class="button button-secondary button-compact" type="submit">Aan deze set</button>
+          </form>
+          {% else %}
+          <form method="post" action="{{ url_for('pages.skill_set_action', set_id=skill_set.id, action='doel') }}" class="inline-form">
+            <input type="hidden" name="naam" value="{{ u.name }}">
+            <select name="code" aria-label="Vaardigheid voor {{ u.name }}" required>
+              <option value="">Kies een vaardigheid…</option>
+              {% for code in skill_set.codes %}<option value="{{ code }}">{{ code }} · {{ skill_set.names[code] }}</option>{% endfor %}
+            </select>
+            <button class="button button-secondary button-compact" type="submit">Koppelen</button>
+          </form>
+          {% endif %}
+        </td>
+        <td>
+          <form method="post" action="{{ url_for('pages.skill_set_action', set_id=skill_set.id, action='negeren') }}">
+            <input type="hidden" name="soort" value="{{ u.kind }}"><input type="hidden" name="naam" value="{{ u.name }}">
+            <button class="button button-secondary button-compact" type="submit">Negeren</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted manage-note">Een doel dat je koppelt, haalt het dashboard bij de volgende keer verversen volledig op.</p>
+  {% else %}
+  <p class="muted">Alle templates en doelnamen uit de opgehaalde portfolio's staan in een set, of je hebt ze genegeerd.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

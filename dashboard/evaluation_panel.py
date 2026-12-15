@@ -97,12 +97,14 @@ def conversations(conn: sqlite3.Connection, student_id: int, request_ids: list[i
         submitted = min((r["date"] for r in selfs if r["date"]), default="") or min(
             (r["date"] for r in rows if r["date"]), default="")
         skills = []
-        for code in SKILLS:
+        # Spec 076: also the skills of another set (LU1 ...), after the LEF ones in order of appearance.
+        codes = list(SKILLS) + list(dict.fromkeys(r["skill"] for r in rows if r["skill"] and r["skill"] not in SKILLS))
+        for code in codes:
             own = [r for r in rows if r["skill"] == code]
             if not own:
                 continue
             skills.append({
-                "code": code, "name": NAMES[code],
+                "code": code, "name": NAMES.get(code, code),
                 "self": [{"author": student_name, "level": r["level"], "date": _day(r["date"]),
                           "text": safe_html(r["text"] or "")} for r in own if r["kind"] == "self"],
                 "assessed": [{"author": r["assessor"] or "Onbekend", "role": _role(r["assessor"], code, staff),

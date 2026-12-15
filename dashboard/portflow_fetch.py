@@ -18,6 +18,7 @@ from typing import Callable
 
 from . import db, portflow_api, portflow_link, staff, student_intake
 from .progress import name_key
+from . import skill_sets
 from .skills import skill_for_goal_name
 
 MAX_WORKERS = 8  # architectuur.md#verversen
@@ -136,17 +137,53 @@ def request_skills(results: object) -> list[str]:
     return list(dict.fromkeys(skills))
 
 
-def missing_self_rows(rows: list[dict], request_id: int, results: dict, status: str | None) -> list[dict]:
+def request_goal_names(results: object) -> list[str]:
+    """Spec 076: the goal names an open request asks about, from its `criteria` (API §4.14)."""
+    if not isinstance(results, dict):
+        return []
+    names = []
+    for criterion in results.get("criteria") or []:
+        if not isinstance(criterion, dict) or criterion.get("excluded") is True:
+            continue
+        if criterion.get("type") not in (None, "goal") or not isinstance(criterion.get("name"), str):
+            continue
+        names.append(criterion["name"])
+    return list(dict.fromkeys(names))
+
+
+def collection_templates(collections: list[dict] | None) -> list[tuple[str, str]]:
+    """Spec 076, F5: (template name, imported_at) of every collection made from a template (API §4.8)."""
+    result = []
+    for c in collections or []:
+        last = c.get("last_import") if isinstance(c, dict) else None
+        if isinstance(last, dict) and isinstance(last.get("template_name"), str) and last["template_name"].strip():
+            imported = last.get("imported_at") if isinstance(last.get("imported_at"), str) else ""
+            result.append((last["template_name"].strip(), imported))
+    return result
+
+
+def missing_self_rows(rows: list[dict], request_id: int, results: dict, status: str | None,
+                      known=None) -> list[dict]:
     """Open self-evaluations without a level for the skills of an open request that have no
-    self-evaluation in the feedback items (voortgangsregels.md#openstaand)."""
-    present = {row["skill"] for row in rows if row["kind"] == "self" and row["review_request_id"] == request_id}
+    self-evaluation in the feedback items (voortgangsregels.md#openstaand). `known` (spec 076): the
+    goal names some set knows; then the rows carry their goal name, otherwise only LEF skills count."""
+    mine = [row for row in rows if row["kind"] == "self" and row["review_request_id"] == request_id]
+    present = {row["skill"] for row in mine if row["skill"]}
+    present_goals = {row.get("goal_name") for row in mine if row.get("goal_name")}
     created = results.get("created_at")
     day = created[:10] if isinstance(created, str) and len(created) >= 10 else ""
     title = results.get("title") if isinstance(results.get("title"), str) else None
-    return [{"skill": skill, "kind": "self", "level": None, "date": day, "assessor": None,
-             "review_request_id": request_id, "review_request_title": title,
-             "review_request_status": status, "text": None}
-            for skill in request_skills(results) if skill not in present]
+    base = {"kind": "self", "level": None, "date": day, "assessor": None, "review_request_id": request_id,
+            "review_request_title": title, "review_request_status": status, "text": None}
+    if known is None:
+        return [dict(base, skill=skill) for skill in request_skills(results) if skill not in present]
+    result = []
+    for name in request_goal_names(results):
+        skill = skill_for_goal_name(name) or ""
+        if not known(name) or name in present_goals or (skill and skill in present):
+            continue
+        result.append(dict(base, skill=skill, goal_name=name))
+    return result
 
 
 def parse_feedback_item(item: dict, skill: str, request_statuses: dict[int, str]) -> dict | None:
@@ -558,6 +595,13 @@ class Fetcher:
         """Returns ('ok', rows), ('no_access', []) or ('failed', []).
         `requests_of`: the requests per portfolio from the check (spec 047), not asked again."""
         rows, not_found, failed = [], 0, False
+        conn = db.connect(self.database)
+        try:
+            known = skill_sets.recognised_anywhere(skill_sets.load_sets(conn))   # spec 076, F3
+        finally:
+            conn.close()
+        goal_names: list[str] | None = []   # spec 076, F4: every goal name, also of goals no set knows
+        templates: list[tuple[str, str]] | None = []   # spec 076, F5: the templates of the collections
         for portfolio_id in student["portfolios"]:
             status, goal_list = self.api.goals(token, portfolio_id, **self.retry)
             if status == 401:
@@ -568,6 +612,15 @@ class Fetcher:
             if status != 200:
                 failed = True
                 continue
+            goal_names += [g["name"] for g in goal_list or [] if isinstance(g, dict) and isinstance(g.get("name"), str)]
+            if templates is not None and hasattr(self.api, "collections"):
+                collection_status, collection_list = self.api.collections(token, portfolio_id, **self.retry)
+                if collection_status == 401:
+                    raise Unauthorized
+                if collection_status == 200:
+                    templates += collection_templates(collection_list)
+                else:
+                    templates = None   # keep the stored templates
             # Spec 046, F10: the status of every request of this portfolio wins over the one from the
             # requests to the user; a failed call (not 401) falls back to those.
             if (requests_of or {}).get(portfolio_id) is not None:
@@ -594,13 +647,13 @@ class Fetcher:
                     reviewers_of[request_id] = open_reviewers(results)
                     if isinstance(results, dict):
                         results_of[request_id] = results
-            skill_goals = [(g["id"], skill_for_goal_name(g.get("name"))) for g in goal_list or []]
-            skill_goals = [(goal_id, skill) for goal_id, skill in skill_goals if skill]
+            # Spec 076: the goals some set knows; the code of the student's set follows at saving.
+            skill_goals = [(g["id"], g.get("name")) for g in goal_list or [] if known(g.get("name"))]
             results = pool.map(
                 lambda pair: (pair[1], self.api.feedback_items(token, portfolio_id, pair[0], **self.retry)),
                 skill_goals,
             )
-            for skill, (item_status, items) in results:
+            for goal_name, (item_status, items) in results:
                 if item_status == 401:
                     raise Unauthorized
                 if item_status == 404:
@@ -609,15 +662,16 @@ class Fetcher:
                     failed = True
                     continue
                 for item in items or []:
-                    row = parse_feedback_item(item, skill, portfolio_statuses)
+                    row = parse_feedback_item(item, skill_for_goal_name(goal_name) or "", portfolio_statuses)
                     if row:
+                        row["goal_name"] = goal_name
                         if row["kind"] == "self" and reviewers_of.get(row["review_request_id"]):
                             row["open_reviewers"] = json.dumps(reviewers_of[row["review_request_id"]])
                         rows.append(row)
             # A skill of an open request without a self-evaluation (no level chosen, or the
             # self-evaluation not finished) still waits for an assessment (voortgangsregels.md#openstaand).
             for request_id, results in results_of.items():
-                for row in missing_self_rows(rows, request_id, results, portfolio_statuses.get(request_id)):
+                for row in missing_self_rows(rows, request_id, results, portfolio_statuses.get(request_id), known):
                     if reviewers_of.get(request_id):
                         row["open_reviewers"] = json.dumps(reviewers_of[request_id])
                     rows.append(row)
@@ -625,10 +679,11 @@ class Fetcher:
             return "failed", []
         if not_found == len(student["portfolios"]):
             return "no_access", []
+        student["seen"] = (goal_names, templates)
         return "ok", rows
 
     def _save(self, student_id: int, outcome: str, rows: list,
-              signatures: dict[int, str | None] | None = None) -> None:
+              signatures: dict[int, str | None] | None = None, seen: tuple | None = None) -> None:
         conn = db.connect(self.database)
         try:
             with conn:
@@ -644,14 +699,20 @@ class Fetcher:
                     conn.execute("DELETE FROM evaluations WHERE student_id = ? AND is_demo = 0", (student_id,))
                     conn.executemany(
                         """INSERT INTO evaluations (student_id, skill, kind, level, date, assessor,
-                               review_request_id, review_request_title, review_request_status, text, open_reviewers)
+                               review_request_id, review_request_title, review_request_status, text, open_reviewers,
+                               goal_name)
                            VALUES (:student_id, :skill, :kind, :level, :date, :assessor,
                                    :review_request_id, :review_request_title, :review_request_status, :text,
-                                   :open_reviewers)""",
-                        [dict({"text": None, "open_reviewers": None}, **row, student_id=student_id) for row in rows],
+                                   :open_reviewers, :goal_name)""",
+                        [dict({"text": None, "open_reviewers": None, "goal_name": None}, **row, student_id=student_id)
+                         for row in rows],
                     )
                     conn.execute("UPDATE students SET has_access = 1, fetched_at = ? WHERE id = ?",
                                  (self.now().isoformat(), student_id))
+            if outcome == "ok":
+                if seen:
+                    skill_sets.save_seen(conn, student_id, *seen)   # spec 076, F4, F5
+                skill_sets.assign_skills(conn, [student_id])
         finally:
             conn.close()
 
@@ -714,7 +775,7 @@ class Fetcher:
                         outcome, rows = self._fetch_student(token, student, statuses, pool, requests_of)
                         if outcome == "failed":
                             failed_names.append(student["name"])  # keeps its old data (F4, F12)
-                        self._save(student["id"], outcome, rows, signatures)
+                        self._save(student["id"], outcome, rows, signatures, student.get("seen"))
                     self.fetched.add(student["id"])
                     self.done += 1
             self._add_assessors()
