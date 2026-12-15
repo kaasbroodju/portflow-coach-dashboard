@@ -543,6 +543,23 @@ class SummaryTest(unittest.TestCase):
         self.assertNotIn("data-open-review", page)
         self.assertIn("Open in Portflow (via Canvas)</a>", page)
 
+    def test_direct_link_for_the_tester_only(self):   # experiment E1
+        page = self.client.get("/evaluaties/70").get_data(as_text=True)
+        self.assertNotIn("data-direct-link", page)   # no user name yet
+        with self.conn:
+            self.conn.execute("INSERT INTO settings (key, value) VALUES ('portflow_user_name', 'Iemand Anders')")
+        self.assertNotIn("data-direct-link", self.client.get("/evaluaties/70").get_data(as_text=True))
+        with self.conn:
+            self.conn.execute("UPDATE settings SET value = ' peter  snoek ' WHERE key = 'portflow_user_name'")
+        page = self.client.get("/evaluaties/70").get_data(as_text=True)
+        received = portflow_send.portflow_ids(self.conn, 70)
+        link = ("https://portfolio.drieam.app/portfolio/progress-review/start-review/"
+                f'{received["invitation_id"]}/portfolio/{received["portfolio_id"]}')
+        self.assertIn(f'<a href="{link}" target="_blank" rel="noopener" data-new-tab data-direct-link>', page)
+        self.conn.execute("UPDATE received_requests SET invitation_id = NULL")
+        self.conn.commit()
+        self.assertNotIn("data-direct-link", self.client.get("/evaluaties/70").get_data(as_text=True))
+
     def test_setting_in_browsers(self):   # F12
         html = self.client.get("/instellingen").get_data(as_text=True)
         self.assertIn('name="keep_login_browser" value="1" checked', html)

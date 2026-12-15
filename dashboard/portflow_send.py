@@ -239,6 +239,22 @@ def portflow_ids(conn: sqlite3.Connection, request_id: int) -> sqlite3.Row | Non
     return received
 
 
+# Spec 074, experiment E1: a direct link to the review, opened in the user's own browser instead of the
+# login browser. Only shown to the developer while it is being tried out; remove after the experiment.
+DIRECT_LINK_TESTER = "Peter Snoek"
+REVIEW_PAGE = "https://portfolio.drieam.app/portfolio/progress-review/start-review/{invitation_id}/portfolio/{portfolio_id}"
+
+
+def direct_review_link(conn: sqlite3.Connection, request_id: int, user_name: str | None) -> str | None:
+    """Spec 074, E1: the review's own page in Portflow, for the tester only; None otherwise or when unknown."""
+    if normalize_name(user_name) != normalize_name(DIRECT_LINK_TESTER):
+        return None
+    received = portflow_ids(conn, request_id)
+    if received is None:
+        return None
+    return REVIEW_PAGE.format(invitation_id=received["invitation_id"], portfolio_id=received["portfolio_id"])
+
+
 def send(conn: sqlite3.Connection, request_id: int, token: str | None, overwrite: set[str] | None = None,
          api=None, action: str = "concept", role: str | None = None) -> dict:
     """Spec 073 F2-F7, spec 074 F5-F6. overwrite None: ask first when a field in Portflow already has

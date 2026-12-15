@@ -141,6 +141,10 @@
         {% endif %}
       </div>
       <p class="muted assessment-send-hint">{% if off %}Er is geen verbinding met Portflow; log eerst in via Portflow verbinden.{% elif keep_open %}Open in Portflow toont de evaluatie in het {{ portflow.browser }}-venster, zonder iets te versturen.{% else %}Portflow opent op je portfolio; de evaluatie vind je onder Interacties.{% endif %}</p>
+      {% if direct_link %}
+      {# spec 074, experiment E1: the review in the user's own browser; for the tester only #}
+      <p class="assessment-send-hint"><a href="{{ direct_link }}" target="_blank" rel="noopener" data-new-tab data-direct-link>Test: open in je eigen browser</a></p>
+      {% endif %}
       <div class="assessment-send-result" data-send-result role="status" hidden></div>
       <p class="assessment-sent" data-sent-at{% if not data.extras.sent_text or data.extras.submitted_text %} hidden{% endif %}>Verstuurd naar Portflow op: <span data-sent-text>{{ data.extras.sent_text }}</span></p>
       <p class="assessment-sent" data-submitted-at{% if not data.extras.submitted_text %} hidden{% endif %}>Ingediend in Portflow op: <span data-submitted-text>{{ data.extras.submitted_text }}</span></p>

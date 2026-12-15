@@ -561,6 +561,7 @@ def evaluation_page(request_id: int):
         active=came_from, data=data, student_id=student_id, saved=request.args.get("bewaard") == "1",
         canvas_url=current_app.extensions["portflow"].canvas_url,   # spec 073, F9: Portflow via Canvas
         keep_open=current_app.extensions["portflow"].keep_open,     # spec 074, F7: open the review in the login browser
+        direct_link=portflow_send.direct_review_link(conn, request_id, current_app.extensions["portflow"].user_name),
         mention_tabs=[{"id": eid, "label": label, "href": mention(eid, label)} for eid, label in data["mentions"]])
 
 
