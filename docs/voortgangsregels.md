@@ -173,7 +173,7 @@ Voor studenten met de set **Afstuderen Open-ICT** ([spec 076](../features/076-se
   | Boven niveau | `BN` |
 
 - Een peilmoment is één **evaluatieverzoek** (in Portflow "Peilmoment 1", "Peilmoment 2", …), niet één beoordeling: de beoordelingen van de examinator en de tweede examinator bij hetzelfde verzoek horen bij dezelfde plek. De verzoeken staan op volgorde van datum.
-- Wat een plek toont als de twee examinatoren bij één peilmoment een ander niveau geven, is nog open ([spec 076](../features/076-sets-van-vaardigheden/spec.md), V15).
+- Geven de examinator en de tweede examinator bij één peilmoment een **ander niveau**, dan toont de plek **beide**, op volgorde van indienen, gescheiden door `·`: `IO·ON`. Geven ze hetzelfde niveau, dan staat het er één keer (`ON`). Besloten 2026-12-15 ([spec 076](../features/076-sets-van-vaardigheden/spec.md), V15).
 - Er zijn altijd minstens **drie** plekken; een peilmoment dat nog niet is geweest, is een lege grijze plek. Een openstaande evaluatie staat op de eerstvolgende plek als `?`, zoals bij HCAI.
 - De zelfevaluatie van de student telt niet mee, zoals overal ([Welke evaluaties tellen](#welke-evaluaties-tellen)).
 - Het toetsprogramma en *semester behaald* gelden niet voor afstuderen ([Toetsprogramma](#toetsprogramma-eisen-per-semester)).

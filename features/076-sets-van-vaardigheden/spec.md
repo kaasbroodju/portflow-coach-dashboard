@@ -71,6 +71,7 @@ Eerste opzet; nog niet toetsbaar genoeg om te bouwen.
 - [ ] **F5b** – **Niveaus per set.** De niveaus en hun volgorde horen bij de set: bij LEF startniveau en 1–4 (weergave `0`–`4`, [voortgangsregels.md](../../docs/voortgangsregels.md#startniveau)), bij Afstuderen Open-ICT Gestart, In ontwikkeling, Op niveau, Boven niveau. Het hoogste niveau volgt uit die volgorde. Bij afstuderen staat een niveau afgekort in de cel (`G`, `IO`, `ON`, `BN`), met een plek per peilmoment ([voortgangsregels.md](../../docs/voortgangsregels.md#afstuderen)).
   - *Acceptatie:* gegeven een vermogen met de beoordelingen In ontwikkeling en Op niveau, dan is het hoogste niveau Op niveau.
   - *Acceptatie:* gegeven een afstudeerder met bij LU3 een beoordeling In ontwikkeling bij Peilmoment 1 en Op niveau bij Peilmoment 2, dan toont de cel LU3 drie plekken: `IO`, `ON` en een lege grijze plek.
+  - *Acceptatie:* gegeven bij Peilmoment 1 eerst In ontwikkeling van de examinator en daarna Op niveau van de tweede examinator, dan toont de eerste plek `IO·ON`; geven beiden Op niveau, dan `ON`.
 - [ ] **F6** – **Een tabelblok per set.** Op Overzicht (en de compacte voortgangstabel op Evaluaties) krijgt elke set een eigen blok met **een titel** (de naam van de set en het aantal studenten, bijvoorbeeld "Afstuderen Open-ICT · 4 studenten") en **eigen kolomkoppen**. Binnen een blok blijft het groeperen werken zoals nu (per squad, invulling, semester of gilde). Is er maar één set op het scherm, dan blijft het overzicht zoals nu, met de titel erboven.
   - *Acceptatie:* gegeven drie studenten met Open-ICT en twee met Afstuderen Open-ICT, dan staan er twee blokken onder elkaar, "Open-ICT · 3 studenten" met tien kolommen en "Afstuderen Open-ICT · 2 studenten" met vijf kolommen.
 - [ ] **F7** – **Filter op set** op Overzicht, naast de filters op semester, invulling, squad en gilde; standaard alle sets. Het filter wordt onthouden ([spec 023](../023-filters-onthouden/spec.md)).
@@ -150,7 +151,7 @@ Nog geen ontwerp. Nodig voor:
 
 - [ ] **V13 – Templates van de andere opleidingen.** Hoe heten de Portflow-templates van HU Duaal, de master HCAI en Software Development? Tot ze bekend zijn, krijgen die studenten de standaardset, tenzij de gebruiker een set instelt. Via F4 zijn ze ook later toe te voegen.
 - [x] **V14 – Weergave van de afstudeerniveaus.** Hoe staat een niveau in een cel: voluit, afgekort (bijvoorbeeld `G`, `IO`, `ON`, `BN`; ON en BN zijn ook semesteroordelen) of als kleur? Per peilmoment een plek, zoals bij HCAI ([voortgangsregels.md](../../docs/voortgangsregels.md#peilmomenten))? *Antwoord (2026-12-15):* afgekort, per peilmoment. Een peilmoment is één evaluatieverzoek, zodat beide examinatoren op dezelfde plek vallen ([voortgangsregels.md](../../docs/voortgangsregels.md#afstuderen)).
-- [ ] **V15 – Twee examinatoren, ander niveau.** Wat toont een plek als de examinator en de tweede examinator bij één peilmoment een ander niveau geven: het laatste oordeel, het laagste, of beide (bijvoorbeeld `IO·ON`)?
+- [x] **V15 – Twee examinatoren, ander niveau.** Wat toont een plek als de examinator en de tweede examinator bij één peilmoment een ander niveau geven: het laatste oordeel, het laagste, of beide (bijvoorbeeld `IO·ON`)? *Antwoord (2026-12-15):* beide, op volgorde van indienen; bij hetzelfde niveau één keer ([voortgangsregels.md](../../docs/voortgangsregels.md#afstuderen)).
 
 ## Logboek
 
@@ -159,3 +160,4 @@ Nog geen ontwerp. Nodig voor:
 - 2026-12-15 – V9 (huidige herkenning), V10 (toetsprogramma alleen Open-ICT, semester 1–7) en V12 (eigen beheerpagina) beantwoord.
 - 2026-12-15 – V1, V4, V5 en V11 beantwoord, V2 voorlopig (namen als Open-ICT). Niveaus van afstuderen bekeken in Portflow: vier in plaats van drie. Nieuw: standaardset (F5a), niveaus per set (F5b), herkenning van templates; nieuwe open vragen V13 en V14.
 - 2026-12-15 – V14 beantwoord: afgekort, per peilmoment; weergave vastgelegd in voortgangsregels.md. Nieuwe open vraag V15.
+- 2026-12-15 – V15 beantwoord: bij verschil tussen de examinatoren beide niveaus tonen.
