@@ -40,14 +40,15 @@
       <li>{{ advice_counts.evidence }} bewijsstuk{{ "ken" if advice_counts.evidence != 1 }} die de student met @ noemt{% if advice_counts.files %}, waarvan {{ advice_counts.files }} met bestanden{% endif %}.
         Van elk bewijsstuk gaan de tekst en <strong>alle bestanden</strong> eronder mee: Word, PowerPoint, Excel en pdf als tekst,
         afbeeldingen als afbeelding (samen hoogstens {{ max_images }}, als het model afbeeldingen kan lezen), andere bestanden zoals video alleen met hun naam.</li>
-      <li>{{ advice_counts.earlier }} eerdere beoordeling{{ "en" if advice_counts.earlier != 1 }} van dit semester, en {{ advice_counts.feedback }} feedbackbericht{{ "en" if advice_counts.feedback != 1 }}{% if advice_counts.remarks %} en {{ advice_counts.remarks }} opmerking{{ "en" if advice_counts.remarks != 1 }}{% endif %} bij die bewijsstukken.</li>
+      <li>{{ advice_counts.earlier }} eerdere evaluatie{{ "s" if advice_counts.earlier != 1 }} van dezelfde vaardigheden in dit semester, elk met de zelfevaluatie, de bewijsstukken die de student toen noemde en de beoordeling. Bewijsstukken die al eerder werden genoemd, krijgen een markering.</li>
+      <li>{{ advice_counts.feedback }} feedbackbericht{{ "en" if advice_counts.feedback != 1 }}{% if advice_counts.remarks %} en {{ advice_counts.remarks }} opmerking{{ "en" if advice_counts.remarks != 1 }}{% endif %} bij die bewijsstukken.</li>
     </ul>
     <p class="muted">Namen worden vervangen door "Student", "Coach 1", "Medestudent 1" enzovoort; in afbeeldingen kan dat niet. Met het lokale model blijft alles op deze laptop; met een AI "via internet" gaat het naar die dienst.</p>
     {% if advice and (advice.counts.names_only or advice.counts.cut) %}
     <p class="muted">Bij het vorige overzicht gingen {{ (advice.counts.names_only|length) + advice.counts.cut }} bewijsstuk(ken) mee met alleen de naam{% if advice.counts.names_only %}: {{ advice.counts.names_only|join(", ") }}{% endif %}.</p>
     {% endif %}
     {% if advice and (advice.counts.images_dropped or advice.counts.shortened) %}{# F39 #}
-    <p class="muted">Om in het geheugen van het model te passen{% if advice.counts.images_dropped %} gingen {{ advice.counts.images_dropped }} afbeelding{{ "en" if advice.counts.images_dropped != 1 }} niet mee{% endif %}{% if advice.counts.images_dropped and advice.counts.shortened %}, en{% endif %}{% if advice.counts.shortened %} gingen {{ advice.counts.shortened }} eerdere beoordeling(en) of feedbackbericht(en) mee zonder tekst (de oudste){% endif %}.</p>
+    <p class="muted">Om in het geheugen van het model te passen{% if advice.counts.images_dropped %} gingen {{ advice.counts.images_dropped }} afbeelding{{ "en" if advice.counts.images_dropped != 1 }} niet mee{% endif %}{% if advice.counts.images_dropped and advice.counts.shortened %}, en{% endif %}{% if advice.counts.shortened %} gingen {{ advice.counts.shortened }} eerdere evaluatie(s) of feedbackbericht(en) mee zonder tekst (de oudste){% endif %}.</p>
     {% endif %}
   </details>
   {% endif %}

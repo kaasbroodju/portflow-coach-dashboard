@@ -114,7 +114,7 @@ class TestMaterial(AdviceCase):
         m = self.material()
         self.assertEqual(m["codes"], ["PL", "BD"])
         text = "\n".join(m["sections"])
-        for part in ("Zelfevaluatie", "LEF-teksten", "Niveau 4", "Eerdere beoordelingen", "Goed begin", "Klopt mijn planning?",
+        for part in ("Zelfevaluatie", "LEF-teksten", "Niveau 4", "Eerdere evaluaties", "Goed begin", "Klopt mijn planning?",
                      "Ja, mooi", "Sprintplanning"):
             self.assertIn(part, text)
         contents = {c["name"]: c["text"] for c in m["contents"]}
@@ -133,10 +133,10 @@ class TestMaterial(AdviceCase):
                               "'Noor Smit', 50, 'PL vorig semester', 'scored', '<p>Vorig semester gezien</p>')", (day(120),))
         m = self.material()
         text = "\n".join(m["sections"])
-        self.assertIn("Eerdere beoordelingen dit semester (nieuwste eerst):", text)
+        self.assertIn("Eerdere evaluaties van deze vaardigheid dit semester (nieuwste eerst):", text)
         self.assertIn("Goed begin", text)                    # 30 days ago: in this semester
         self.assertNotIn("Vorig semester gezien", text)      # 120 days ago: before the semester
-        self.assertIn("Eerdere beoordelingen dit semester: geen.", text)   # BD
+        self.assertIn("Eerdere evaluaties van deze vaardigheid dit semester: geen.", text)   # BD
         self.assertEqual(m["counts"]["earlier"], 1)
 
     def test_only_tagged_evidence_and_its_feedback(self):   # spec 067, F10
@@ -1123,4 +1123,4 @@ class TestRetryWithLess(TestJobsAndPage):   # F37, F38
         with FakeOllama():
             html = self.card().get_data(as_text=True)
         self.assertIn("gingen 3 afbeeldingen niet mee", html)
-        self.assertIn("gingen 2 eerdere beoordeling(en) of feedbackbericht(en) mee zonder tekst", html)
+        self.assertIn("gingen 2 eerdere evaluatie(s) of feedbackbericht(en) mee zonder tekst", html)

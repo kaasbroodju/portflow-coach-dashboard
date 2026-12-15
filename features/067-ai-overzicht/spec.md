@@ -113,3 +113,4 @@ Geen nieuwe schets. Het tabblad AI-overzicht van de evaluatiepagina ([spec 055](
 - 2026-12-08 – door de gebruiker bekeken en op klaar gezet. Status klaar
 - 2026-12-10 – op verzoek van de gebruiker, die in de geïnstalleerde app nog de oude opdracht zag: F13 toegevoegd (oude standaardopdracht vervangen bij het bijwerken), vraag 6 aangepast. Status in bouw
 - 2026-12-10 – F13 gebouwd (`ai_advice.replace_old_prompt`, aangeroepen bij het openen van de database; `save_system_prompt`), met tests; gecontroleerd op een kopie van een bestaande database; wacht op de gebruiker
+- 2026-12-15 – uitgebreid door [spec 075](../075-eerdere-evaluaties-naar-ai/spec.md): in plaats van alleen de eerdere beoordelingen (F8) gaan de eerdere evaluaties van dezelfde vaardigheid mee (zelfevaluatie, toen genoemde bewijsstukken, beoordeling), met een markering bij eerder genoemd bewijs; de standaardopdracht (F3) krijgt hoofdstuk 5 "Eerder gebruikt bewijs"; de uitleg (F12) is bijgewerkt

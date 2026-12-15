@@ -16,7 +16,7 @@ from jinja2 import Environment, FileSystemLoader
 from markupsafe import Markup
 
 from . import evidence as evidence_data, feedback, markdown_text, notes as note_data, overview, progress, semesters, student_guilds, timeline
-from .evaluation_page import mentioned_ids
+from .evaluation_page import STATUS_TEXT, mentioned_ids
 from .evaluation_panel import _role as dashboard_role, _staff as dashboard_staff
 from .evidence_files import files_of
 from .portflow_fetch import parse_feedback_item, request_skills
@@ -26,8 +26,6 @@ from .version import VERSION
 NAME_LIMIT = 60   # technical requirement: short paths (Windows)
 _FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _GOAL_CODE = re.compile(r"^([A-Z]{2,5}(?:-[A-Z]{2,5})+)\s+(.+)$")
-STATUS_TEXT = {"not_started": "open, nog niet begonnen", "in_progress": "open, in behandeling", "scored": "beoordeeld",
-               "denied": "geweigerd", "not_scored": "nog niet beoordeeld"}
 PORTFLOW_ROLES = {"coach": "coach", "teacher": "docent", "assessor": "beoordelaar", "supervisor": "begeleider",
                   "student": "medestudent", "peer": "medestudent", "self": "zelfevaluatie"}
 LEVEL_CLASS = {"n0": "l-0", "n1": "l-1", "n2": "l-2", "grey": "l-grey", "na": "l-grey"}

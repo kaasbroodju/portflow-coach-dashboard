@@ -68,7 +68,7 @@ class TestReset(ResetTestCase):
         conn = sqlite3.connect(self.db_path)
         try:
             self.assertEqual({r[0] for r in conn.execute("SELECT key FROM settings")}, {"portflow_token", "portflow_user_name", "portflow_portfolio_id", "user_added_as_coach",
-                                                                                    "ai_prompt_replaced"})   # spec 067, F13
+                                                                                    "ai_prompt_replaced", "ai_prompt_extended_075"})   # spec 067, F13; spec 075, F7
             self.assertEqual(conn.execute("SELECT name, is_coach FROM staff").fetchall(), [("Marieke Ploeg", 1)])
         finally:
             conn.close()

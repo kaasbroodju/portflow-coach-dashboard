@@ -25,7 +25,7 @@ BUDGET_CHARS = 80000        # F8: about 3.5 characters per token; the default, F
 MAX_IMAGES = 6
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 
-SYSTEM = (   # spec 067, F3: an overview, no level (after Morris' spec 061, plus "Samenhang")
+SYSTEM_067 = (   # spec 067, F3: an overview, no level (after Morris' spec 061, plus "Samenhang")
     "Je helpt een coach of gildemeester van de HBO-ICT-opleiding Open-ICT in Utrecht bij het voorbereiden van een "
     "beoordeling. Geef in je eerste antwoord per gevraagde vaardigheid een overzicht in deze volgorde:\n"
     "1. Een kort overzicht van wat de student heeft gedaan. Is er eerder een evaluatie geweest, noem dan het verschil "
@@ -52,12 +52,29 @@ SYSTEM = (   # spec 067, F3: an overview, no level (after Morris' spec 061, plus
     "- Antwoord in het Nederlands, in Markdown."
 )
 
+# Spec 075, F5: a fifth chapter about evidence used before, after "Samenhang".
+_CHAPTER_5 = (
+    "5. Eerder gebruikt bewijs: noem per bewijsstuk dat \"ook genoemd bij evaluatie\" heeft, bij welke eerdere "
+    "evaluatie het al was genoemd. Noem ook situaties die in een eerdere zelfevaluatie al beschreven waren, als de "
+    "student er nu een ander bewijsstuk bij noemt; schrijf dan \"mogelijk dezelfde situatie\". Beschrijf wat er "
+    "sindsdien is veranderd: een gewijzigd bewijsstuk, nieuwe feedback, een andere redenering in de zelfevaluatie, of "
+    "verbeterpunten uit de eerdere beoordeling die de student nu heeft opgepakt. Is er niets veranderd, zeg dat dan. "
+    "Hergebruik is op zich geen probleem: een student mag dezelfde situatie opnieuw inbrengen nadat de verbeterpunten "
+    "zijn opgepakt. Trek dus geen conclusie of het hergebruik terecht is, en beschrijf het verschil in wat de student "
+    "deed en hoe de student redeneert, niet in niveaus. Is er geen eerder gebruikt bewijs, schrijf "
+    "dan: \"Geen eerder gebruikt bewijs gevonden.\"\n"
+)
+_AFTER_4 = "elkaar tegen?\n"
+SYSTEM = SYSTEM_067.replace(_AFTER_4, _AFTER_4 + _CHAPTER_5, 1)
+
 
 S_PROMPT = "ai_prompt"                  # F18: the general instruction, if the user changed it
 SKILL_PROMPT = "ai_prompt_{}"           # F19: an addition per skill
 S_PREVIOUS_PROMPT = "ai_prompt_previous"           # spec 067, F13: what the update replaced
 S_PROMPT_REPLACED = "ai_prompt_replaced"           # spec 067, F13: looked for once
-PROMPT_SETTINGS = (S_PROMPT, S_PREVIOUS_PROMPT, S_PROMPT_REPLACED, *(SKILL_PROMPT.format(code) for code in SKILLS))
+S_PROMPT_EXTENDED = "ai_prompt_extended_075"       # spec 075, F7: looked for once
+PROMPT_SETTINGS = (S_PROMPT, S_PREVIOUS_PROMPT, S_PROMPT_REPLACED, S_PROMPT_EXTENDED,
+                   *(SKILL_PROMPT.format(code) for code in SKILLS))
 
 # Spec 067, F13: the standard instruction up to version 0.22, which asked for a level.
 OLD_SYSTEM = (
@@ -96,6 +113,40 @@ def replace_old_prompt(conn: sqlite3.Connection) -> bool:
         conn.execute("DELETE FROM settings WHERE key = ?", (S_PROMPT,))
     conn.execute("INSERT INTO settings (key, value) VALUES (?, '1')", (S_PROMPT_REPLACED,))
     return old
+
+
+def _rest_after(text: str, prefix: str) -> str | None:
+    """What follows `prefix` in `text`, where spaces and line breaks may differ; None if `text` does not
+    start with it."""
+    i = 0
+    for char in prefix:
+        if char.isspace():
+            continue
+        while i < len(text) and text[i].isspace():
+            i += 1
+        if i >= len(text) or text[i] != char:
+            return None
+        i += 1
+    return text[i:]
+
+
+def extend_prompt(conn: sqlite3.Connection) -> bool:
+    """Spec 075, F7: once, an own instruction that starts with the standard text of spec 067 gets the
+    new standard text (with chapter 5) in its place; what followed stays behind it. The old one is kept
+    to copy from (spec 067, F13). Runs in the migration. True if one was changed."""
+    if conn.execute("SELECT 1 FROM settings WHERE key = ?", (S_PROMPT_EXTENDED,)).fetchone():
+        return False
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (S_PROMPT,)).fetchone()
+    own = (row["value"] or "").replace("\r\n", "\n").strip() if row else ""
+    rest = _rest_after(own, SYSTEM_067) if own else None
+    if rest is not None:
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (S_PREVIOUS_PROMPT, own))
+        if rest.strip():
+            conn.execute("UPDATE settings SET value = ? WHERE key = ?", (SYSTEM + rest, S_PROMPT))
+        else:   # only the standard text: no own instruction, so a later standard text arrives by itself
+            conn.execute("DELETE FROM settings WHERE key = ?", (S_PROMPT,))
+    conn.execute("INSERT INTO settings (key, value) VALUES (?, '1')", (S_PROMPT_EXTENDED,))
+    return rest is not None
 
 
 def system_prompt(database: str) -> str:
@@ -272,7 +323,7 @@ def overview(data: dict) -> dict:
     evidence_ids = {e["id"] for s in skills for e in s["tagged_evidence"]}   # spec 067, F10
     files = {e["id"] for s in skills for e in s["tagged_evidence"] if e["raw_kind"] == "file"}
     return {"skills": len(skills), "evidence": len(evidence_ids), "files": len(files),
-            "earlier": sum(len(s["earlier_in_period"]) for s in skills),   # spec 067, F8
+            "earlier": sum(len(s["earlier_evaluations"]) for s in skills),   # spec 075, F1 (was 067, F8)
             "feedback": sum(1 + t["replies"] for s in skills for t in s["tagged_threads"] if t.get("is_request", True)),
             "remarks": sum(1 for s in skills for t in s["tagged_threads"] if not t.get("is_request", True))}   # spec 043, F5
 
@@ -307,15 +358,15 @@ def collect(conn: sqlite3.Connection, database: str, token: str | None, request_
                  "LEF-teksten (de maatstaf):\n" + _lef_plain(s["code"])]
         if s["code"] in extra:
             lines.append(f"Waar de beoordelaar bij {s['code']} in het bijzonder op wil letten:\n{extra[s['code']]}")
-        # F36: earlier assessments and feedback can be shortened (oldest first): a full and a short form.
-        # Spec 067, F8: only those of the current semester, so the AI compares with the previous one.
-        earlier = [{"full": f"- niveau {e['level']} op {e['date']} door {e['author']} ({e['role']}): "
-                            f"{_plain(e['text']) or '(geen tekst)'}",
-                    "short": f"- niveau {e['level']} op {e['date']} door {e['author']} ({e['role']}): (tekst weggelaten)"}
-                   for e in s["earlier_in_period"]]
-        # Spec 067, F10: only the evidence the student tags, in the order of tagging, and the feedback on it
+        # F36: earlier evaluations and feedback can be shortened (oldest first): a full and a short form.
+        # Spec 075, F1 (was spec 067, F8): the earlier evaluations of this skill in the current semester,
+        # each with the self-evaluation, the evidence mentioned then and the assessments.
+        earlier = [{"full": _earlier_text(e, short=False), "short": _earlier_text(e, short=True)}
+                   for e in s["earlier_evaluations"]]
+        # Spec 067, F10: only the evidence the student tags, in the order of tagging, and the feedback on it;
+        # spec 075, F2: marked when it was mentioned at an earlier evaluation of this skill.
         evidence_line = ("Bewijsstukken die de student bij deze vaardigheid noemt (de inhoud staat verderop):\n" + "\n".join(
-            f"- {e['name']} ({e['kind']}, toegevoegd {e['created']})" for e in s["tagged_evidence"])) \
+            f"- {e['name']} ({e['kind']}, toegevoegd {e['created']}){_used_before(e)}" for e in s["tagged_evidence"])) \
             if s["tagged_evidence"] else "Bewijsstukken die de student bij deze vaardigheid noemt: geen."
         feedback = [{"full": feedback_text[t["id"]], "short": feedback_short[t["id"]]}
                     for t in s["tagged_threads"] if t["id"] in feedback_text]   # newest first
@@ -372,15 +423,51 @@ def collect(conn: sqlite3.Connection, database: str, token: str | None, request_
             "parts": parts, "contents": contents, "images": images, "names_only": names_only, "counts": counts}
 
 
+def _level_words(level) -> str:
+    return "niet aangegeven" if level is None or level == "" else f"niveau {level}"
+
+
+def _earlier_text(e: dict, short: bool) -> str:
+    """Spec 075, F1, F4: one earlier evaluation as text; `short` without the texts of the
+    self-evaluation and the assessments (F36), but with the evidence mentioned then."""
+    omitted = "(tekst weggelaten)"
+    if e["request_id"] is None:   # an assessment without a request
+        a = e["assessments"][0]
+        return (f"- Beoordeling zonder evaluatieverzoek, {_level_words(a['level'])} op {a['date']} door {a['author']} "
+                f"({a['role']}): {omitted if short else _plain(a['raw']) or '(geen tekst)'}")
+    lines = [f'- Evaluatie "{e["title"]}" van {e["date"]}' + (f" ({e['status']})" if e["status"] else "") + ":"]
+    if e["self_text"] is not None:
+        lines.append(f"  Zelfevaluatie (de student vroeg {_level_words(e['claimed'])}): "
+                     + (omitted if short else _plain(e["self_text"]) or "(geen tekst)"))
+    lines.append("  Bewijsstukken die de student toen noemde: "
+                 + (", ".join(x["name"] for x in e["evidence"]) if e["evidence"] else "geen") + ".")
+    for a in e["assessments"]:
+        lines.append(f"  Beoordeling, {_level_words(a['level'])} op {a['date']} door {a['author']} ({a['role']}): "
+                     + (omitted if short else _plain(a["raw"]) or "(geen tekst)"))
+    if not e["assessments"]:
+        lines.append("  Beoordeling: nog geen.")
+    return "\n".join(lines)
+
+
+def _used_before(e: dict) -> str:
+    """Spec 075, F2: the mark behind evidence mentioned at an earlier evaluation of this skill."""
+    if not e.get("used_before"):
+        return ""
+    text = "; ook genoemd bij " + ", ".join(f"evaluatie '{u['title']}' van {u['date']}" for u in e["used_before"])
+    if e.get("changed_after"):
+        text += f"; gewijzigd na die evaluatie, op {e['changed_after']}"
+    return text
+
+
 def _section(part: dict, shortened: set) -> str:
-    """One skill as text; the earlier assessments and feedback in `shortened` ((kind, index)) only
-    with who, role and date (F36)."""
+    """One skill as text; the earlier evaluations and feedback in `shortened` ((kind, index)) without
+    their texts (F36)."""
     lines = list(part["core"])
     if part["earlier"]:
-        lines.append("Eerdere beoordelingen dit semester (nieuwste eerst):\n" + "\n".join(
+        lines.append("Eerdere evaluaties van deze vaardigheid dit semester (nieuwste eerst):\n" + "\n".join(
             e["short"] if ("earlier", i) in shortened else e["full"] for i, e in enumerate(part["earlier"])))
     else:
-        lines.append("Eerdere beoordelingen dit semester: geen.")
+        lines.append("Eerdere evaluaties van deze vaardigheid dit semester: geen.")
     lines.append(part["evidence"])
     if part["feedback"]:
         lines.append("Feedbackvragen, opmerkingen en reacties op deze bewijsstukken:\n" + "\n".join(

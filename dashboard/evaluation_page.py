@@ -19,6 +19,9 @@ from .requests_to_review import OPEN_STATUSES, waiting_text
 from .skills import CATEGORY, NAMES, PRODUCT_SKILLS, SKILLS
 
 _SPAN = re.compile(r"<span\b[^>]*>", re.IGNORECASE)
+# The status of a request in words (export, spec 058; the AI, spec 075).
+STATUS_TEXT = {"not_started": "open, nog niet begonnen", "in_progress": "open, in behandeling", "scored": "beoordeeld",
+               "denied": "geweigerd", "not_scored": "nog niet beoordeeld"}
 _DATA_ID = re.compile(r'data-id="(\d+)"')
 _DATA_LABEL = re.compile(r'data-label="([^"]*)"')
 
@@ -140,6 +143,50 @@ def build(conn: sqlite3.Connection, request_id: int, today: date, start: date, e
             "no_skills": no_skills, "mentions": mentions, "editable": editable, "draft": draft, "extras": extras}
 
 
+def _earlier_evaluations(conn, student_id: int, code: str, request_id: int, start: date, end: date,
+                         until: date | None, show) -> list[dict]:
+    """Spec 075, F1: the earlier evaluations of one skill in the semester, newest first: per other
+    request the self-evaluation, the evidence the student mentioned in it or in the note and own general
+    comment of that request (as spec 067, F10), and the assessments. An assessment without a request
+    is an evaluation of its own. Only those up to `until` (the day of the current self-evaluation)."""
+    groups: dict = {}
+    for r in conn.execute("SELECT * FROM evaluations WHERE student_id = ? AND skill = ? "
+                          "AND (review_request_id IS NULL OR review_request_id != ?) ORDER BY date, id",
+                          (student_id, code, request_id)):
+        key = ("r", r["review_request_id"]) if r["review_request_id"] is not None else ("e", r["id"])
+        groups.setdefault(key, []).append(dict(r))
+    result = []
+    for (kind, key), rows in groups.items():
+        self_row = next((r for r in rows if r["kind"] == "self"), None)
+        day = _day(self_row["date"]) if self_row else min((d for r in rows if (d := _day(r["date"]))), default=None)
+        if day is None or not start <= day <= end or (until and day > until):
+            continue
+        texts = [self_row["text"]] if self_row else []
+        if kind == "r":
+            note = conn.execute("SELECT note FROM request_notes WHERE review_request_id = ? AND student_id = ?",
+                                (key, student_id)).fetchone() \
+                or conn.execute("SELECT note FROM received_requests WHERE review_request_id = ?", (key,)).fetchone()
+            texts.append(note["note"] if note else None)
+            texts += [c["text"] for c in conn.execute(
+                "SELECT text FROM review_comments WHERE review_request_id = ? AND student_id = ? AND role = 'self'",
+                (key, student_id))]
+        evidence = []
+        for evidence_id, label in mentions_in_order(texts):
+            item = conn.execute("SELECT name FROM evidence_items WHERE student_id = ? AND evidence_id = ?",
+                                (student_id, evidence_id)).fetchone()
+            evidence.append({"id": evidence_id, "name": (item["name"] if item else "") or label or "Bewijsstuk"})
+        result.append({
+            "request_id": key if kind == "r" else None, "day": day, "date": _nl(day),
+            "title": next((r["review_request_title"] for r in rows if r["review_request_title"]), "") or "Evaluatieverzoek",
+            "status": STATUS_TEXT.get(rows[0]["review_request_status"] or "", "") if kind == "r" else "",
+            "claimed": _level(self_row["level"]) if self_row else None,
+            "self_text": self_row["text"] or "" if self_row else None,
+            "evidence": evidence, "evidence_ids": {e["id"] for e in evidence},
+            "assessments": [show(r) | {"raw": r["text"] or ""} for r in reversed(rows) if r["kind"] == "assessed"]})
+    result.sort(key=lambda p: p["day"], reverse=True)
+    return result
+
+
 def _skill(conn, student_id: int, code: str, rows: list[dict], request_id: int, start: date, end: date,
            mentioned: set[int], mention, shared: list[tuple[int, str]] = ()) -> dict:
     staff = _staff(conn)
@@ -159,6 +206,9 @@ def _skill(conn, student_id: int, code: str, rows: list[dict], request_id: int, 
         return {"author": r["assessor"] or "Onbekend", "role": _role(r["assessor"], code, staff), "level": r["level"],
                 "date": _nl(_day(r["date"])), "title": r["review_request_title"] or "",
                 "text": safe_html(r["text"] or "", mention)}
+
+    previous = _earlier_evaluations(conn, student_id, code, request_id, start, end,
+                                    _day(self_row["date"]) if self_row else None, show)   # spec 075, F1
 
     evidence, ids = [], []
     for item in conn.execute("SELECT * FROM evidence_items WHERE student_id = ? ORDER BY created_at DESC, evidence_id DESC",
@@ -209,6 +259,13 @@ def _skill(conn, student_id: int, code: str, rows: list[dict], request_id: int, 
                                "kind": KINDS.get(item["kind"], item["kind"] or "onbekend") if item else "onbekend",
                                "raw_kind": (item["kind"] or "") if item else "",
                                "created": _nl(created) if created else "onbekend"}
+        # Spec 075, F2: mentioned before at an earlier evaluation of this skill, and changed since?
+        uses = [p for p in previous if p["request_id"] is not None and evidence_id in p["evidence_ids"]]
+        if uses:
+            last = max(p["day"] for p in uses)
+            changed = _local_day(item["updated_at"]) if item and item["updated_at"] else None
+            tagged[evidence_id]["used_before"] = [{"title": p["title"], "date": p["date"]} for p in uses]
+            tagged[evidence_id]["changed_after"] = _nl(changed) if changed and changed > last else ""
     tagged_threads = sorted(
         ({"id": r["comment_id"], "is_request": r["kind"] == "feedback_request", "replies": len(r["from_others"]),
           "sort": (r["created_at"], r["comment_id"])}
@@ -225,6 +282,7 @@ def _skill(conn, student_id: int, code: str, rows: list[dict], request_id: int, 
         "earlier": [show(r) for r in earlier],
         # Spec 067, F8: for the AI only the earlier assessments of the current semester
         "earlier_in_period": [show(r) for r in earlier if (d := _day(r["date"])) and start <= d <= end],
+        "earlier_evaluations": previous,   # spec 075, F1: for the AI, whole evaluations
         "last_assessed": _nl(last_assessed) if last_assessed else "",
         "lef_claimed": lef.level_text(code, claimed),
         "lef_current": lef.level_text(code, current) if current != claimed else None,

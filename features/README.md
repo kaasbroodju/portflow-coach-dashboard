@@ -142,6 +142,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 072 | [Tribe als standaardveld](072-tribe/spec.md) | `in bouw` |
 | 073 | [Beoordeling als concept naar Portflow sturen](073-concept-naar-portflow/spec.md) | `in bouw` |
 | 074 | [Naar Portflow: controleren en dan als concept versturen, bewerken of indienen](074-naar-portflow/spec.md) | `in bouw` |
+| 075 | [Eerdere evaluaties mee naar de AI, met eerder gebruikt bewijs](075-eerdere-evaluaties-naar-ai/spec.md) | `in bouw` (issue #22) |
 
 ## Kandidaten
 
