@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from .overview import WHO_DEFAULT, who_options
 from .progress import panel_args
 from .requests_to_review import OPEN_STATUSES, waiting_text
-from .skills import CATEGORY, NAMES, SKILLS
+from .skills import CATEGORY, NAMES
 
 
 def _name(cells: dict, code: str) -> str:
@@ -24,10 +24,10 @@ def _name(cells: dict, code: str) -> str:
 
 
 def _category(row: dict, code: str) -> str:
-    """Spec 076: the category of a skill in the student's set; a skill without one counts as personal."""
+    """Spec 076: the category of a skill in the student's set; a skill without one is "other" (neutral)."""
     skill_set = row.get("skill_set")
     category = skill_set.categories.get(code) if skill_set is not None else CATEGORY.get(code)
-    return category or CATEGORY.get(code) or "personal"
+    return category or CATEGORY.get(code) or "other"
 
 S_WHO = "evaluations_who"   # F2: the choice of Evaluaties, apart from Overzicht
 # Spec 051: the kinds in the week charts that can be switched off, one choice for every chart.
@@ -103,7 +103,7 @@ SWARM_WIDTH = 1000      # the width of the SVG viewBox; the SVG scales to the ca
 SWARM_RADIUS = 5
 SWARM_GAP = 1           # room between two dots
 SWARM_LABELS = 34       # room below the swarm for the week labels
-_CATEGORY_ORDER = {"product": 0, "social": 1, "personal": 2}
+_CATEGORY_ORDER = {"product": 0, "social": 1, "personal": 2, "other": 3}
 
 
 def _place(dots: list[dict]) -> None:
@@ -303,25 +303,30 @@ def student_open_requests(conn: sqlite3.Connection, row: dict, today: date) -> l
     return sorted(result, key=lambda r: (r["date"] or "~", r["title"]))
 
 
-def student_assessed_requests(conn: sqlite3.Connection, student_id: int, start: date, end: date) -> list[dict]:
+def student_assessed_requests(conn: sqlite3.Connection, student_id: int, start: date, end: date,
+                              skill_set=None) -> list[dict]:
     """Spec 032, F7: the review requests of the student assessed in the period, newest assessment
     first; per skill the level, who and when. Assessments of an excluded assessor stay hidden
     (voortgangsregels.md#welke-evaluaties-tellen); one that does not count otherwise (no level, or
-    the request not scored as a whole) is shown with "telt niet mee"."""
+    the request not scored as a whole) is shown with "telt niet mee". Spec 076, F9: the skills of the
+    student's set; a self-assessment only at a set that shows the levels one after another."""
+    from . import skill_sets
     from .portflow_connection import S_USER_NAME
     from .progress import full_assessment_requests, normalize_name, not_counted_reason
+    skill_set = skill_set or skill_sets.of_student(conn, student_id)
+    codes = skill_set.codes
     excluded = {r[0] for r in conn.execute("SELECT name_key FROM excluded_assessors")}
     me = normalize_name(next((r[0] for r in conn.execute("SELECT value FROM settings WHERE key = ?", (S_USER_NAME,))), ""))
     rows = [dict(r) for r in conn.execute(
         "SELECT * FROM evaluations WHERE student_id = ? AND review_request_id IS NOT NULL ORDER BY date, id", (student_id,))]
-    self_assessments = full_assessment_requests(rows)
+    self_assessments = full_assessment_requests(rows, codes) if not skill_set.per_moment else set()
     submitted = {}
     for r in rows:
         if r["kind"] == "self" and r["date"]:
             submitted.setdefault(r["review_request_id"], r["date"])
     grouped: dict[int, dict] = {}
     for r in rows:
-        if r["kind"] != "assessed" or r["skill"] not in SKILLS or normalize_name(r["assessor"]) in excluded:
+        if r["kind"] != "assessed" or r["skill"] not in codes or normalize_name(r["assessor"]) in excluded:
             continue
         day = _day(r["date"] or "")
         if day is None or not start <= day <= end:
@@ -331,17 +336,20 @@ def student_assessed_requests(conn: sqlite3.Connection, student_id: int, start: 
             "skills": {}, "assessed": day})
         item["assessed"] = max(item["assessed"], day)
         item["skills"][r["skill"]] = {
-            "code": r["skill"], "level": r["level"] if r["level"] not in (None, "") else None,
+            "code": r["skill"], "name": skill_set.names.get(r["skill"], r["skill"]),
+            "category": skill_set.categories.get(r["skill"], ""),
+            "level": r["level"] if r["level"] not in (None, "") else None,
+            "short": skill_set.abbreviations.get((r["level"] or "").casefold(), r["level"]) if r["level"] else None,
             "assessor": r["assessor"] or "Onbekend", "by_me": bool(me) and normalize_name(r["assessor"]) == me,
             # spec 059, F2: a self-assessment is one line "Assessment", without "telt niet mee"
-            "counts": not_counted_reason(r, excluded, start, end, self_assessments) in (None, "zelfassessment")}
+            "counts": not_counted_reason(r, excluded, start, end, self_assessments, codes) in (None, "zelfassessment")}
     result = []
     for item in grouped.values():
-        skills = [item["skills"][c] for c in SKILLS if c in item["skills"]]
+        skills = [item["skills"][c] for c in codes if c in item["skills"]]
         sent = _day(submitted.get(item["request_id"]) or "")
         result.append({
             "request_id": item["request_id"], "title": item["title"], "skills": skills,
-            "full_assessment": len(skills) == len(SKILLS),
+            "full_assessment": item["request_id"] in self_assessments,
             "assessors": list(dict.fromkeys(s["assessor"] for s in skills)),
             "by_me": any(s["by_me"] for s in skills),
             "assessed": item["assessed"], "assessed_text": _nl_date(item["assessed"]),
@@ -349,15 +357,21 @@ def student_assessed_requests(conn: sqlite3.Connection, student_id: int, start: 
     return sorted(result, key=lambda r: (r["assessed"], r["request_id"]), reverse=True)
 
 
-def student_self_assessment(conn: sqlite3.Connection, student_id: int, start: date, end: date) -> dict | None:
+def student_self_assessment(conn: sqlite3.Connection, student_id: int, start: date, end: date,
+                            skill_set=None) -> dict | None:
     """Spec 059, F3-F5: the newest self-assessment the student handed in in the period, with per
     skill the level the student chose and the level the assessor gave (the newest one, not of an
-    excluded assessor). None when there is none."""
+    excluded assessor). None when there is none, and at a set with a place per peilmoment (spec 076, F8)."""
+    from . import skill_sets
     from .progress import full_assessment_requests, normalize_name
+    skill_set = skill_set or skill_sets.of_student(conn, student_id)
+    if skill_set.per_moment:
+        return None
+    codes = skill_set.codes
     excluded = {r[0] for r in conn.execute("SELECT name_key FROM excluded_assessors")}
     rows = [dict(r) for r in conn.execute(
         "SELECT * FROM evaluations WHERE student_id = ? AND review_request_id IS NOT NULL ORDER BY date, id", (student_id,))]
-    found = full_assessment_requests(rows)
+    found = full_assessment_requests(rows, codes)
     candidates = []
     for rid in found:
         own = [r for r in rows if r["review_request_id"] == rid]
@@ -370,14 +384,14 @@ def student_self_assessment(conn: sqlite3.Connection, student_id: int, start: da
         return None
     handed_in, rid, own = max(candidates, key=lambda c: (c[0], c[1]))
     skills = {}
-    for code in SKILLS:
+    for code in codes:
         chosen = [r for r in own if r["kind"] == "self" and r["skill"] == code]
         given = [r for r in own if r["kind"] == "assessed" and r["skill"] == code
                  and normalize_name(r["assessor"]) not in excluded and r["level"] not in (None, "")]
         mine = chosen[-1]["level"] if chosen and chosen[-1]["level"] not in (None, "") else None
         theirs = given[-1] if given else None
         level = theirs["level"] if theirs else None
-        tip = f"{NAMES[code]}: student koos {'niveau ' + mine if mine is not None else 'geen niveau'}"
+        tip = f"{skill_set.names.get(code, code)}: student koos {'niveau ' + mine if mine is not None else 'geen niveau'}"
         if theirs:
             tip += f", {theirs['assessor'] or 'de beoordelaar'} gaf niveau {level}"
         skills[code] = {"code": code, "self": mine, "assessed": level, "tip": tip,

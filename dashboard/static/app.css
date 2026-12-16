@@ -1003,6 +1003,7 @@ html.js .noscript-hint { display: none; }
 .skill-code.skill-product { background: #e1e5ee; color: #3d4a68; }    /* #909DB9 */
 .skill-code.skill-social { background: #e6eadf; color: #4a5636; }     /* #A6B392 */
 .skill-code.skill-personal { background: #f2e5da; color: #74482b; }   /* #CBA084 */
+.skill-code.skill-other { background: #ebebe8; color: #4a4a45; }   /* spec 076: a skill without a category */
 .to-review-date { color: var(--text-muted); font-size: 13px; }
 .to-review-waiting { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* Spec 052, F4: Te beoordelen door collega has a column "bij …" */
@@ -1086,6 +1087,7 @@ a.user-menu-item { text-decoration: none; }
 .skill-product { background: #c3cbdc; }
 .skill-social { background: #cdd6bf; }
 .skill-personal { background: #e3c7b3; }
+.skill-other { background: #d6d6d0; }
 .skill-pending { background: var(--me-bar); color: #fff; }
 .skill-pending_other { background: var(--other-bar); color: #fff; }   /* spec 046, F7 */
 .timeline-swatch.skill-product, .timeline-swatch.skill-social, .timeline-swatch.skill-personal, .timeline-swatch.skill-pending, .timeline-swatch.skill-pending_other { height: 12px; }
@@ -1212,6 +1214,7 @@ a.button.is-disabled { opacity: 0.5; pointer-events: none; }
 .swarm-product { fill: #909db9; background: #909db9; }
 .swarm-social { fill: #a6b392; background: #a6b392; }
 .swarm-personal { fill: #cba084; background: #cba084; }
+.swarm-other { fill: #a3a39b; background: #a3a39b; }
 .swarm-link { cursor: pointer; }
 .swarm-link:hover .swarm-dot, .swarm-link:focus-visible .swarm-dot, .swarm-dot:focus-visible { stroke: var(--text); stroke-width: 2; outline: none; }
 .swarm-swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; vertical-align: -1px; }
@@ -1909,3 +1912,6 @@ label.att-pick-row:hover { background: #f4f6f1; }
 .set-legend { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-muted); }
 .set-legend b { color: var(--text); }
 .compact-set-title { margin-top: 18px; }
+.outcome-text { margin: 0 0 10px; font-size: 13px; }
+.outcome-text summary { cursor: pointer; color: var(--text-muted); }
+.outcome-text p { margin: 6px 0 0; }

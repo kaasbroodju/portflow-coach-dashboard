@@ -12,7 +12,7 @@ import re
 import sqlite3
 import unicodedata
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 from .skills import CATEGORY as LEF_CATEGORY, NAMES as LEF_NAMES, SKILLS as LEF_CODES, make_matcher
@@ -26,6 +26,7 @@ DISPLAYS = [(LEVELS, "Niveaus achter elkaar", "zoals 1/2"), (MOMENTS, "Een plek 
 CATEGORIES = [("", "Geen"), ("product", "Productvaardigheid"), ("social", "Sociale vaardigheid"),
               ("personal", "Persoonsvormende vaardigheid")]
 CATEGORY_KEYS = {key for key, _ in CATEGORIES}
+CATEGORY_BY_LABEL = {"product": "product", "sociaal": "social", "persoonsvormend": "personal"}
 MANUAL, TEMPLATE, DEFAULT = "manual", "template", "default"   # where a student's set comes from
 
 
@@ -73,11 +74,102 @@ class SkillSet:
     def has_template(self, name: str | None) -> bool:
         return template_key(name) in {template_key(t) for t in self.templates}
 
+    # Assessing (spec 076, F9): a level is chosen as a number; LEF 0-4, named levels by their place.
+
+    @property
+    def choices(self) -> list[tuple[int, str]]:
+        """The levels to choose from when assessing, low to high: (number, title)."""
+        if self.levels:
+            return [(i, label) for i, (label, _) in enumerate(self.levels)]
+        return [(0, "Startniveau")] + [(i, str(i)) for i in range(1, 5)]
+
+    def portflow_label(self, number: int) -> str | None:
+        """The label of a chosen level in Portflow's level set ("Startniveau", "1" or "Op niveau")."""
+        if self.levels:
+            return self.levels[number][0] if 0 <= number < len(self.levels) else None
+        return "Startniveau" if number == 0 else str(number) if 1 <= number <= 4 else None
+
+    def number_of(self, level: str | None) -> int | None:
+        """The number of a stored level ('2' -> 2, 'Op niveau' -> 2 at Afstuderen), or None."""
+        if level in (None, ""):
+            return None
+        if self.levels:
+            rank = self.level_order.get(level.casefold())
+            return rank if rank is not None and rank >= 0 else None
+        return int(level) if level.isdigit() else None
+
+    def level_name(self, number: int | None) -> int | str | None:
+        """A chosen level as shown: the number at LEF (2), the name at named levels ('Op niveau')."""
+        if number is None:
+            return None
+        return self.portflow_label(number) if self.levels else number
+
+    @property
+    def lef_levels(self) -> bool:
+        """True for the LEF levels (startniveau and 1-4), where the LEF texts are the measure."""
+        return not self.levels
+
+    def assessor(self, code: str) -> str:
+        """Who assesses a skill: the guild master a product skill, the coach a social or personal one,
+        otherwise the examiner (afstuderen, a place per peilmoment) or "beoordelaar"."""
+        category = self.categories.get(code)
+        if category == "product":
+            return "gildemeester"
+        if category in ("social", "personal"):
+            return "coach"
+        return "examinator" if self.per_moment else "beoordelaar"
+
 
 def lef_set() -> SkillSet:
     """The ten LEF skills of Open-ICT, as before spec 076: the fallback without sets in the database."""
     return SkillSet(None, "Open-ICT", list(LEF_CODES), dict(LEF_NAMES), dict(LEF_CATEGORY), program=True,
                     is_default=True)
+
+
+def of_student(conn: sqlite3.Connection, student_id: int | None) -> SkillSet:
+    """F5: the set of one student; the default set for an unknown student."""
+    sets = load_sets(conn)
+    entry = student_sets(conn, sets).get(student_id) if student_id is not None else None
+    return entry[0] if entry else default_set(sets)
+
+
+@lru_cache(maxsize=1)
+def _graduation_texts() -> dict[str, dict[str, str]]:
+    """Per vermogen (LU1 ...) the text and the indicators, literally from docs/leeruitkomsten-afstuderen.md."""
+    try:
+        lines = GRADUATION_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return {}
+    result: dict[str, dict[str, list[str]]] = {}
+    part, code = None, None
+    for line in lines:
+        heading = re.match(r"^(#{2,3}) (LU\d) – ", line)
+        if line.startswith("## ") and not heading:
+            part, code = ("indicators" if line.startswith("## Indicatoren") else None), None
+            continue
+        if heading:
+            code = heading.group(2)
+            part = "text" if heading.group(1) == "##" else ("indicators" if part == "indicators" else None)
+            continue
+        if line.startswith("### "):
+            code = None
+            continue
+        if code and part and not line.startswith("<a id="):
+            result.setdefault(code, {}).setdefault(part, []).append(line)
+    return {c: {k: "\n".join(v).strip() for k, v in parts.items()} for c, parts in result.items()}
+
+
+def description(code: str) -> str:
+    """F9: what a skill is about: the LEF intro (OC ... RE) or the text of a vermogen (LU1 ... LU5)."""
+    if code in LEF_NAMES:
+        from . import lef
+        return lef.intro(code)
+    return _graduation_texts().get(code, {}).get("text", "")
+
+
+def indicators(code: str) -> str:
+    """F9: the possible evidence of a vermogen (docs/leeruitkomsten-afstuderen.md, Indicatoren)."""
+    return _graduation_texts().get(code, {}).get("indicators", "")
 
 
 def template_key(name: str | None) -> str:
@@ -146,6 +238,11 @@ def supplied_sets() -> list[SkillSet]:
         if cells[1].casefold() == "afstuderen":
             codes, names = _graduation_skills()
             categories = {}
+        elif cells[1].casefold() == "eigen":   # the table "Eigen vaardigheden"
+            own = [row for row in _table(text, "Eigen vaardigheden") if len(row) >= 3 and row[0] == name]
+            codes = [row[1] for row in own]
+            names = {row[1]: row[2] for row in own}
+            categories = {row[1]: CATEGORY_BY_LABEL.get(row[3].casefold(), "") for row in own if len(row) > 3}
         else:
             codes, names, categories = list(LEF_CODES), dict(LEF_NAMES), dict(LEF_CATEGORY)
         levels = []

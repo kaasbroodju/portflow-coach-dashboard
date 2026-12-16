@@ -19,8 +19,7 @@ from . import evidence as evidence_data, feedback, markdown_text, notes as note_
 from .evaluation_page import STATUS_TEXT, mentioned_ids
 from .evaluation_panel import _role as dashboard_role, _staff as dashboard_staff
 from .evidence_files import files_of
-from .portflow_fetch import parse_feedback_item, request_skills
-from .skills import CATEGORY, NAMES, SKILLS, skill_for_goal_name
+from .portflow_fetch import parse_feedback_item, request_goal_names
 from .version import VERSION
 
 NAME_LIMIT = 60   # technical requirement: short paths (Windows)
@@ -115,6 +114,10 @@ class Model:
         self.excluded = {progress.normalize_name(r[0]) for r in conn.execute("SELECT name_key FROM excluded_assessors")}
         self.staff = dashboard_staff(conn)
         self.row = next(r for r in overview.student_rows(conn, snapshot["today"]) if r["id"] == sid)
+        self.skill_set = self.row["skill_set"]   # spec 076, F9: the skills of the student's set
+        self.codes = list(self.skill_set.codes)
+        self.names = {c: self.skill_set.names.get(c, c) for c in self.codes}
+        self.categories = {c: self.skill_set.categories.get(c, "") for c in self.codes}
         self.student = self._student(student)
         # Spec 058, F15: the notes made in the period, if the user chose to take them along.
         self.notes = note_data.in_period(conn, sid, self.start, self.end) if snapshot.get("notes") else None
@@ -144,16 +147,17 @@ class Model:
                 "portflow_user_id": student["portflow_user_id"]}
 
     def _goals(self) -> None:
-        """F13: the ten skills always, in their fixed order; other goals after them (kept or not in _finish)."""
+        """F13: the skills of the student's set always, in their order (spec 076); other goals after them
+        (kept or not in _finish)."""
         self.goals: dict[str, dict] = {}
         self.goal_of: dict[tuple[int, int], str] = {}
-        for code in SKILLS:
-            self.goals[code] = {"key": code, "code": code, "name": NAMES[code], "skill": True,
-                                "category": CATEGORY[code], "entries": [], "evidence": []}
+        for code in self.codes:
+            self.goals[code] = {"key": code, "code": code, "name": self.names[code], "skill": True,
+                                "category": self.categories[code], "entries": [], "evidence": []}
         for p in self.s["portfolios"]:
             for g in p["goals"]:
                 name = " ".join(str(g.get("name") or "").split())
-                code = skill_for_goal_name(name)
+                code = self.skill_set.match(name)
                 key = code or "goal:" + name.casefold()
                 if key not in self.goals:
                     short, rest = goal_parts(name)
@@ -222,17 +226,22 @@ class Model:
         for goal in self.goals.values():
             goal["entries"].sort(key=lambda e: (e["day"] or date.min, e["kind"] != "self"))
         for r in self.requests.values():
-            skills = {e["goal"] for e in r["entries"] if e["kind"] == "self"} | set(request_skills(r["results"]))
-            r["full"] = set(SKILLS) <= skills   # F18: as the dashboard recognises a full assessment
+            skills = {e["goal"] for e in r["entries"] if e["kind"] == "self"} | set(self._request_codes(r["results"]))
+            # F18: as the dashboard recognises a full assessment (spec 076, F8: not per peilmoment)
+            r["full"] = not self.skill_set.per_moment and set(self.codes) <= skills
             if r["full"]:   # spec 059, F2: the final levels of a self-assessment do not count as evaluations
                 for e in r["entries"]:
                     if e["counts"]:
                         e["counts"], e["reason"] = False, "zelfassessment"
-            keys = {e["goal"] for e in r["entries"]} | set(request_skills(r["results"]))
+            keys = {e["goal"] for e in r["entries"]} | set(self._request_codes(r["results"]))
             for c in (r["results"] or {}).get("criteria") or []:
-                if isinstance(c, dict) and c.get("excluded") is not True and not skill_for_goal_name(c.get("name")):
+                if isinstance(c, dict) and c.get("excluded") is not True and not self.skill_set.match(c.get("name")):
                     keys.add("goal:" + " ".join(str(c.get("name") or "").split()).casefold())
             r["goals"] = [k for k in self.goals if k in keys]
+
+    def _request_codes(self, results) -> list[str]:
+        """The skills of the student's set that an open request asks about (its criteria)."""
+        return [code for code in (self.skill_set.match(n) for n in request_goal_names(results)) if code]
 
     def _role(self, row: dict, goal: dict, rid: int | None) -> str:
         """The role of an assessor: Coaches and Gildemeesters first, then the role in Portflow."""
@@ -338,7 +347,7 @@ class Model:
         for goal in item.get("goals") or []:
             key = self.goal_of.get((item["portfolio_id"], goal.get("id")))
             if key is None:
-                code = skill_for_goal_name(goal.get("name"))
+                code = self.skill_set.match(goal.get("name"))
                 key = code or "goal:" + " ".join(str(goal.get("name") or "").split()).casefold()
                 if key not in self.goals:
                     short, rest = goal_parts(goal.get("name") or "")
@@ -402,7 +411,7 @@ class Model:
     def check(self) -> dict | None:
         """F12: the assessment programme of the student's semester, computed like the dashboard."""
         row = self.student["semester_row"]
-        if not row:
+        if not row or not self.skill_set.program:   # spec 076, F8: only the toetsprogramma of Open-ICT
             return None
         result = progress.semester_check(self.row["progress"].cells, row["min_level"], row["kpm_level"])
         return dict(result, min_level=row["min_level"], kpm_level=row["kpm_level"]) if result else None
@@ -427,7 +436,7 @@ class Model:
         env = environment()
         common = {"m": self, "s": self.student, "version": VERSION, "made": self.s["made_at"],
                   "made_by": self.s["made_by"], "period": self.period_text(), "nl": nl, "size_text": size_text,
-                  "skill_names": NAMES, "category": CATEGORY, "skills": SKILLS, "status_text": STATUS_TEXT,
+                  "skill_names": self.names, "category": self.categories, "skills": self.codes, "status_text": STATUS_TEXT,
                   "level_class": LEVEL_CLASS}
         yield "index.html", env.get_template("index.html").render(common, **self._page(""), **self._index())
         loose = {"key": "", "code": None, "name": NOT_LINKED, "label": NOT_LINKED, "skill": False, "entries": [],

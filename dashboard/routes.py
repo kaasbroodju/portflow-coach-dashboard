@@ -498,8 +498,8 @@ def student_page(student_id: int):
         weeks=weeks, tallest=max((len(w["blocks"]) for w in weeks), default=0),
         period=f"{timeline.long_date(start)} – {timeline.long_date(end)}", period_saved=period_saved,
         requests=timeline.student_open_requests(conn, row, date.today()),
-        assessed=timeline.student_assessed_requests(conn, student_id, start, end),   # F7
-        self_assessment=timeline.student_self_assessment(conn, student_id, start, end),   # spec 059, F3
+        assessed=timeline.student_assessed_requests(conn, student_id, start, end, row["skill_set"]),   # F7
+        self_assessment=timeline.student_self_assessment(conn, student_id, start, end, row["skill_set"]),   # spec 059, F3
         show_self_assessment=True,
         edit_url=url_for("pages.student_edit_page", student_id=student_id, terug=request.full_path.rstrip("?")),
         export_connected=bool(current_app.extensions["portflow"].token),   # spec 054, F2
@@ -583,7 +583,7 @@ def save_review_draft(request_id: int):
         abort(404)
     if not data["editable"]:   # F11: only a request that is open to the user
         abort(409)
-    review_drafts.save(conn, request_id, review_drafts.from_form(data["codes"], request.form))
+    review_drafts.save(conn, request_id, review_drafts.from_form(data["codes"], request.form, len(data["skill_set"].choices)))
     if review_drafts.GENERAL_FIELD in request.form:   # spec 073, F0
         review_drafts.save_general(conn, request_id, request.form[review_drafts.GENERAL_FIELD])
     if request.headers.get("X-Requested-With") == "fetch":
@@ -601,7 +601,7 @@ def _editable_request(request_id: int) -> tuple:
         abort(404)
     if not data["editable"]:   # F1: only a request that is open to the user
         abort(409)
-    review_drafts.save(conn, request_id, review_drafts.from_form(data["codes"], request.form))   # what is on the screen
+    review_drafts.save(conn, request_id, review_drafts.from_form(data["codes"], request.form, len(data["skill_set"].choices)))   # what is on the screen
     if review_drafts.GENERAL_FIELD in request.form:
         review_drafts.save_general(conn, request_id, request.form[review_drafts.GENERAL_FIELD])
     return conn, data
@@ -613,10 +613,13 @@ def review_summary(request_id: int):
     with (F6). Sends nothing."""
     conn, data = _editable_request(request_id)
     connection = current_app.extensions["portflow"]
-    skills = [{"code": s["code"], "name": s["name"], "claimed": s["claimed"]} for s in data["skills"]]
+    lef_levels = data["skill_set"].lef_levels   # spec 076: a named level as its name
+    skills = [{"code": s["code"], "name": s["name"], "claimed": s["claimed"] if lef_levels else s["claimed_text"]}
+              for s in data["skills"]]
     role = portflow_send.submit_role(conn, data["request"]["student_id"], connection.user_name)
     try:
-        return jsonify(portflow_send.summary(conn, request_id, connection.token, skills, role=role))
+        return jsonify(portflow_send.summary(conn, request_id, connection.token, skills, role=role,
+                                             skill_set=data["skill_set"]))
     except portflow_send.SendError as error:
         if error.unauthorized:
             connection.mark_unauthorized()
@@ -652,7 +655,7 @@ def send_review_draft(request_id: int):
     role = portflow_send.submit_role(conn, data["request"]["student_id"], connection.user_name)
     try:
         result = portflow_send.send(conn, request_id, connection.token, overwrite, action=action,
-                                    role=role if action == "indienen" else None)
+                                    role=role if action == "indienen" else None, skill_set=data["skill_set"])
     except portflow_send.SendError as error:
         if error.unauthorized:
             connection.mark_unauthorized()

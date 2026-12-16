@@ -214,3 +214,116 @@ class PagesTest(SetsTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SoftwareDevelopmentTest(SetsTestCase):
+    """V2 (2026-12-16): seven own goals, in semester 3 and 4 under different names."""
+
+    def test_seven_own_skills_recognised_in_both_semesters(self):
+        s = self.sets()["Software Development"]
+        self.assertEqual(s.codes, ["OND", "ORG", "INT", "ZLV", "AOA", "REA", "MC"])
+        self.assertTrue(s.lef_levels)
+        self.assertFalse(s.program)
+        for name, code in (("SD S3 - Onderzoekend Vermogen", "OND"), ("SD S4 - 1. Onderzoekend vermogen", "OND"),
+                           ("SD S3 - Analyseren, Ontwerpen en Adviseren", "AOA"),
+                           ("SD S4 - 5. Analyseren, Ontwerpen & Adviseren", "AOA"),
+                           ("SD S4 - 6. Realiseren", "REA"), ("SD S3 - Manage & Control", "MC")):
+            self.assertEqual(s.match(name), code, name)
+        self.assertIsNone(s.match("Plannen"))
+        self.assertEqual(s.assessor("REA"), "beoordelaar")
+
+    def test_goal_lands_in_its_column(self):   # F3, acceptance
+        sid = self.add_student("Mila Koster", semester=4)
+        self.add_evaluation(sid, "SD S4 - 6. Realiseren", "2", "2026-10-01")
+        skill_sets.set_student_set(self.conn, sid, self.sets()["Software Development"].id)
+        self.assertEqual(self.conn.execute("SELECT skill FROM evaluations").fetchone()[0], "REA")
+
+
+class GraduationEvaluationTest(SetsTestCase):
+    """F9: assessing, sending, the AI overview and the student page follow the set of the student."""
+
+    def setUp(self):
+        super().setUp()
+        from dashboard import overview
+        self.sid = self.add_student()
+        skill_sets.set_student_set(self.conn, self.sid, self.sets()["Afstuderen Open-ICT"].id)
+        with self.conn:
+            self.conn.execute("INSERT INTO settings (key, value) VALUES ('semester_start', '2026-09-01'), "
+                              "('semester_end', '2027-01-31')")
+            self.conn.execute(
+                "INSERT INTO received_requests (review_request_id, title, student_name, student_portflow_id, "
+                "portfolio_id, status, created_at) VALUES (70, 'Peilmoment 1', 'Fenna de Wit', 11, 101, "
+                "'not_started', '2026-10-01T10:00:00+00:00')")
+        self.conn.execute("UPDATE students SET portflow_user_id = 11 WHERE id = ?", (self.sid,))
+        self.conn.commit()
+        for goal, level in (("LU1 - Onderzoekend vermogen", "Op niveau"), ("LU2 - Organiserend vermogen", "Gestart")):
+            self.add_evaluation(self.sid, goal, level, "2026-10-01", assessor=None, request_id=70, kind="self")
+        with self.conn:
+            self.conn.execute("UPDATE evaluations SET review_request_title = 'Peilmoment 1', "
+                              "review_request_status = 'not_started'")
+        skill_sets.assign_skills(self.conn)
+        self.overview = overview
+
+    def build(self):
+        from dashboard import evaluation_page
+        return evaluation_page.build(self.conn, 70, date(2026, 10, 5), date(2026, 9, 1), date(2027, 1, 31))
+
+    def test_evaluation_page_uses_the_vermogens_and_named_levels(self):
+        data = self.build()
+        self.assertEqual(data["codes"], ["LU1", "LU2"])
+        lu1 = data["skills"][0]
+        self.assertEqual((lu1["name"], lu1["claimed_text"], lu1["lef"], lu1["assessor"]),
+                         ("Onderzoekend vermogen", "Op niveau", False, "examinator"))
+        self.assertEqual([label for _, label in lu1["choices"]],
+                         ["Gestart", "In ontwikkeling", "Op niveau", "Boven niveau"])
+        self.assertTrue(lu1["description"])
+        self.assertTrue(lu1["indicators"])
+        self.assertFalse(data["full_assessment"])
+        html = self.client.get("/evaluaties/70").get_data(as_text=True)
+        self.assertIn("Boven niveau", html)
+        self.assertIn('name="niveau-LU1"', html)
+        self.assertIn("outcome-text", html)
+
+    def test_draft_keeps_a_named_level_by_its_place(self):
+        response = self.client.post("/evaluaties/70/concept", data={"niveau-LU1": "3", "niveau-LU2": "4"},
+                                    headers={"X-Requested-With": "fetch"})
+        self.assertEqual(response.status_code, 204)
+        rows = {r["skill"]: r["level"] for r in self.conn.execute("SELECT * FROM review_drafts")}
+        self.assertEqual(rows, {"LU1": 3})   # LU2: 4 is not a level of this set
+
+    def test_sending_maps_the_level_on_the_portflow_label(self):
+        from dashboard import portflow_send
+        labels = ["Gestart", "In ontwikkeling", "Op niveau", "Boven niveau"]
+        review = {"criteria": [{"id": 1, "name": "LU1 - Onderzoekend vermogen",
+                                "level_set": [{"id": f"l{i}", "label": label} for i, label in enumerate(labels)]}],
+                  "criterion_evaluations": [{"id": 41, "criterion_id": 1, "level": None, "comment": None}]}
+        s = self.sets()["Afstuderen Open-ICT"]
+        fields, remarks = portflow_send.plan(review, {"LU1": {"level": 2, "text": "Onderzoekt goed"}}, "", s)
+        self.assertEqual((fields[0]["label"], fields[0]["level_id"], fields[0]["new_level"]),
+                         ("LU1 Onderzoekend vermogen", "l2", "Op niveau"))
+        self.assertEqual(remarks, [])
+
+    def test_ai_overview_uses_the_learning_outcome_as_measure(self):
+        from dashboard import ai_advice
+        lu1 = self.build()["skills"][0]
+        measure = ai_advice._measure(lu1)
+        self.assertIn("Omschrijving (de maatstaf)", measure)
+        self.assertIn("Indicatoren:", measure)
+        self.assertIn("Gestart, In ontwikkeling, Op niveau, Boven niveau", measure)
+        self.assertNotIn("LEF", measure)
+        answer = {"vaardigheden": [{"code": "LU2", "tekst": "## Samenvatting\nPlant"},
+                                   {"code": "LU1", "tekst": "Onderzoekend vermogen"}]}   # LU1: only the name
+        self.assertEqual(ai_advice.check(answer, ["LU1", "LU2"], {"LU1": "Onderzoekend vermogen",
+                                                                   "LU2": "Organiserend vermogen"}),
+                         [{"code": "LU2", "name": "Organiserend vermogen", "text": "## Samenvatting\nPlant"}])
+
+    def test_student_page_shows_assessed_vermogens_abbreviated(self):
+        from dashboard import timeline
+        self.add_evaluation(self.sid, "LU1 - Onderzoekend vermogen", "Op niveau", "2026-10-03", request_id=70)
+        skill_sets.assign_skills(self.conn)
+        assessed = timeline.student_assessed_requests(self.conn, self.sid, date(2026, 9, 1), date(2027, 1, 31))
+        self.assertEqual([(s["code"], s["short"], s["name"]) for s in assessed[0]["skills"]],
+                         [("LU1", "ON", "Onderzoekend vermogen")])
+        self.assertFalse(assessed[0]["full_assessment"])
+        self.assertIsNone(timeline.student_self_assessment(self.conn, self.sid, date(2026, 9, 1), date(2027, 1, 31)))
+        self.assertEqual(self.client.get(f"/studenten/{self.sid}").status_code, 200)

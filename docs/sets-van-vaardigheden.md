@@ -2,11 +2,11 @@
 
 De sets die het dashboard bij een nieuwe gebruiker aanmaakt ([spec 076](../features/076-sets-van-vaardigheden/spec.md)). Daarna zijn ze per gebruiker aan te passen op Beheer › Sets; dit bestand verandert dan niet mee. Een set die de gebruiker verwijderde, komt terug met de knop "Meegeleverde sets toevoegen".
 
-Het dashboard leest de twee tabellen hieronder. Houd hun vorm gelijk: één set of één vaardigheid per regel, namen tussen backticks, gescheiden door `;`.
+Het dashboard leest de drie tabellen hieronder. Houd hun vorm gelijk: één set of één vaardigheid per regel, namen tussen backticks, gescheiden door `;`.
 
 ## Sets
 
-- **Vaardigheden** `LEF`: de tien vaardigheden met codes, namen en categorieën uit [vaardigheden-openict.md](vaardigheden-openict.md). `Afstuderen`: de vijf vermogens uit [leeruitkomsten-afstuderen.md](leeruitkomsten-afstuderen.md#overzicht).
+- **Vaardigheden** `LEF`: de tien vaardigheden met codes, namen en categorieën uit [vaardigheden-openict.md](vaardigheden-openict.md). `Afstuderen`: de vijf vermogens uit [leeruitkomsten-afstuderen.md](leeruitkomsten-afstuderen.md#overzicht). `Eigen`: de vaardigheden uit de tabel [Eigen vaardigheden](#eigen-vaardigheden).
 - **Weergave** `niveaus`: alle niveaus achter elkaar, zoals `1/2` ([voortgangsregels.md](voortgangsregels.md#weergave-per-vaardigheid)). `peilmomenten`: een plek per peilmoment ([voortgangsregels.md](voortgangsregels.md#afstuderen)).
 - **Niveaus** van laag naar hoog, als `naam in Portflow = afkorting`. Leeg: startniveau en 1–4, weergegeven als `0`–`4`.
 - **Toetsprogramma** `ja`: het toetsprogramma, *semester behaald* en de signalen gelden ([voortgangsregels.md](voortgangsregels.md#toetsprogramma-eisen-per-semester)). Alleen bij Open-ICT.
@@ -19,12 +19,27 @@ De eerste set is de standaardset.
 | **Open-ICT** | LEF | niveaus | | ja | `1. Semester 1 Open Propedeuse`; `2. Semester 2 Open Propedeuse`; `3. Semester 1 Open Projecten`; `3. Semester 1 Open Projecten (2e ronde)`; `4. Semester 2 Open Projecten`; `4. Semester 2 Open Projecten (2e ronde)`; `5. Semester 1 Open Innovatie`; `6. Semester 2 Open Innovatie`; `7. Semester 3 Open Innovatie`; `7. Semester 3 Open Innovatie (2e ronde)` |
 | **HU Duaal** | LEF | niveaus | | nee | |
 | **Master HCAI** | LEF | niveaus | | nee | |
-| **Software Development** | LEF | niveaus | | nee | |
+| **Software Development** | Eigen | niveaus | | nee | |
 | **Afstuderen Open-ICT** | Afstuderen | peilmomenten | `Gestart = G`; `In ontwikkeling = IO`; `Op niveau = ON`; `Boven niveau = BN` | nee | `Afstuderen 25-26`; `Afstuderen - 4e jaar IICT` |
+
+<a id="eigen-vaardigheden"></a>
+## Eigen vaardigheden
+
+De vaardigheden van een set met `Eigen` in de kolom Vaardigheden, in hun volgorde. Software Development werkt in semester 3 en 4 met zeven doelen: vier vermogens en drie beroepstaken (opgegeven door de gebruiker, 2026-12-16). De codes zijn een voorstel van het dashboard; `RE` en `SW` zijn bewust vermeden, omdat die al vaardigheden van LEF zijn.
+
+| Set | Code | Naam | Categorie |
+|---|---|---|---|
+| Software Development | OND | Onderzoekend vermogen | |
+| Software Development | ORG | Organiserend vermogen | |
+| Software Development | INT | Interactief vermogen | |
+| Software Development | ZLV | Zelflerend vermogen | |
+| Software Development | AOA | Analyseren, ontwerpen en adviseren | |
+| Software Development | REA | Realiseren | |
+| Software Development | MC | Manage & control | |
 
 ## Doelnamen
 
-Naast de naam van een vaardigheid herkent het dashboard ook deze doelnamen in Portflow. Het begin van een doelnaam is genoeg, als heel woord ([architectuur.md](architectuur.md#endpoints-die-het-dashboard-gebruikt)). De Software-Development-namen volgen nog; tot dan gelden de namen van Open-ICT.
+Naast de naam van een vaardigheid herkent het dashboard ook deze doelnamen in Portflow. Het begin van een doelnaam is genoeg, als heel woord ([architectuur.md](architectuur.md#endpoints-die-het-dashboard-gebruikt)).
 
 | Set | Code | Doelnamen |
 |---|---|---|
@@ -33,3 +48,10 @@ Naast de naam van een vaardigheid herkent het dashboard ook deze doelnamen in Po
 | Afstuderen Open-ICT | LU3 | `LU3 - Interactief vermogen`; `Afstuderen S8 LU3` |
 | Afstuderen Open-ICT | LU4 | `LU4 - Zelflerend vermogen`; `LU4 - (Zelf)lerend vermogen`; `Afstuderen S8 LU4` |
 | Afstuderen Open-ICT | LU5 | `LU5 - Vakbekwaamheid`; `Afstuderen S8 LU5` |
+| Software Development | OND | `SD S3 - Onderzoekend Vermogen`; `SD S4 - 1. Onderzoekend vermogen` |
+| Software Development | ORG | `SD S3 - Organiserend Vermogen`; `SD S4 - 2. Organiserend vermogen` |
+| Software Development | INT | `SD S3 - Interactief Vermogen`; `SD S4 - 3. Interactief vermogen` |
+| Software Development | ZLV | `SD S3 - Zelflerend Vermogen`; `SD S4 - 4. Zelflerend vermogen` |
+| Software Development | AOA | `SD S3 - Analyseren, Ontwerpen en Adviseren`; `SD S4 - 5. Analyseren, Ontwerpen & Adviseren` |
+| Software Development | REA | `SD S3 - Realiseren`; `SD S4 - 6. Realiseren` |
+| Software Development | MC | `SD S3 - Manage & Control`; `SD S4 - 7. Manage & Control` |
