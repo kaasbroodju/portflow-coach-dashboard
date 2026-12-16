@@ -11,6 +11,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 
+from .skill_sets import short_level
 from .skills import COACH_SKILLS, PRODUCT_SKILLS, SKILLS
 
 COUNTED_EXCLUDED_STATUSES = {"not_scored"}       # request not yet scored as a whole (console app)
@@ -132,8 +133,9 @@ class Cell:
         return int(level) if level and level.isdigit() else -1
 
     def short(self, level: str | None) -> str:
-        """Spec 076: the abbreviation of a named level ('Op niveau' -> 'ON'); a LEF level as it is."""
-        return self.abbreviations.get((level or "").casefold(), level or "") if self.abbreviations else (level or "")
+        """Spec 076: the abbreviation of a named level ('Op niveau' -> 'ON'); a LEF level as it is;
+        F12: an unknown name as its first letter ('N…')."""
+        return short_level(self.abbreviations, level)
 
     @property
     def highest(self) -> int:

@@ -138,6 +138,21 @@ def request_skills(results: object) -> list[str]:
     return list(dict.fromkeys(skills))
 
 
+def request_levels(results: object) -> list[str]:
+    """Spec 076, F12: the level labels of an open request (API §4.14), from the first goal that has a
+    level set, in Portflow's order; within one request every goal has the same set."""
+    if not isinstance(results, dict):
+        return []
+    for criterion in results.get("criteria") or []:
+        if not isinstance(criterion, dict) or criterion.get("excluded") is True:
+            continue
+        labels = [str(o.get("label", "")).strip() for o in criterion.get("level_set") or [] if isinstance(o, dict)]
+        labels = [label for label in labels if label]
+        if labels:
+            return labels
+    return []
+
+
 def request_goal_names(results: object) -> list[str]:
     """Spec 076: the goal names an open request asks about, from its `criteria` (API §4.14)."""
     if not isinstance(results, dict):
@@ -593,6 +608,20 @@ class Fetcher:
             self._save_general_texts(student_id, portfolio_id, requests, reviews)
         return signatures, requests_of
 
+    def _save_request_levels(self, results_of: dict[int, dict]) -> None:
+        """Spec 076, F12: the level set of every open request, for the evaluation page."""
+        rows = [(rid, json.dumps(labels)) for rid, labels in
+                ((rid, request_levels(results)) for rid, results in results_of.items()) if labels]
+        if not rows:
+            return
+        conn = db.connect(self.database)
+        try:
+            with conn:
+                conn.executemany("INSERT INTO request_levels (review_request_id, labels) VALUES (?, ?) "
+                                 "ON CONFLICT(review_request_id) DO UPDATE SET labels = excluded.labels", rows)
+        finally:
+            conn.close()
+
     def _save_general_texts(self, student_id: int, portfolio_id: int, requests: list[dict] | None,
                             reviews: list[dict] | None) -> None:
         """Spec 037, F7: the notes of the requests and the general comments of the reviews, for
@@ -677,6 +706,7 @@ class Fetcher:
                     reviewers_of[request_id] = open_reviewers(results)
                     if isinstance(results, dict):
                         results_of[request_id] = results
+            self._save_request_levels(results_of)   # spec 076, F12
             # Spec 076: the goals some set knows; the code of the student's set follows at saving.
             skill_goals = [(g["id"], g.get("name")) for g in goal_list or [] if known(g.get("name"))]
             results = pool.map(

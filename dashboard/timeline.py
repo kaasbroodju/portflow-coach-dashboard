@@ -339,7 +339,7 @@ def student_assessed_requests(conn: sqlite3.Connection, student_id: int, start: 
             "code": r["skill"], "name": skill_set.names.get(r["skill"], r["skill"]),
             "category": skill_set.categories.get(r["skill"], ""),
             "level": r["level"] if r["level"] not in (None, "") else None,
-            "short": skill_set.abbreviations.get((r["level"] or "").casefold(), r["level"]) if r["level"] else None,
+            "short": skill_set.short(r["level"]) if r["level"] else None,   # spec 076, F12
             "assessor": r["assessor"] or "Onbekend", "by_me": bool(me) and normalize_name(r["assessor"]) == me,
             # spec 059, F2: a self-assessment is one line "Assessment", without "telt niet mee"
             "counts": not_counted_reason(r, excluded, start, end, self_assessments, codes) in (None, "zelfassessment")}

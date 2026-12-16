@@ -6,6 +6,7 @@ evidence_comments. No Portflow calls here. Labels are Dutch: they are shown to t
 """
 
 import html
+import json
 import re
 import sqlite3
 from datetime import date
@@ -77,6 +78,19 @@ def student_of(conn: sqlite3.Connection, request_id: int) -> tuple[sqlite3.Row |
     return received, None
 
 
+def request_levels(conn: sqlite3.Connection, request_id: int) -> list[str]:
+    """Spec 076, F12: the level labels of the request in Portflow, as fetched; [] when unknown."""
+    try:
+        row = conn.execute("SELECT labels FROM request_levels WHERE review_request_id = ?", (request_id,)).fetchone()
+    except sqlite3.OperationalError:   # a database from before F12, until the next start
+        return []
+    try:
+        labels = json.loads(row[0]) if row else []
+    except ValueError:
+        return []
+    return [str(label) for label in labels if str(label).strip()]
+
+
 def build(conn: sqlite3.Connection, request_id: int, today: date, start: date, end: date, mention=None) -> dict | None:
     """F1-F12 (spec 055: no previous / next) without the shared parts (progress row, timelines): the request, its skills and per
     skill the self-evaluation, LEF texts, earlier evaluations, evidence and feedback requests.
@@ -91,7 +105,8 @@ def build(conn: sqlite3.Connection, request_id: int, today: date, start: date, e
     submitted = _local_day(received["created_at"]) if received and received["created_at"] else None
     submitted = submitted or _day(min((r["date"] for r in selfs or rows if r["date"]), default=""))
     status = (received["status"] if received else None) or next((r["review_request_status"] for r in rows), None)
-    skill_set = skill_sets.of_student(conn, student_id)   # spec 076, F9
+    # Spec 076, F9; F12: only the levels of this request in Portflow can be chosen.
+    skill_set = skill_sets.of_student(conn, student_id).for_request(request_levels(conn, request_id))
     codes = [c for c in skill_set.codes if any(r["skill"] == c for r in rows)]
     student_name = (student["name"] if student else "") or (received["student_name"] if received else "") or "Onbekende student"
     # Spec 037, F9: the general comments of the reviews, and the note of a request to someone else.

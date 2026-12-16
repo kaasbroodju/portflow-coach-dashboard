@@ -52,7 +52,7 @@ class SuppliedSetsTest(SetsTestCase):
     def test_graduation_set_has_five_vermogens_four_levels_and_places_per_moment(self):
         s = self.sets()["Afstuderen Open-ICT"]
         self.assertEqual(s.codes, ["LU1", "LU2", "LU3", "LU4", "LU5"])
-        self.assertEqual([abbr for _, abbr in s.levels], ["G", "IO", "ON", "BN"])
+        self.assertEqual([abbr for _, abbr in s.levels], ["G", "IO", "NON", "ON", "BN"])   # F12: NON
         self.assertTrue(s.per_moment)
         self.assertTrue(s.has_template("Afstuderen 25-26"))
         self.assertEqual(s.match("LU4 - (Zelf)lerend vermogen"), "LU4")
@@ -137,7 +137,7 @@ class GraduationProgressTest(SetsTestCase):
         ])
         cell = p.cells["LU1"]
         self.assertEqual([s["text"] for s in cell.slots[:2]], ["IO", "IO·ON"])
-        self.assertEqual(cell.highest, 2)   # Op niveau
+        self.assertEqual(cell.highest, 3)   # Op niveau (after Nog niet op niveau, F12)
         self.assertEqual(set(p.cells), {"LU1", "LU2", "LU3", "LU4", "LU5"})
         self.assertEqual(p.signals, [])   # no toetsprogramma
 
@@ -291,7 +291,7 @@ class GraduationEvaluationTest(SetsTestCase):
         self.assertEqual((lu1["name"], lu1["claimed_text"], lu1["lef"], lu1["assessor"]),
                          ("Onderzoekend vermogen", "Op niveau", False, "examinator"))
         self.assertEqual([label for _, label in lu1["choices"]],
-                         ["Gestart", "In ontwikkeling", "Op niveau", "Boven niveau"])
+                         ["Gestart", "In ontwikkeling", "Nog niet op niveau", "Op niveau", "Boven niveau"])
         self.assertTrue(lu1["description"])
         self.assertTrue(lu1["indicators"])
         self.assertFalse(data["full_assessment"])
@@ -301,11 +301,11 @@ class GraduationEvaluationTest(SetsTestCase):
         self.assertIn("outcome-text", html)
 
     def test_draft_keeps_a_named_level_by_its_place(self):
-        response = self.client.post("/evaluaties/70/concept", data={"niveau-LU1": "3", "niveau-LU2": "4"},
+        response = self.client.post("/evaluaties/70/concept", data={"niveau-LU1": "3", "niveau-LU2": "5"},
                                     headers={"X-Requested-With": "fetch"})
         self.assertEqual(response.status_code, 204)
         rows = {r["skill"]: r["level"] for r in self.conn.execute("SELECT * FROM review_drafts")}
-        self.assertEqual(rows, {"LU1": 3})   # LU2: 4 is not a level of this set
+        self.assertEqual(rows, {"LU1": 3})   # LU2: 5 is not a level of this set
 
     def test_sending_maps_the_level_on_the_portflow_label(self):
         from dashboard import portflow_send
@@ -314,10 +314,36 @@ class GraduationEvaluationTest(SetsTestCase):
                                 "level_set": [{"id": f"l{i}", "label": label} for i, label in enumerate(labels)]}],
                   "criterion_evaluations": [{"id": 41, "criterion_id": 1, "level": None, "comment": None}]}
         s = self.sets()["Afstuderen Open-ICT"]
-        fields, remarks = portflow_send.plan(review, {"LU1": {"level": 2, "text": "Onderzoekt goed"}}, "", s)
+        fields, remarks = portflow_send.plan(review, {"LU1": {"level": 3, "text": "Onderzoekt goed"}}, "", s)
         self.assertEqual((fields[0]["label"], fields[0]["level_id"], fields[0]["new_level"]),
                          ("LU1 Onderzoekend vermogen", "l2", "Op niveau"))
         self.assertEqual(remarks, [])
+
+    def test_only_the_levels_of_the_request(self):   # F12
+        self.conn.execute("INSERT INTO request_levels (review_request_id, labels) VALUES (70, ?)",
+                          ('["Boven niveau", "Op niveau", "Nog niet op niveau"]',))
+        self.conn.commit()
+        data = self.build()
+        self.assertEqual(data["skills"][0]["choices"], [(2, "Nog niet op niveau"), (3, "Op niveau"), (4, "Boven niveau")])
+        from dashboard import portflow_send
+        review = {"criteria": [{"id": 1, "name": "LU1 - Onderzoekend vermogen",
+                                "level_set": [{"id": "a", "label": "Boven niveau"}, {"id": "b", "label": "Op niveau"},
+                                              {"id": "c", "label": "Nog niet op niveau"}]}],
+                  "criterion_evaluations": [{"id": 41, "criterion_id": 1, "level": None, "comment": None}]}
+        fields, _ = portflow_send.plan(review, {"LU1": {"level": 2, "text": "Nog niet"}}, "", data["skill_set"])
+        self.assertEqual(fields[0]["level_id"], "c")
+
+    def test_lef_levels_of_a_request_at_a_named_set(self):   # F12: LEF levels on a graduation goal
+        self.conn.execute("INSERT INTO request_levels (review_request_id, labels) VALUES (70, ?)",
+                          ('["Startniveau", "1", "2", "3", "4"]',))
+        self.conn.commit()
+        data = self.build()
+        choices = data["skills"][0]["choices"]
+        self.assertEqual([label for _, label in choices], ["Startniveau", "1", "2", "3", "4"])
+        s = data["skill_set"]
+        self.assertEqual(s.portflow_label(choices[3][0]), "3")
+        self.assertEqual(s.number_of("3"), choices[3][0])
+        self.assertEqual(s.number_of("0"), choices[0][0])   # stored for Startniveau
 
     def test_ai_overview_uses_the_learning_outcome_as_measure(self):
         from dashboard import ai_advice
@@ -325,7 +351,7 @@ class GraduationEvaluationTest(SetsTestCase):
         measure = ai_advice._measure(lu1)
         self.assertIn("Omschrijving (de maatstaf)", measure)
         self.assertIn("Indicatoren:", measure)
-        self.assertIn("Gestart, In ontwikkeling, Op niveau, Boven niveau", measure)
+        self.assertIn("Gestart, In ontwikkeling, Nog niet op niveau, Op niveau, Boven niveau", measure)
         self.assertNotIn("LEF", measure)
         answer = {"vaardigheden": [{"code": "LU2", "tekst": "## Samenvatting\nPlant"},
                                    {"code": "LU1", "tekst": "Onderzoekend vermogen"}]}   # LU1: only the name
@@ -382,3 +408,58 @@ class RefetchTest(SetsTestCase):
             self.conn.execute("UPDATE skill_set_skills SET goal_names = 'Roadmap' WHERE set_id = ? AND code = 'PL'", (s.id,))
         self.assertEqual(skill_sets.refetch_newly_recognised(self.conn), 1)
         self.assertEqual(self.signatures(), {self.sid: "y", self.other: None})
+
+
+class LevelAbbreviationTest(unittest.TestCase):   # spec 076, F12
+    def test_short_level(self):
+        short = skill_sets.short_level
+        known = {"op niveau": "ON", "nog niet op niveau": "NON"}
+        self.assertEqual(short(known, "Op niveau"), "ON")
+        self.assertEqual(short(known, "nog niet op niveau"), "NON")
+        self.assertEqual(short(known, "Voldoende"), "V…")
+        self.assertEqual(short(known, "3"), "3")
+        self.assertEqual(short({}, "2"), "2")
+        self.assertEqual(short({}, "Nog niet op niveau"), "N…")
+        self.assertEqual(short(known, None), "")
+
+    def test_request_levels_from_the_criteria(self):
+        from dashboard.portflow_fetch import request_levels
+        results = {"criteria": [{"excluded": True, "level_set": [{"id": 1, "label": "X"}]},
+                                {"type": "goal", "level_set": [{"id": 1, "label": "Boven niveau"},
+                                                               {"id": 2, "label": " Op niveau "}]}]}
+        self.assertEqual(request_levels(results), ["Boven niveau", "Op niveau"])
+        self.assertEqual(request_levels(None), [])
+
+
+class NotYetLevelTest(unittest.TestCase):   # spec 076, F12, V21
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        from dashboard import db
+        self.tmp = tempfile.TemporaryDirectory()
+        path = str(Path(self.tmp.name) / "t.sqlite3")
+        db.init_db(path)
+        self.conn = db.connect(path)
+        # A dashboard from before F12: the graduation set with four levels and a draft at "Op niveau" (2).
+        set_id = self.conn.execute("SELECT id FROM skill_sets WHERE name = 'Afstuderen Open-ICT'").fetchone()[0]
+        self.conn.execute("UPDATE skill_sets SET levels = ? WHERE id = ?",
+                          ("Gestart = G\nIn ontwikkeling = IO\nOp niveau = ON\nBoven niveau = BN", set_id))
+        student = self.conn.execute("INSERT INTO students (name, skill_set_id) VALUES ('Sem Bakker', ?)", (set_id,)).lastrowid
+        self.conn.execute("INSERT INTO evaluations (student_id, skill, kind, level, date, review_request_id) "
+                          "VALUES (?, 'LU1', 'self', 'Op niveau', '2026-10-01', 70)", (student,))
+        self.conn.execute("INSERT INTO review_drafts (review_request_id, skill, level, updated_at) VALUES (70, 'LU1', 2, 'x')")
+        self.conn.execute("INSERT INTO review_drafts (review_request_id, skill, level, updated_at) VALUES (70, 'LU2', 1, 'x')")
+        self.conn.execute("DELETE FROM settings WHERE key = ?", (skill_sets.S_NOT_YET_LEVEL,))
+        self.conn.commit()
+
+    def tearDown(self):
+        self.conn.close()
+        self.tmp.cleanup()
+
+    def test_added_once_and_drafts_keep_their_meaning(self):
+        self.assertTrue(skill_sets.add_not_yet_level(self.conn))
+        s = next(x for x in skill_sets.load_sets(self.conn) if x.name == "Afstuderen Open-ICT")
+        self.assertEqual([abbr for _, abbr in s.levels], ["G", "IO", "NON", "ON", "BN"])
+        drafts = dict(self.conn.execute("SELECT skill, level FROM review_drafts").fetchall())
+        self.assertEqual(drafts, {"LU1": 3, "LU2": 1})   # still Op niveau and In ontwikkeling
+        self.assertFalse(skill_sets.add_not_yet_level(self.conn))   # once

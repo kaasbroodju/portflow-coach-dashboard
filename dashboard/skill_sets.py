@@ -12,7 +12,7 @@ import json
 import re
 import sqlite3
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property, lru_cache
 from pathlib import Path
 
@@ -45,6 +45,8 @@ class SkillSet:
     templates: list[str] = field(default_factory=list)
     is_default: bool = False
     position: int = 0
+    # F12: the levels of one review request in Portflow (casefolded); empty = all levels of the set.
+    offered: frozenset = frozenset()
 
     @property
     def product_codes(self) -> list[str]:
@@ -67,6 +69,27 @@ class SkillSet:
     def abbreviations(self) -> dict[str, str]:
         return {label.casefold(): abbr or label for label, abbr in self.levels}
 
+    def short(self, level: str | None) -> str:
+        """F12: a level as shown in a cell ('Op niveau' -> 'ON', '2' -> '2', unknown 'Voldoende' -> 'V…')."""
+        return short_level(self.abbreviations, level)
+
+    def for_request(self, labels: list[str] | None) -> "SkillSet":
+        """F12: this set for one review request whose level set in Portflow has these labels: only those
+        levels can be chosen; a label the set does not know is added after its own levels."""
+        if not labels:
+            return self
+        wanted = frozenset(label.casefold() for label in labels)
+        if not self.levels:
+            return replace(self, offered=wanted)
+        known = {label.casefold() for label, _ in self.levels}
+        extra = [(label, "") for label in labels if label.casefold() not in known]
+        return replace(self, levels=self.levels + extra, offered=wanted)
+
+    @property
+    def level_count(self) -> int:
+        """The number of levels a stored choice can have (LEF: 0-4)."""
+        return len(self.levels) or 5
+
     @cached_property
     def match(self):
         """Goal name -> code of this set, or None (F3)."""
@@ -80,9 +103,12 @@ class SkillSet:
     @property
     def choices(self) -> list[tuple[int, str]]:
         """The levels to choose from when assessing, low to high: (number, title)."""
-        if self.levels:
-            return [(i, label) for i, (label, _) in enumerate(self.levels)]
-        return [(0, "Startniveau")] + [(i, str(i)) for i in range(1, 5)]
+        options = [(i, label) for i, (label, _) in enumerate(self.levels)] if self.levels else \
+            [(0, "Startniveau")] + [(i, str(i)) for i in range(1, 5)]
+        if self.offered:   # F12: only the levels of this request in Portflow
+            picked = [(n, t) for n, t in options if (self.portflow_label(n) or "").casefold() in self.offered]
+            return picked or options
+        return options
 
     def portflow_label(self, number: int) -> str | None:
         """The label of a chosen level in Portflow's level set ("Startniveau", "1" or "Op niveau")."""
@@ -96,6 +122,8 @@ class SkillSet:
             return None
         if self.levels:
             rank = self.level_order.get(level.casefold())
+            if rank is None and level == "0":   # stored for "Startniveau" (portflow_fetch.resolve_level)
+                rank = self.level_order.get("startniveau")
             return rank if rank is not None and rank >= 0 else None
         return int(level) if level.isdigit() else None
 
@@ -119,6 +147,20 @@ class SkillSet:
         if category in ("social", "personal"):
             return "coach"
         return "examinator" if self.per_moment else "beoordelaar"
+
+
+def short_level(abbreviations: dict[str, str], level: str | None) -> str:
+    """F12: the abbreviation of a level; a number as it is; a name nobody abbreviated as its first
+    letter with an ellipsis ('Nog niet op niveau' -> 'N…'), so a cell stays narrow."""
+    text = (level or "").strip()
+    if not text:
+        return ""
+    known = abbreviations.get(text.casefold())
+    if known:
+        return known
+    if text.isdigit() or len(text) <= 2:
+        return text
+    return text[0].upper() + "…"
 
 
 def lef_set() -> SkillSet:
@@ -205,6 +247,36 @@ def rename_old_sd_codes(conn: sqlite3.Connection) -> bool:
     if done:
         assign_skills(conn)
     return done
+
+
+S_NOT_YET_LEVEL = "skill_set_level_not_yet_added"   # F12: done once, so a removed level stays away
+NOT_YET = ("Nog niet op niveau", "NON")
+
+
+def add_not_yet_level(conn: sqlite3.Connection) -> bool:
+    """F12, V21: a set with the levels Gestart, In ontwikkeling, Op niveau, Boven niveau gets
+    "Nog niet op niveau = NON" between In ontwikkeling and Op niveau, once. Drafts of its students
+    keep their meaning: a stored place from Op niveau up moves one up."""
+    if not _has_tables(conn) or conn.execute("SELECT 1 FROM settings WHERE key = ?", (S_NOT_YET_LEVEL,)).fetchone():
+        return False
+    sets = load_sets(conn)
+    changed = False
+    with conn:
+        for s in sets:
+            names = [label.casefold() for label, _ in s.levels]
+            if names != ["gestart", "in ontwikkeling", "op niveau", "boven niveau"]:
+                continue
+            levels = s.levels[:2] + [NOT_YET] + s.levels[2:]
+            conn.execute("UPDATE skill_sets SET levels = ? WHERE id = ?", (levels_text(levels), s.id))
+            students = [sid for sid, entry in student_sets(conn, sets).items() if entry[0].id == s.id]
+            if students:
+                marks = ",".join("?" * len(students))
+                conn.execute(f"UPDATE review_drafts SET level = level + 1 WHERE level >= 2 AND review_request_id IN "
+                             f"(SELECT DISTINCT review_request_id FROM evaluations WHERE review_request_id IS NOT NULL "
+                             f"AND student_id IN ({marks}))", students)
+            changed = True
+        conn.execute("INSERT INTO settings (key, value) VALUES (?, '1') ON CONFLICT(key) DO NOTHING", (S_NOT_YET_LEVEL,))
+    return changed
 
 
 def template_key(name: str | None) -> str:

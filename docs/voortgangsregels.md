@@ -169,9 +169,11 @@ Voor studenten met de set **Afstuderen Open-ICT** ([spec 076](../features/076-se
   |---|---|
   | Gestart | `G` |
   | In ontwikkeling | `IO` |
+  | Nog niet op niveau | `NON` |
   | Op niveau | `ON` |
   | Boven niveau | `BN` |
 
+  Portflow geeft per evaluatieverzoek een eigen niveauset ([leeruitkomsten-afstuderen.md](leeruitkomsten-afstuderen.md#portflow)). Een niveau dat de set niet kent, staat als eerste letter met een beletselteken (`N…`), de volledige naam in de tooltip; een getal (`3`) blijft een getal. Dit geldt voor elke set ([spec 076](../features/076-sets-van-vaardigheden/spec.md), F12).
 - Een peilmoment is één **evaluatieverzoek** (in Portflow "Peilmoment 1", "Peilmoment 2", …), niet één beoordeling: de beoordelingen van de examinator en de tweede examinator bij hetzelfde verzoek horen bij dezelfde plek. De verzoeken staan op volgorde van datum.
 - Geven de examinator en de tweede examinator bij één peilmoment een **ander niveau**, dan toont de plek **beide**, op volgorde van indienen, gescheiden door `·`: `IO·ON`. Geven ze hetzelfde niveau, dan staat het er één keer (`ON`). Besloten 2026-12-15 ([spec 076](../features/076-sets-van-vaardigheden/spec.md), V15).
 - Er zijn altijd minstens **drie** plekken; een peilmoment dat nog niet is geweest, is een lege grijze plek. Een openstaande evaluatie staat op de eerstvolgende plek als `?`, zoals bij HCAI.

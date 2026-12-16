@@ -350,6 +350,13 @@ CREATE TABLE IF NOT EXISTS attendance (
 CREATE INDEX IF NOT EXISTS idx_attendance_student ON attendance (student_id);
 
 -- Spec 040, F26: the assessor's own judgment per review request, kept when the advice is asked.
+-- Spec 076, F12: the level labels of an open review request in Portflow (its level set), in Portflow's
+-- order, replaced on every fetch; the evaluation page offers only these levels.
+CREATE TABLE IF NOT EXISTS request_levels (
+    review_request_id INTEGER PRIMARY KEY,
+    labels            TEXT NOT NULL                -- JSON list of labels
+);
+
 -- Spec 079, F6, F7: fields the dashboard filled from Portflow, each at most once per student.
 CREATE TABLE IF NOT EXISTS autofilled (
     student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
@@ -507,9 +514,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "seen_at" not in {row["name"] for row in conn.execute("PRAGMA table_info(students)")}:
         # Spec 076: when this version last fetched the student fully (or checked him unchanged after that).
         conn.execute("ALTER TABLE students ADD COLUMN seen_at TEXT")
-    from .skill_sets import rename_old_sd_codes, seed
+    from .skill_sets import add_not_yet_level, rename_old_sd_codes, seed
     seed(conn)                 # spec 076, F1
     rename_old_sd_codes(conn)  # spec 076, V16
+    add_not_yet_level(conn)    # spec 076, F12
 
 
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:

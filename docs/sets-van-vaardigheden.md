@@ -20,7 +20,7 @@ De eerste set is de standaardset.
 | **HU Duaal** | LEF | niveaus | | nee | |
 | **Master HCAI** | LEF | niveaus | | nee | |
 | **Software Development** | Eigen | niveaus | | nee | `SD Semester 3 (2026)`; `SD Semester 4 (2026 sept)` |
-| **Afstuderen Open-ICT** | Afstuderen | peilmomenten | `Gestart = G`; `In ontwikkeling = IO`; `Op niveau = ON`; `Boven niveau = BN` | nee | `Afstuderen 25-26`; `Afstuderen - 4e jaar IICT` |
+| **Afstuderen Open-ICT** | Afstuderen | peilmomenten | `Gestart = G`; `In ontwikkeling = IO`; `Nog niet op niveau = NON`; `Op niveau = ON`; `Boven niveau = BN` | nee | `Afstuderen 25-26`; `Afstuderen - 4e jaar IICT` |
 
 <a id="eigen-vaardigheden"></a>
 ## Eigen vaardigheden

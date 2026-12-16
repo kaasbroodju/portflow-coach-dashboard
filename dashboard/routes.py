@@ -598,7 +598,7 @@ def save_review_draft(request_id: int):
         abort(404)
     if not data["editable"]:   # F11: only a request that is open to the user
         abort(409)
-    review_drafts.save(conn, request_id, review_drafts.from_form(data["codes"], request.form, len(data["skill_set"].choices)))
+    review_drafts.save(conn, request_id, review_drafts.from_form(data["codes"], request.form, data["skill_set"].level_count))
     if review_drafts.GENERAL_FIELD in request.form:   # spec 073, F0
         review_drafts.save_general(conn, request_id, request.form[review_drafts.GENERAL_FIELD])
     if request.headers.get("X-Requested-With") == "fetch":
@@ -616,7 +616,7 @@ def _editable_request(request_id: int) -> tuple:
         abort(404)
     if not data["editable"]:   # F1: only a request that is open to the user
         abort(409)
-    review_drafts.save(conn, request_id, review_drafts.from_form(data["codes"], request.form, len(data["skill_set"].choices)))   # what is on the screen
+    review_drafts.save(conn, request_id, review_drafts.from_form(data["codes"], request.form, data["skill_set"].level_count))   # what is on the screen
     if review_drafts.GENERAL_FIELD in request.form:
         review_drafts.save_general(conn, request_id, request.form[review_drafts.GENERAL_FIELD])
     return conn, data
