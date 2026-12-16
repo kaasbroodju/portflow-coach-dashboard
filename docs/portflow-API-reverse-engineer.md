@@ -333,6 +333,15 @@ curl -s "https://portfolio.drieam.app/api/v1/portfolios/20456/goals?page=1&per_p
 waarschijnlijk meer velden in de echte respons (bv. voortgang, status, gekoppeld
 beroepsproduct) die hier niet gebruikt/gedocumenteerd worden.
 
+*Live nagekeken 2026-12-16 (alleen lezen, één gedeeld portfolio):* een doel heeft ook
+`created_at`, `description`, `explanation`, `nickname` (bijvoorbeeld "LU1: Onderzoekend"),
+`position` (volgorde binnen de template), `status` (bijvoorbeeld `not_yet_started`), `type`
+(`repository`), `evidence_count`, `collections_count`, `sub_goals_count`, `imported_goal`,
+`goal_set` (`id`, `name`, bijvoorbeeld "IICT - SD - Semester 3 (2026)") en **`last_import`**
+(`id`, `imported_at`, `template_name`): de template waaruit het doel kwam, zoals bij de collecties
+(§4.8). Daarmee zijn de doelen van één template te vinden. `GET /portfolios/{id}/goals?collection_id=…`
+filtert niet (alle doelen van het portfolio); `GET /portfolios/{id}/collections/{id}/goals` geeft 404.
+
 **Foutgedrag:** `404` op dit endpoint betekent "deze student/dit portfolio heeft geen
 (toegankelijk) portfolio voor jou" en wordt door de scripts als "geen gekoppeld
 portfolio" behandeld (niet als harde fout).

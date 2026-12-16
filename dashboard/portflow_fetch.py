@@ -444,7 +444,7 @@ class Fetcher:
         conn = db.connect(self.database)
         try:
             rows = conn.execute(
-                "SELECT s.id, s.name, s.is_hidden, s.fetched_at, sp.portfolio_id, sp.signature FROM students s "
+                "SELECT s.id, s.name, s.is_hidden, s.fetched_at, s.seen_at, sp.portfolio_id, sp.signature FROM students s "
                 "JOIN student_portfolios sp ON sp.student_id = s.id "
                 "WHERE s.is_demo = 0 AND s.portflow_user_id IS NOT NULL ORDER BY s.name, sp.portfolio_id"
             ).fetchall()
@@ -458,7 +458,11 @@ class Fetcher:
             students.setdefault(row["id"], {"id": row["id"], "name": row["name"], "fetched_at": row["fetched_at"],
                                             "portfolios": [], "signatures": {}})
             students[row["id"]]["portfolios"].append(row["portfolio_id"])
-            students[row["id"]]["signatures"][row["portfolio_id"]] = row["signature"]
+            # Spec 076: a student this version has not fetched fully since his last fetch (never, or an
+            # older version on the same database fetched him since) is fetched fully: an older version
+            # keeps no templates, goal names or evaluations of other sets.
+            behind = not row["seen_at"] or (row["fetched_at"] or "") > row["seen_at"]
+            students[row["id"]]["signatures"][row["portfolio_id"]] = None if behind else row["signature"]
         return list(students.values())
 
     def _students_behind(self) -> list[int]:
@@ -714,8 +718,9 @@ class Fetcher:
                         [dict({"text": None, "open_reviewers": None, "goal_name": None}, **row, student_id=student_id)
                          for row in rows],
                     )
-                    conn.execute("UPDATE students SET has_access = 1, fetched_at = ? WHERE id = ?",
-                                 (self.now().isoformat(), student_id))
+                    moment = self.now().isoformat()
+                    conn.execute("UPDATE students SET has_access = 1, fetched_at = ?, seen_at = ? WHERE id = ?",
+                                 (moment, moment, student_id))
             if outcome == "ok":
                 if seen:
                     skill_sets.save_seen(conn, student_id, *seen)   # spec 076, F4, F5
@@ -731,8 +736,9 @@ class Fetcher:
         conn = db.connect(self.database)
         try:
             with conn:
-                conn.executemany("UPDATE students SET fetched_at = ? WHERE id = ?",
-                                 [(self.now().isoformat(), student_id) for student_id in student_ids])
+                moment = self.now().isoformat()   # spec 076: seen_at too, it was fetched fully before
+                conn.executemany("UPDATE students SET fetched_at = ?, seen_at = ? WHERE id = ?",
+                                 [(moment, moment, student_id) for student_id in student_ids])
         finally:
             conn.close()
 

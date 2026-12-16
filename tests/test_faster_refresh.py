@@ -96,6 +96,16 @@ class TestSkipping(SkipCase):
         self.fetcher.start()
         self.assertEqual(self.calls("goals"), [103])
 
+    def test_student_fetched_by_an_older_version_is_fetched_fully(self):   # spec 076
+        # Never fetched fully by this version (seen_at empty), or fetched by an older version since.
+        self.sql("UPDATE students SET seen_at = NULL WHERE id = ?", (self.students[101],))
+        self.sql("UPDATE students SET fetched_at = '2099-01-01T00:00:00+00:00' WHERE id = ?", (self.students[102],))
+        self.fetcher.start()
+        self.assertEqual(self.calls("goals"), [101, 102])
+        self.api.calls.clear()
+        self.fetcher.start()
+        self.assertEqual(self.calls("goals"), [])   # now up to date
+
     def test_error_in_a_list_fetches_fully(self):   # F3
         self.api.reviews_by_portfolio[101] = (500, None)
         self.api.requests_by_portfolio[102] = (0, None)
