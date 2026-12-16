@@ -106,7 +106,7 @@ Bevindingen:
 - **De fouten van F1** komen vooral van `7. Semester 3 Open Innovatie`: drie studenten van semester 3 importeerden die (F1 vulde 7 in), en ook een stagiair van semester 6 en een student van semester 5. Verder twee studenten met een "2e ronde"-template van één semester verder (4 in plaats van 3), van wie één de collectie "Semester 3 Prive" noemde.
 - **Collectienamen** ("Feedback aanvragen (Privé) S3", "Semester 3 Open ICT, prive", "J1S2") zijn vrij gekozen en even dubbelzinnig als "Semester X" in de templatenaam; niet gebruiken.
 - **Doelen in de collectie** (`goals_count`) zeggen niets over het semester: de tien LEF-vaardigheden staan in elke semestercollectie.
-- Wie het constructie "publiek + privé" gebruikt, heeft vaak secties per semester; drie van de zes studenten met een bruikbare sectienaam hadden die constructie.
+- Wie de constructie "publiek + privé" gebruikt, heeft vaak secties per semester; drie van de zes studenten met een bruikbare sectienaam hadden die constructie.
 
 ## Schermen
 

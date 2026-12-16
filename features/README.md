@@ -150,6 +150,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 078 | [Verplaatsbare scheiding op de evaluatiepagina](078-verdeling-evaluatiepagina/spec.md) | `klaar` |
 | 079 | [Lege velden aanvullen uit Portflow](079-aanvullen-uit-portflow/spec.md) | `in bouw` |
 | 080 | [Feedbackverzoeken](080-feedbackverzoeken/spec.md) | `idee` |
+| 081 | [Herkennen per doel](081-herkennen-per-doel/spec.md) | `idee` |
 
 ## Kandidaten
 
