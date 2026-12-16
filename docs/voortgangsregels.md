@@ -147,6 +147,23 @@ In de voortgangstabel (één rij per student, één kolom per vaardigheid OC …
 - De **kleur** van de cel hangt af van het aantal evaluaties (0, 1, 2 of meer), niet van het niveau. De kleuren staan in [design-system.md](design-system.md#niveaulabels).
 - Meer dan vier evaluaties per vaardigheid komt niet voor. Mocht het toch gebeuren, dan worden ze allemaal getoond en breekt de tabel niet.
 
+<a id="schalen"></a>
+### Andere niveauschalen
+
+Een student kiest in Portflow bij elk evaluatieverzoek een **niveauschaal**, en alle schalen in Portflow zijn voor alle studenten te kiezen. Een evaluatie op een LEF-vaardigheid kan dus een andere schaal hebben dan `Startniveau`, `1`–`4`. Dat hoort Portflow op te lossen; het dashboard gaat er zo mee om ([spec 076](../features/076-sets-van-vaardigheden/spec.md), F13):
+
+| Schaal in Portflow (gezien 2026-12-16, alle gedeelde portfolio's) | In de cel |
+|---|---|
+| `Startniveau`, `1`–`4` en `1`–`4` | het getal, zoals hierboven |
+| `1`–`5` | het getal; `5` telt als niveau 5 |
+| `Gestart`, `In ontwikkeling`, `Nog niet op niveau`, `Op niveau`, `Boven niveau` (ook `N/A`, `Op weg`) | de afkorting uit de meegeleverde sets (`G`, `IO`, `NON`, `ON`, `BN`), ook bij een Open-ICT-student; `N/A` zoals het is, `Op weg` als `O…` |
+| `Niet voldaan`, `Voldaan` | `N…`, `V…` |
+| kleuren (`🔵🔵` … `🟡🟡`) | zoals ze zijn |
+
+- Een naam zonder bekende afkorting wordt de eerste letter met `…`; korte labels (tot drie tekens) en getallen blijven zoals ze zijn. De volledige naam staat in de tooltip en op de studentpagina.
+- Een niveau met een naam telt niet mee voor [Semester behaald](#semester-behaald): de eisen gaan over LEF-niveaus (getallen).
+- **Beoordelen:** het formulier biedt de niveaus van de schaal van **dat verzoek**, van laag naar hoog. Portflow geeft sommige schalen van hoog naar laag; het dashboard draait die om.
+
 <a id="peilmomenten"></a>
 ### Weergave met peilmomenten (HCAI)
 
@@ -173,7 +190,7 @@ Voor studenten met de set **Afstuderen Open-ICT** ([spec 076](../features/076-se
   | Op niveau | `ON` |
   | Boven niveau | `BN` |
 
-  Portflow geeft per evaluatieverzoek een eigen niveauset ([leeruitkomsten-afstuderen.md](leeruitkomsten-afstuderen.md#portflow)). Een niveau dat de set niet kent, staat als eerste letter met een beletselteken (`N…`), de volledige naam in de tooltip; een getal (`3`) blijft een getal. Dit geldt voor elke set ([spec 076](../features/076-sets-van-vaardigheden/spec.md), F12).
+  Portflow geeft per evaluatieverzoek een eigen niveauset ([leeruitkomsten-afstuderen.md](leeruitkomsten-afstuderen.md#portflow)). Een niveau dat de set niet kent, wordt afgekort zoals bij [Andere niveauschalen](#schalen) ([spec 076](../features/076-sets-van-vaardigheden/spec.md), F12).
 - Een peilmoment is één **evaluatieverzoek** (in Portflow "Peilmoment 1", "Peilmoment 2", …), niet één beoordeling: de beoordelingen van de examinator en de tweede examinator bij hetzelfde verzoek horen bij dezelfde plek. De verzoeken staan op volgorde van datum.
 - Geven de examinator en de tweede examinator bij één peilmoment een **ander niveau**, dan toont de plek **beide**, op volgorde van indienen, gescheiden door `·`: `IO·ON`. Geven ze hetzelfde niveau, dan staat het er één keer (`ON`). Besloten 2026-12-15 ([spec 076](../features/076-sets-van-vaardigheden/spec.md), V15).
 - Er zijn altijd minstens **drie** plekken; een peilmoment dat nog niet is geweest, is een lege grijze plek. Een openstaande evaluatie staat op de eerstvolgende plek als `?`, zoals bij HCAI.

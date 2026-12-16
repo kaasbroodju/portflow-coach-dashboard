@@ -419,7 +419,8 @@ class LevelAbbreviationTest(unittest.TestCase):   # spec 076, F12
         self.assertEqual(short(known, "Voldoende"), "V…")
         self.assertEqual(short(known, "3"), "3")
         self.assertEqual(short({}, "2"), "2")
-        self.assertEqual(short({}, "Nog niet op niveau"), "N…")
+        self.assertEqual(short({}, "Nog niet op niveau"), "NON")   # F13: known from the supplied sets
+        self.assertEqual(short({}, "Niet voldaan"), "N…")
         self.assertEqual(short(known, None), "")
 
     def test_request_levels_from_the_criteria(self):
@@ -463,3 +464,78 @@ class NotYetLevelTest(unittest.TestCase):   # spec 076, F12, V21
         drafts = dict(self.conn.execute("SELECT skill, level FROM review_drafts").fetchall())
         self.assertEqual(drafts, {"LU1": 3, "LU2": 1})   # still Op niveau and In ontwikkeling
         self.assertFalse(skill_sets.add_not_yet_level(self.conn))   # once
+
+
+# Spec 076, F13: the scales seen in Portflow on 2026-12-16; a student chooses one per evaluation.
+SCALES = [
+    ["Startniveau", "1", "2", "3", "4"],
+    ["1", "2", "3", "4"],
+    ["Boven niveau", "Op niveau", "Nog niet op niveau"],   # Portflow gives this one high to low
+    ["1", "2", "3", "4", "5"],
+    ["N/A", "In ontwikkeling", "Op niveau", "Boven niveau"],
+    ["Gestart", "In ontwikkeling", "Op niveau", "Boven niveau"],
+    ["🔵🔵", "🔵🟢", "🟢🟢", "🟢🟡", "🟡🟡"],
+    ["Gestart", "Op weg", "Op niveau", "Boven niveau"],
+    ["Niet voldaan", "Voldaan"],
+]
+LOW_TO_HIGH = {2: ["Nog niet op niveau", "Op niveau", "Boven niveau"]}
+
+
+class ScaleTest(unittest.TestCase):
+    def sets(self):
+        return {s.name: s for s in skill_sets.supplied_sets()}
+
+    def test_every_scale_at_every_kind_of_set(self):
+        from dashboard.portflow_fetch import resolve_level
+        from dashboard.portflow_send import level_id
+        for name in ("Open-ICT", "Afstuderen Open-ICT"):
+            for i, labels in enumerate(SCALES):
+                with self.subTest(set=name, scale=labels):
+                    s = self.sets()[name].for_request(labels)
+                    level_set = [{"id": f"id{j}", "label": label} for j, label in enumerate(labels)]
+                    offered = [title for _, title in s.choices]
+                    self.assertEqual(offered, LOW_TO_HIGH.get(i, labels))   # the scale, low to high
+                    for number, title in s.choices:
+                        self.assertEqual(level_id(level_set, number, s), f"id{labels.index(title)}")   # sending
+                        self.assertLess(number, s.level_count)                                      # a draft keeps it
+                    for j, label in enumerate(labels):
+                        stored = resolve_level({"level": f"id{j}", "level_set": level_set})
+                        self.assertIsNotNone(s.number_of(stored), stored)                            # read back
+                        self.assertLessEqual(len(s.short(stored)), 4, stored)                       # a narrow cell
+
+    def test_a_numbered_scale_keeps_its_numbers_at_lef(self):
+        s = self.sets()["Open-ICT"].for_request(["1", "2", "3", "4", "5"])
+        self.assertTrue(s.lef_levels)
+        self.assertEqual(s.choices, [(1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, "5")])
+        self.assertEqual(s.number_of("3"), 3)
+
+    def test_known_abbreviations_also_at_an_open_ict_student(self):
+        s = self.sets()["Open-ICT"]
+        self.assertEqual([s.short(x) for x in ("Op niveau", "Nog niet op niveau", "Op weg", "N/A", "🟢🟢", "3")],
+                         ["ON", "NON", "O…", "N/A", "🟢🟢", "3"])
+
+    def test_order_levels(self):
+        order = skill_sets.order_levels
+        self.assertEqual(order(["Boven niveau", "Op niveau", "Nog niet op niveau"]),
+                         ["Nog niet op niveau", "Op niveau", "Boven niveau"])
+        self.assertEqual(order(["4", "Startniveau", "2"]), ["Startniveau", "2", "4"])
+        self.assertEqual(order(["Boven niveau", "Op weg", "Gestart"]), ["Gestart", "Op weg", "Boven niveau"])
+        self.assertEqual(order(["Niet voldaan", "Voldaan"]), ["Niet voldaan", "Voldaan"])
+
+
+class ScalePagesTest(SetsTestCase):   # F13: every page with evaluations in every scale
+    def test_pages_show_every_scale(self):
+        for set_name in ("Open-ICT", "Afstuderen Open-ICT"):
+            with self.subTest(set=set_name):
+                sid = self.add_student(name=f"Proef {set_name}")
+                skill_sets.set_student_set(self.conn, sid, self.sets()[set_name].id)
+                goal = "Kwalitatief Product Maken" if set_name == "Open-ICT" else "LU1 - Onderzoekend vermogen"
+                for i, labels in enumerate(SCALES):
+                    for j, label in enumerate(labels):
+                        self.add_evaluation(sid, goal, label, f"2026-10-{1 + i:02d}", request_id=100 * i + j + sid * 1000)
+                skill_sets.assign_skills(self.conn)
+                for url in ("/", f"/studenten/{sid}", "/studenten", "/evaluaties"):
+                    response = self.client.get(url)
+                    self.assertEqual(response.status_code, 200, url)
+                html = self.client.get(f"/studenten/{sid}").get_data(as_text=True)
+                self.assertIn("Niet voldaan", html)   # the full name stays readable

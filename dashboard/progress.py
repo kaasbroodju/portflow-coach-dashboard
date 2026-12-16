@@ -174,7 +174,7 @@ class Cell:
         if self.per_moment:
             result = self.request_places()
         else:
-            result = [{"kind": f"pm{min(i, 4)}", "text": m.level if m.level not in (None, "") else "–",
+            result = [{"kind": f"pm{min(i, 4)}", "text": self.short(m.level) if m.level not in (None, "") else "–",   # F13
                        "level": m.level or "", "moment": i, "date": m.date, "assessor": m.assessor}
                       for i, m in enumerate(self.moments, start=1)]
         if self.pending:

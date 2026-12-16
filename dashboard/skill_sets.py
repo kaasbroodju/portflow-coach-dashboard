@@ -47,6 +47,7 @@ class SkillSet:
     position: int = 0
     # F12: the levels of one review request in Portflow (casefolded); empty = all levels of the set.
     offered: frozenset = frozenset()
+    top: int = 4   # F13: the highest number of a LEF-like scale (Portflow also has 1-5)
 
     @property
     def product_codes(self) -> list[str]:
@@ -67,28 +68,34 @@ class SkillSet:
 
     @property
     def abbreviations(self) -> dict[str, str]:
-        return {label.casefold(): abbr or label for label, abbr in self.levels}
+        return {label.casefold(): abbr for label, abbr in self.levels if abbr}   # F13: none -> short_level
 
     def short(self, level: str | None) -> str:
         """F12: a level as shown in a cell ('Op niveau' -> 'ON', '2' -> '2', unknown 'Voldoende' -> 'V…')."""
         return short_level(self.abbreviations, level)
 
     def for_request(self, labels: list[str] | None) -> "SkillSet":
-        """F12: this set for one review request whose level set in Portflow has these labels: only those
-        levels can be chosen; a label the set does not know is added after its own levels."""
+        """F12, F13: this set for one review request whose scale in Portflow has these labels. A scale
+        within the set's own levels: only those levels can be chosen (stored choices keep their number).
+        Another scale (the student chose it in Portflow): the request's own levels, low to high, with the
+        abbreviations the dashboard knows; then a stored choice is the place in that scale."""
         if not labels:
             return self
         wanted = frozenset(label.casefold() for label in labels)
-        if not self.levels:
+        own = {label.casefold() for label, _ in self.levels} if self.levels else LEF_LABELS
+        if wanted <= own:
             return replace(self, offered=wanted)
-        known = {label.casefold() for label, _ in self.levels}
-        extra = [(label, "") for label in labels if label.casefold() not in known]
-        return replace(self, levels=self.levels + extra, offered=wanted)
+        if not self.levels and all(w.isdigit() or w == "startniveau" for w in wanted):
+            # A numbered scale such as 1-5: the number stays the level, as at LEF.
+            return replace(self, offered=wanted, top=max(int(w) for w in wanted if w.isdigit()))
+        known = {**known_abbreviations(), **self.abbreviations}
+        levels = [(label, known.get(label.casefold(), "")) for label in order_levels(labels, self.level_order)]
+        return replace(self, levels=levels, offered=wanted)
 
     @property
     def level_count(self) -> int:
         """The number of levels a stored choice can have (LEF: 0-4)."""
-        return len(self.levels) or 5
+        return len(self.levels) or self.top + 1
 
     @cached_property
     def match(self):
@@ -104,7 +111,7 @@ class SkillSet:
     def choices(self) -> list[tuple[int, str]]:
         """The levels to choose from when assessing, low to high: (number, title)."""
         options = [(i, label) for i, (label, _) in enumerate(self.levels)] if self.levels else \
-            [(0, "Startniveau")] + [(i, str(i)) for i in range(1, 5)]
+            [(0, "Startniveau")] + [(i, str(i)) for i in range(1, self.top + 1)]
         if self.offered:   # F12: only the levels of this request in Portflow
             picked = [(n, t) for n, t in options if (self.portflow_label(n) or "").casefold() in self.offered]
             return picked or options
@@ -114,7 +121,7 @@ class SkillSet:
         """The label of a chosen level in Portflow's level set ("Startniveau", "1" or "Op niveau")."""
         if self.levels:
             return self.levels[number][0] if 0 <= number < len(self.levels) else None
-        return "Startniveau" if number == 0 else str(number) if 1 <= number <= 4 else None
+        return "Startniveau" if number == 0 else str(number) if 1 <= number <= self.top else None
 
     def number_of(self, level: str | None) -> int | None:
         """The number of a stored level ('2' -> 2, 'Op niveau' -> 2 at Afstuderen), or None."""
@@ -149,16 +156,52 @@ class SkillSet:
         return "examinator" if self.per_moment else "beoordelaar"
 
 
+LEF_LABELS = frozenset({"startniveau", "0", "1", "2", "3", "4"})   # the LEF scale, as Portflow labels it
+
+
+@lru_cache(maxsize=1)
+def _supplied_levels() -> tuple[tuple[str, str], ...]:
+    """F13: the named levels of the supplied sets, low to high, each once: the order and abbreviations
+    the dashboard knows for any student ('Op niveau' is 'ON' also at an Open-ICT student)."""
+    seen: dict[str, tuple[str, str]] = {}
+    for s in supplied_sets():
+        for label, abbr in s.levels:
+            seen.setdefault(label.casefold(), (label, abbr))
+    return tuple(seen.values())
+
+
+def known_abbreviations() -> dict[str, str]:
+    return {label.casefold(): abbr for label, abbr in _supplied_levels() if abbr}
+
+
+def order_levels(labels: list[str], order: dict[str, int] | None = None) -> list[str]:
+    """F13: the labels of a scale low to high. Portflow gives some scales high to low ("Boven niveau,
+    Op niveau, Nog niet op niveau"). Known names follow the set's order (`order`) or the supplied one;
+    numbers by value with Startniveau first; otherwise Portflow's order, turned round when the names it
+    knows run downwards."""
+    rank = dict(order or {}) or {label.casefold(): i for i, (label, _) in enumerate(_supplied_levels())}
+    folded = [label.casefold() for label in labels]
+    if all(f in rank for f in folded):
+        return sorted(labels, key=lambda label: rank[label.casefold()])
+    if all(f.isdigit() or f == "startniveau" for f in folded):
+        return sorted(labels, key=lambda label: -1 if label.casefold() == "startniveau" else int(label))
+    if not order:
+        order = rank
+    places = [order[f] for f in folded if f in order]
+    return list(reversed(labels)) if len(places) >= 2 and places[0] > places[-1] else list(labels)
+
+
 def short_level(abbreviations: dict[str, str], level: str | None) -> str:
-    """F12: the abbreviation of a level; a number as it is; a name nobody abbreviated as its first
-    letter with an ellipsis ('Nog niet op niveau' -> 'N…'), so a cell stays narrow."""
+    """F12: the abbreviation of a level (the set's, else one the dashboard knows, F13); a number or a
+    short label as it is; a name nobody abbreviated as its first letter with an ellipsis
+    ('Op weg' -> 'O…'), so a cell stays narrow."""
     text = (level or "").strip()
     if not text:
         return ""
-    known = abbreviations.get(text.casefold())
+    known = abbreviations.get(text.casefold()) or known_abbreviations().get(text.casefold())
     if known:
         return known
-    if text.isdigit() or len(text) <= 2:
+    if text.isdigit() or len(text) <= 3:
         return text
     return text[0].upper() + "…"
 
