@@ -327,3 +327,42 @@ class GraduationEvaluationTest(SetsTestCase):
         self.assertFalse(assessed[0]["full_assessment"])
         self.assertIsNone(timeline.student_self_assessment(self.conn, self.sid, date(2026, 9, 1), date(2027, 1, 31)))
         self.assertEqual(self.client.get(f"/studenten/{self.sid}").status_code, 200)
+
+
+class RefetchTest(SetsTestCase):
+    """F3: a goal name recognised now but not at the previous fetch makes its students be fetched fully."""
+
+    def setUp(self):
+        super().setUp()
+        self.sid = self.add_student("Mila Koster", semester=4)
+        self.other = self.add_student("Ruben Dekker", semester=4)
+        with self.conn:
+            self.conn.executemany("INSERT INTO student_portfolios (student_id, portfolio_id, signature) VALUES (?, ?, 'x')",
+                                  [(self.sid, 1), (self.other, 2)])
+            self.conn.executemany("INSERT INTO student_goal_names (student_id, name) VALUES (?, ?)",
+                                  [(self.sid, "SD S4 - 6. Realiseren"), (self.sid, "Plannen"), (self.other, "Plannen")])
+        self.add_evaluation(self.other, "Plannen", "2", "2026-10-01")
+
+    def signatures(self):
+        return dict(self.conn.execute("SELECT student_id, signature FROM student_portfolios").fetchall())
+
+    def test_newly_recognised_goal_clears_the_signature_once(self):
+        # The first time: the LEF names count as recognised before; the SD goal was not.
+        self.assertEqual(skill_sets.refetch_newly_recognised(self.conn), 1)
+        self.assertEqual(self.signatures(), {self.sid: None, self.other: "x"})
+        with self.conn:
+            self.conn.execute("UPDATE student_portfolios SET signature = 'y'")
+        self.assertEqual(skill_sets.refetch_newly_recognised(self.conn), 0)   # nothing new
+        self.assertEqual(self.signatures(), {self.sid: "y", self.other: "y"})
+
+    def test_a_goal_that_a_set_learns_later(self):
+        with self.conn:
+            self.conn.execute("INSERT INTO student_goal_names (student_id, name) VALUES (?, 'Roadmap')", (self.other,))
+        skill_sets.refetch_newly_recognised(self.conn)
+        with self.conn:
+            self.conn.execute("UPDATE student_portfolios SET signature = 'y'")
+        s = self.sets()["Open-ICT"]
+        with self.conn:   # as F4 would, but without its own clearing
+            self.conn.execute("UPDATE skill_set_skills SET goal_names = 'Roadmap' WHERE set_id = ? AND code = 'PL'", (s.id,))
+        self.assertEqual(skill_sets.refetch_newly_recognised(self.conn), 1)
+        self.assertEqual(self.signatures(), {self.sid: "y", self.other: None})

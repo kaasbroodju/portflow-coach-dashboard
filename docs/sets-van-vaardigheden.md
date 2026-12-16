@@ -10,7 +10,7 @@ Het dashboard leest de drie tabellen hieronder. Houd hun vorm gelijk: één set 
 - **Weergave** `niveaus`: alle niveaus achter elkaar, zoals `1/2` ([voortgangsregels.md](voortgangsregels.md#weergave-per-vaardigheid)). `peilmomenten`: een plek per peilmoment ([voortgangsregels.md](voortgangsregels.md#afstuderen)).
 - **Niveaus** van laag naar hoog, als `naam in Portflow = afkorting`. Leeg: startniveau en 1–4, weergegeven als `0`–`4`.
 - **Toetsprogramma** `ja`: het toetsprogramma, *semester behaald* en de signalen gelden ([voortgangsregels.md](voortgangsregels.md#toetsprogramma-eisen-per-semester)). Alleen bij Open-ICT.
-- **Templates**: de Portflow-templates waaraan het dashboard de set van een student herkent ([API §4.8](portflow-API-reverse-engineer.md#48-get-portfoliosportfolio_idcollections--collecties-gevonden-2026-11-18)). De templates van HU Duaal, de master HCAI en Software Development zijn nog niet bekend; die studenten krijgen de standaardset, tenzij de gebruiker een set kiest.
+- **Templates**: de Portflow-templates waaraan het dashboard de set van een student herkent ([API §4.8](portflow-API-reverse-engineer.md#48-get-portfoliosportfolio_idcollections--collecties-gevonden-2026-11-18)). De templates van HU Duaal en de master HCAI zijn nog niet bekend; die studenten krijgen de standaardset, tenzij de gebruiker een set kiest.
 
 De eerste set is de standaardset.
 
@@ -19,7 +19,7 @@ De eerste set is de standaardset.
 | **Open-ICT** | LEF | niveaus | | ja | `1. Semester 1 Open Propedeuse`; `2. Semester 2 Open Propedeuse`; `3. Semester 1 Open Projecten`; `3. Semester 1 Open Projecten (2e ronde)`; `4. Semester 2 Open Projecten`; `4. Semester 2 Open Projecten (2e ronde)`; `5. Semester 1 Open Innovatie`; `6. Semester 2 Open Innovatie`; `7. Semester 3 Open Innovatie`; `7. Semester 3 Open Innovatie (2e ronde)` |
 | **HU Duaal** | LEF | niveaus | | nee | |
 | **Master HCAI** | LEF | niveaus | | nee | |
-| **Software Development** | Eigen | niveaus | | nee | |
+| **Software Development** | Eigen | niveaus | | nee | `SD Semester 3 (2026)`; `SD Semester 4 (2026 sept)` |
 | **Afstuderen Open-ICT** | Afstuderen | peilmomenten | `Gestart = G`; `In ontwikkeling = IO`; `Op niveau = ON`; `Boven niveau = BN` | nee | `Afstuderen 25-26`; `Afstuderen - 4e jaar IICT` |
 
 <a id="eigen-vaardigheden"></a>

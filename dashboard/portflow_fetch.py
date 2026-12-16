@@ -433,6 +433,13 @@ class Fetcher:
 
     # Work ---------------------------------------------------------------------
 
+    def _refetch_newly_recognised(self) -> None:
+        conn = db.connect(self.database)
+        try:
+            skill_sets.refetch_newly_recognised(conn)
+        finally:
+            conn.close()
+
     def _students(self, student_ids: list[int] | None = None) -> list[dict]:
         conn = db.connect(self.database)
         try:
@@ -743,6 +750,7 @@ class Fetcher:
         completed = False
         first = not db.get_setting(self.database, S_LAST_FETCH)
         try:
+            self._refetch_newly_recognised()   # spec 076: goals no set knew at the previous fetch
             before = self._student_ids()
             self._link(token)  # spec 015, F2: link on name first, so new links are fetched too
             added = sorted(self._student_ids() - before)

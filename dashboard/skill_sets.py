@@ -8,6 +8,7 @@ Evaluations are stored with the goal name from Portflow; `assign_skills` turns t
 code of the student's set, so a change of a set needs no new fetch.
 """
 
+import json
 import re
 import sqlite3
 import unicodedata
@@ -15,7 +16,7 @@ from dataclasses import dataclass, field
 from functools import cached_property, lru_cache
 from pathlib import Path
 
-from .skills import CATEGORY as LEF_CATEGORY, NAMES as LEF_NAMES, SKILLS as LEF_CODES, make_matcher
+from .skills import CATEGORY as LEF_CATEGORY, NAMES as LEF_NAMES, SKILLS as LEF_CODES, make_matcher, skill_for_goal_name
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 PRESET_FILE = DOCS / "sets-van-vaardigheden.md"
@@ -405,6 +406,44 @@ def recognised_anywhere(sets: list[SkillSet]):
     def known(name: str | None) -> bool:
         return any(s.match(name) for s in sets)
     return known
+
+
+S_RECOGNISED = "recognised_goal_terms"   # the names the sets recognised goals by at the previous fetch
+
+
+def _terms(sets: list[SkillSet]) -> list[str]:
+    """The names (skill names and extra goal names) by which the sets recognise a goal."""
+    return sorted({n for s in sets for c in s.codes for n in [s.names.get(c, "")] + s.goal_names.get(c, []) if n})
+
+
+def refetch_newly_recognised(conn: sqlite3.Connection) -> int:
+    """Spec 076, F3: the evaluations on a goal no set knew were not fetched (spec 047 then skips an
+    unchanged portfolio). A goal name of a student that the sets recognise now but did not at the
+    previous fetch (a changed or added set, an update of the supplied sets) makes that student be
+    fetched fully this round. Returns the number of those students. Without a previous fetch of
+    this kind the LEF names count as what was recognised (as before spec 076)."""
+    if not _has_tables(conn):
+        return 0
+    sets = load_sets(conn)
+    known_now = recognised_anywhere(sets)
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (S_RECOGNISED,)).fetchone()
+    try:
+        terms = json.loads(row[0]) if row else None
+    except ValueError:
+        terms = None
+    known_then = make_matcher({"known": terms}) if terms is not None else skill_for_goal_name
+    new = sorted({r[0] for r in conn.execute("SELECT DISTINCT name FROM student_goal_names")
+                  if known_now(r[0]) and not known_then(r[0])})
+    students = sorted({r[0] for r in conn.execute(
+        f"SELECT DISTINCT student_id FROM student_goal_names WHERE name IN ({','.join('?' * len(new))})", new)}) \
+        if new else []
+    with conn:
+        if students:
+            conn.execute(f"UPDATE student_portfolios SET signature = NULL WHERE student_id IN "
+                         f"({','.join('?' * len(students))})", students)
+        conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                     (S_RECOGNISED, json.dumps(_terms(sets), ensure_ascii=False)))
+    return len(students)
 
 
 def unrecognised(conn: sqlite3.Connection, sets: list[SkillSet] | None = None) -> list[dict]:
