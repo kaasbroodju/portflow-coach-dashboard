@@ -26,6 +26,17 @@ class TestAfterUpdate(SkipCase):
         self.assertFalse(self.fetcher.start_after_update())
         self.assertEqual(self.api.calls, [])
 
+    def test_hidden_students_too(self):   # F1 (2026-12-16)
+        with db.connect(self.database) as conn:
+            conn.execute("UPDATE students SET is_hidden = 1 WHERE id = ?", (self.students[102],))
+        self.fetcher.start(full=True)   # Shift+click: not the hidden ones, and no version saved
+        self.assertEqual(self.goals(), [101, 103])
+        db.set_setting(self.database, S_FETCHED_VERSION, "0.0.1")
+        self.api.calls.clear()
+        self.fetcher.start_after_update()
+        self.assertEqual(self.goals(), [101, 102, 103])
+        self.assertEqual(db.get_setting(self.database, S_FETCHED_VERSION), VERSION)
+
     def test_waits_for_a_connection_and_tries_once_per_start(self):   # F1, F3
         db.set_setting(self.database, S_FETCHED_VERSION, "0.0.1")
         self.connection.token = None

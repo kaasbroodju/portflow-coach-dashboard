@@ -352,12 +352,13 @@ class Fetcher:
     # Starting -------------------------------------------------------------
 
     def start(self, student_ids: list[int] | None = None, *, screen: bool = False, full: bool = False,
-              automatic: bool = False) -> bool:
+              automatic: bool = False, hidden: bool = False) -> bool:
         """F6: start a round; False if one is running or not connected.
         Spec 041: with `screen` (a page that shows students) only `student_ids`, the students on
         the screen, are fetched (plus students added in this round). Without it (a page without
         students) every student that is not hidden, `student_ids` first (spec 019, F14).
-        Spec 047: unchanged students are skipped unless `full` (Shift+click, F4)."""
+        Spec 047: unchanged students are skipped unless `full` (Shift+click, F4).
+        Spec 077: `hidden` takes the hidden students along (the round after a new version)."""
         token = self.connection.token
         if not token:
             return False
@@ -368,7 +369,7 @@ class Fetcher:
             self.running, self.done, self.total = True, 0, 0
             self.round, self.fetched, self.skipped, self.full = uuid.uuid4().hex, set(), 0, full
         db.set_setting(self.database, S_LAST_FETCH_AUTOMATIC, "1" if automatic else "0")   # spec 063, F11
-        self.spawn(lambda: self._run(token, student_ids, screen, full))
+        self.spawn(lambda: self._run(token, student_ids, screen, full, hidden))
         return True
 
     def note_check(self) -> None:
@@ -408,8 +409,8 @@ class Fetcher:
         return self.start()
 
     def start_after_update(self) -> bool:
-        """Spec 077, F1-F3: the first time a new version runs, a full round of every student that is
-        not hidden, as Shift+click; once per start of the app (the version is saved when it is done)."""
+        """Spec 077, F1-F3: the first time a new version runs, a full round of every student, the
+        hidden ones too, as Shift+click; once per start of the app (the version is saved when it is done)."""
         from .version import VERSION
         if not db.get_setting(self.database, S_LAST_FETCH):
             return False   # the very first round comes first (spec 019, F2; F4)
@@ -417,7 +418,7 @@ class Fetcher:
             return False
         if not self.connection.token or self.running:
             return False   # F1, F2: wait for a connection, or for the round that is running
-        started = self.start(full=True, automatic=True)
+        started = self.start(full=True, automatic=True, hidden=True)   # also the hidden students
         if started:
             self._update_tried = VERSION
         return started
@@ -458,7 +459,7 @@ class Fetcher:
         finally:
             conn.close()
 
-    def _students(self, student_ids: list[int] | None = None) -> list[dict]:
+    def _students(self, student_ids: list[int] | None = None, hidden: bool = False) -> list[dict]:
         conn = db.connect(self.database)
         try:
             rows = conn.execute(
@@ -471,7 +472,7 @@ class Fetcher:
         wanted = set(student_ids) if student_ids is not None else None
         students: dict[int, dict] = {}
         for row in rows:
-            if (row["id"] not in wanted) if wanted is not None else row["is_hidden"]:
+            if (row["id"] not in wanted) if wanted is not None else (row["is_hidden"] and not hidden):
                 continue   # spec 019, F14
             students.setdefault(row["id"], {"id": row["id"], "name": row["name"], "fetched_at": row["fetched_at"],
                                             "portfolios": [], "signatures": {}})
@@ -769,7 +770,7 @@ class Fetcher:
             conn.close()
 
     def _run(self, token: str, student_ids: list[int] | None = None, screen: bool = False,
-             full: bool = False) -> None:
+             full: bool = False, hidden: bool = False) -> None:
         failed_names: list[str] = []
         completed = False
         first = not db.get_setting(self.database, S_LAST_FETCH)
@@ -784,7 +785,7 @@ class Fetcher:
             else:
                 # Spec 019, F2, F14, spec 041, F4, F6: every student that is not hidden (the first
                 # round: everyone), the students sent along first, then the ones added in this round.
-                rest = [s["id"] for s in self._students(None)]
+                rest = [s["id"] for s in self._students(None, hidden)]
                 first_ids = [] if first else list(student_ids or [])
                 order = list(dict.fromkeys(first_ids + added + rest))
             # Spec 030; spec 041, F9: the requests first, so the students with a new request to the
@@ -818,7 +819,7 @@ class Fetcher:
             failed_names.append("(onverwachte fout)")
         finally:
             if completed:
-                if not screen and (full or first):   # spec 077, F3, F4: everyone fetched fully
+                if not screen and ((full and hidden) or first):   # spec 077, F3, F4: everyone fetched fully
                     from .version import VERSION
                     db.set_setting(self.database, S_FETCHED_VERSION, VERSION)
                 db.set_setting(self.database, S_LAST_FETCH, self.now().isoformat())
