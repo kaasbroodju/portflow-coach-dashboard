@@ -33,6 +33,12 @@ Voor alle eisen geldt: het dashboard vult **alleen een leeg veld** en verandert 
   - andere templates (TBK, SD, Feedback aanvragen, Open-ICT-Vaardigheden, …) geven geen semester.
   Geven die templates verschillende semesters, of is er in deze periode geen, dan blijft het veld leeg. De regel welke template bij welk semester hoort, staat in [gegevensmodel.md](../../docs/gegevensmodel.md#aanvullen-uit-portflow).
   - *Acceptatie:* student zonder semester die op 3 september "5. Semester 1 Open Innovatie" importeerde → semester 5. Student met alleen "2. Semester 2 Open Propedeuse" uit februari → blijft leeg. Student met "3. …" en "4. …" op dezelfde dag → blijft leeg. Student met semester 3 en template "7. …" → blijft 3.
+- [ ] **F1a** – **Semester: voorstel na onderzoek (2026-12-16, niet gebouwd, zie V8–V11).** F1 klopt niet altijd, zie het onderzoek hieronder. Voorstel, in deze volgorde:
+  1. **Sectie** met een semester in de naam, de bovenste sectie van het portfolio: "Semester 3" → 3; "Jaar 2 Semester 1", "Jaar 2 - semester 1", "Semester 1 jaar 3" → 2 × (jaar − 1) + semester; een getal 3 of hoger na "semester" telt als het semester zelf ("Jaar 2 Semester 4" → 4). Een sectie zonder semester ("jaar 2", "Software Development", "Oud") telt niet.
+  2. **Template** van deze periode (F1), maar niet bij `7. Semester 3 Open Innovatie` (ook "2e ronde"): die kiezen studenten van semester 3 omdat er "Semester 3" in staat.
+  3. **Geschiedenis als controle:** de laatste Open-ICT-template uit een eerdere periode plus het aantal periodes sindsdien. Zegt die iets anders dan stap 2, dan blijft het veld leeg.
+  Alleen invullen bij één duidelijk antwoord; anders leeg laten (de gebruiker vult het zelf in).
+  - *Acceptatie:* de casus hieronder (secties "Semester 3/2/1", template "Feedback aanvragen (Openbaar)") → 3. Student zonder sectie met alleen `7. Semester 3 Open Innovatie` uit deze periode → leeg. Student met `4. Semester 2 Open Projecten` nu en `2. Semester 2 Open Propedeuse` vorige periode → leeg (3 ≠ 4).
 - [x] **F2** – **Invulling volgt.** Vult F1 het semester, dan geldt de bestaande regel voor de invulling ([spec 025](../025-invulling-en-stage/spec.md), F1: semester 3 of 4 → Open projecten, 8 → Afstuderen, alleen als de invulling leeg is).
   - *Acceptatie:* student zonder semester en invulling met template "3. Semester 1 Open Projecten" uit deze periode → semester 3 en invulling Open projecten.
 - [x] **F3** – **Coach uit de evaluaties.** Heeft een student geen coach, dan wordt dat de beoordelaar die **in de huidige semesterperiode** de meeste beoordeelde evaluaties gaf op PL, BD, SW, FO, PH en RE. Uitgesloten beoordelaars (spec 019, F12) tellen niet mee. Bij gelijke aantallen telt de laatste beoordeling. Staat de persoon nog niet bij Coaches, dan is hij er door spec 019, F11 al bij gezet.
@@ -81,6 +87,27 @@ Bekeken met alleen lezende aanroepen op de 51 gedeelde portfolio's van de gebrui
 
 Opvallend: 3 studenten met semester 3 importeerden "7. Semester 3 Open Innovatie", vermoedelijk een vergissing door "Semester 3" in de naam. Met F1 blijft hun semester 3, omdat het ingevuld is (V7).
 
+## Onderzoek: semester bij een publieke en een privécollectie (2026-12-16)
+
+Aanleiding: een student met per semester een publieke en een privécollectie. Een template is per portfolio maar één keer te importeren, dus in semester 3 importeerde ze "Feedback aanvragen (Openbaar)" en maakte de tweede collectie zelf. F1 vindt dan geen semester. Ze heeft haar collecties wel in **secties** gezet: "Semester 3", "Semester 2", "Semester 1" (`GET /portfolios/{id}/sections`, [API §4.8](../../docs/portflow-API-reverse-engineer.md#48-get-portfoliosportfolio_idcollections--collecties-gevonden-2026-11-18)).
+
+Onderzocht in alle 51 gedeelde portfolio's (alleen lezen), vergeleken met de 39 semesters die de gebruiker zelf invulde:
+
+| Bron | Goed | Fout | Geen antwoord |
+|---|---|---|---|
+| F1: nummer vooraan van de template van deze periode (zoals gebouwd) | 27 | **7** | 5 |
+| "Semester X" uit de templatenaam | 3 | 30 | 6 |
+| Sectienaam (11 van de 51 studenten hebben secties) | 6 | 0 | 33 |
+| Laatste eerdere template plus verstreken periodes | 17 | 4 | 18 |
+| Eerste evaluatie in Portflow | niet bruikbaar: vrijwel iedereen begon eind 2025 met Portflow | | |
+| Voorstel F1a (sectie, template behalve "7.", geschiedenis als controle) | 27 | **0** | 12 |
+
+Bevindingen:
+- **De fouten van F1** komen vooral van `7. Semester 3 Open Innovatie`: drie studenten van semester 3 importeerden die (F1 vulde 7 in), en ook een stagiair van semester 6 en een student van semester 5. Verder twee studenten met een "2e ronde"-template van één semester verder (4 in plaats van 3), van wie één de collectie "Semester 3 Prive" noemde.
+- **Collectienamen** ("Feedback aanvragen (Privé) S3", "Semester 3 Open ICT, prive", "J1S2") zijn vrij gekozen en even dubbelzinnig als "Semester X" in de templatenaam; niet gebruiken.
+- **Doelen in de collectie** (`goals_count`) zeggen niets over het semester: de tien LEF-vaardigheden staan in elke semestercollectie.
+- Wie het constructie "publiek + privé" gebruikt, heeft vaak secties per semester; drie van de zes studenten met een bruikbare sectienaam hadden die constructie.
+
 ## Schermen
 
 Geen nieuw scherm. In Student bewerken staat onder een aangevuld veld een regel (F7).
@@ -107,8 +134,14 @@ Geen nieuw scherm. In Student bewerken staat onder een aangevuld veld een regel 
 - [x] **V6 – Profielfoto van studenten?** Portflow heeft bij elke student een profielfoto (of de standaardafbeelding). Ophalen en tonen in plaats van de initialen? Vraagt per student een extra aanroep en opslag van de foto. *Antwoord (2026-12-16):* aparte spec, later.
 - [x] **V7 – Afwijking melden?** Een signaal als de template iets anders zegt dan het ingevulde semester (zoals de drie studenten hierboven)? *Antwoord (2026-12-16):* niet in deze spec.
 
+- [ ] **V8 – Sectienaam als eerste bron?** Secties zijn vrij te benoemen, maar de zes die een semester noemden, klopten alle zes. *Voorstel:* ja, vóór de template (F1a, stap 1).
+- [ ] **V9 – "7. Semester 3 Open Innovatie" niet meer gebruiken?** Gaf 5 van de 7 fouten. Alleen invullen als de geschiedenis het bevestigt (vorige periode template 5 of 6)? *Voorstel:* ja.
+- [ ] **V10 – Al ingevulde verkeerde semesters.** F1 is gebouwd en vult in de echte database bij de volgende ronde ook 7 in bij studenten van semester 3 die nog geen semester hebben. Die zijn herkenbaar (tabel `autofilled`, waarde nog ongewijzigd). *Voorstel:* bij het bouwen van F1a eenmalig de door F1 ingevulde waarden die F1a niet zou geven weer leegmaken, alleen als de gebruiker ze niet veranderde. Nog geen nieuwe versie uitbrengen met alleen F1.
+- [ ] **V11 – Twijfelgevallen tonen?** Bij een tegenspraak blijft het veld leeg. Een suggestie in Student bewerken ("Portflow wijst op semester 3 of 7") helpt de gebruiker kiezen. *Voorstel:* niet in deze spec, eerst zien hoeveel er leeg blijven.
+
 ## Logboek
 
 - 2026-12-16 – spec aangemaakt op verzoek van de gebruiker: semester, coach, gildemeester en gilde aanvullen bij de ronde na een nieuwe versie, en onderzoeken wat Portflow nog meer geeft. Onderzoek gedaan op de echte gegevens (alleen lezen, geen namen genoteerd).
 - 2026-12-16 – V1–V7 beantwoord: alle voorstellen overgenomen. F3a (open verzoeken) en F7 (regel in Student bewerken) toegevoegd. Status uitgewerkt.
 - 2026-12-16 – F1–F7 gebouwd (`dashboard/autofill.py`, tabel `autofilled`, aanroep aan het eind van elke ophaalronde, regel in Student bewerken); regels vastgelegd in gegevensmodel.md. 18 nieuwe tests; alle 1330 tests slagen. Op een kopie van de echte database: 38 velden aangevuld (8 semesters, 2 invullingen, 8 coaches, 14 gildemeesters waarvan 6 met gilde), een tweede keer 0. In de browser bekeken op die kopie. Status `in bouw` tot de ronde na een nieuwe versie het met echte gegevens heeft gedaan.
+- 2026-12-16 – Na een melding van de gebruiker (student met een publieke en een privécollectie per semester; F1 vindt geen semester): secties en templates van alle 51 portfolio's onderzocht. F1 vulde 7 van de 34 vergelijkbare semesters verkeerd in, vooral door `7. Semester 3 Open Innovatie`. Voorstel F1a met V8–V11; nog niet gebouwd.

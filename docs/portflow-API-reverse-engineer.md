@@ -601,6 +601,12 @@ afstudeerdoelen `LU1 - Onderzoekend vermogen` t/m `LU5 - Vakbekwaamheid` (ook al
 `Beroepstaak - Software Realiseren`, `software analyseren`) en eigen doelen van studenten
 (roadmap, check-ins, sprintonderdelen).
 
+**Secties (gevonden 2026-12-16).** `GET /portfolios/{id}/sections` geeft de secties van het portfolio:
+`id`, `name`, `portfolio_id`, `position` (1 staat bovenaan) en `last_import`. Het `section_id` van een
+collectie verwijst hiernaar. Studenten benoemen secties zelf, bijvoorbeeld "Semester 3", "Jaar 2 - Semester 1",
+"jaar 2", "Software Development" of "Oud"; in de steekproef hadden 11 van de 51 portfolio's secties.
+Een template kan een sectie meebrengen (`last_import` gevuld), zoals bij de TBK-templates.
+
 Bij `GET /shares/shared-with-me` heeft elke deling een `share_type` en een lijst `collections`
 (bij het delen van losse collecties) en een veld `evidence`.
 
