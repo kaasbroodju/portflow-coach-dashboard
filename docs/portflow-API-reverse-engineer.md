@@ -739,6 +739,82 @@ Wel werkt, in een browser die door het dashboard wordt bestuurd (Playwright, *pr
 
 ---
 
+### 4.17 Feedbackverzoeken aan de gebruiker (gevonden 2026-12-16)
+
+Gevonden in de openbare JavaScript van de Portflow-webapp: de pagina "Feedbackverzoeken"
+(`apps/PortfolioApp/views/ViewFeedbackRequests`) en het antwoordformulier
+(`lib/components/comment/form/RespondToFeedbackRequestForm.tsx`). De bronbestanden staan in de
+openbare source maps naast de bundels (`/vite/.vite/manifest.json` noemt ze). Lezen is **live
+nagekeken op 2026-12-16** (alleen lezend, eigen account: 111 verzoeken, waarvan 3 niet afgerond).
+Schrijven is niet getest.
+
+Een feedbackverzoek is een opmerking van het soort `feedback_request` (§4.10) bij een **versie van een
+bewijsstuk** of bij een **collectie**, met daaraan een of meer **uitnodigingen** (één per gevraagde
+persoon). Elke ontvanger heeft een eigen vinkje `completed`.
+
+**`GET /feedback-request/invitations`** (zonder portfolio in het pad) — de uitnodigingen aan de ingelogde
+gebruiker. Parameters uit de webapp: `page`, `per_page` (de webapp vraagt 10), `order_by`
+(`created_at`, `resource_name`, `suggested_due_date`), `order_direction`, `completed` (`true`/`false`;
+de webapp toont standaard `false`), `search`, `min_date`, `max_date`. Per uitnodiging:
+
+| Veld | Omschrijving |
+|---|---|
+| `id` | id van de uitnodiging (`feedbackInvitationId`) |
+| `portfolio_id` | portfolio van de student |
+| `recipient_id` | user-ID van de ontvanger (= de gebruiker) |
+| `completed` | afgerond voor deze ontvanger |
+| `created_at` | moment van de vraag |
+| `request.id` | id van het feedbackverzoek (`feedbackRequestId`) |
+| `request.comment_id` | id van de opmerking met de vraag (§4.10, §4.11) |
+| `request.portfolio_owner_id`, `request.portfolio_owner_name` | de student |
+| `request.resource_type` | `EvidenceVersion` (96 van 111) of `Collection` (15) |
+| `request.resource_id`, `request.resource_name` | id van de bewijsstukversie of collectie, en de naam |
+| `request.suggested_due_date` | voorgestelde datum of `null` |
+
+De tekst van de vraag staat er niet in; die staat in de opmerking:
+`GET /portfolios/{portfolio_id}/comments/{comment_id}` (§4.11). Uitgebreider is de lijst met opmerkingen
+bij het bewijsstuk (§4.10) of bij de collectie (`GET /portfolios/{portfolio_id}/collections/{collection_id}/comments`,
+dezelfde vorm): daar heeft een feedbackvraag een object **`feedback_request`** met daarnaast
+`rating` (`null`), `goals` (de vaardigheden waarover de student feedback vraagt: `id` = *requested goal*,
+`goal_id`, `name`, `nickname`, `sub_goals`), **`invitations`** (per ontvanger `id`, `recipient_id`,
+`completed`) en **`invitees`** (de gevraagde personen met naam en `current_role`),
+`suggested_general_snippet` en `suggested_goal_snippet` (voorgestelde begintekst, in de steekproef `null`).
+Zo is te zien wie er nog meer is gevraagd en wie al heeft afgerond. Bij een bewijsstuk is
+`commentable_type` `Evidence` en `commentable_id` het id van het **bewijsstuk** (voor §4.7 en §4.10);
+`request.resource_id` is het id van de **versie**. Bij een collectie is `commentable_type` `Collection`
+en zijn `commentable_id` en `resource_id` allebei het id van de collectie; daar ontbreekt `evidence_version`.
+
+**`GET /portfolios/{portfolio_id}/feedback-request/requests/{feedback_request_id}/goals-for-response`** —
+de gevraagde vaardigheden (zoals `feedback_request.goals`, plus `level_set`); leeg als de student geen
+vaardigheid koos. `…/feedback-requests/{id}` en `…/feedback-request/requests/{id}` geven 404.
+
+**Antwoorden** zijn reacties onder de vraag (§4.11) met `comment_type: "comment"`, een
+`feedback_request_response_id`, `goal_responses_count` en `rating_level`. In de steekproef hadden 17 van
+de 20 laatst afgeronde uitnodigingen een reactie van de gebruiker; de andere 3 waren waarschijnlijk met
+het vinkje afgerond. Andere docenten antwoorden soms met een **losse opmerking** bij hetzelfde bewijsstuk
+of dezelfde collectie in plaats van een reactie onder de vraag (gezien bij een collectie).
+
+Oudere verzoeken (2025) gaven bij de opmerkingen **403**: de student deelt het portfolio niet meer.
+
+**Schrijvende aanroepen** (uit de webapp, **niet getest**; de webapp stuurt camelCase, de server nam bij
+§4.16 snake_case aan):
+
+| Wat | Aanroep | Body (zoals de webapp hem opbouwt) |
+|---|---|---|
+| Antwoorden | `POST /portfolios/{portfolio_id}/feedback-requests/{feedback_request_id}/responses` | `text` (HTML), `attachments` (lijst), `created_by_role` (de huidige rol, bijvoorbeeld `coach`), `goal_responses`: per gevraagde vaardigheid `{requested_goal_id, text, sub_goal_responses: [{requested_sub_goal_id, text}]}`; `rating_level` alleen als Portflow beoordelen met niveaus aanzet (vlag `feedbackRequestRatingsPoc`) |
+| Antwoord wijzigen | `PUT /portfolios/{portfolio_id}/feedback-requests/{feedback_request_id}/responses/{response_id}` | als antwoorden |
+| Afgerond aan/uit | `PUT /feedback-request/invitations/{invitation_id}` | `{"completed": true}` (het vinkje in de lijst van de webapp) |
+
+Anders dan bij een beoordeling (§4.16) is er **geen concept**: een antwoord is na `POST` meteen zichtbaar
+voor de student.
+
+Verder in dezelfde bundels (niet onderzocht): verzonden feedback (`GET /feedback/outbox`,
+`/feedback/outbox-recipients`), feedback van externen (`/external-portal/feedback-invitations`,
+`/ad-hoc-feedback/…`) en het aanmaken van een verzoek door de student
+(`POST …/collections/{id}/feedback-requests`, `POST …/evidence-versions/{id}/feedback-requests`).
+
+---
+
 ### 4.7 `GET /portfolios/{portfolio_id}/evidence/{evidence_id}` — bewijsstuk (details)
 
 > **Waargenomen op 2026-11-18:** dit endpoint geeft **JSON** met de details van het bewijsstuk,

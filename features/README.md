@@ -149,6 +149,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 077 | [Alles ophalen na een nieuwe versie](077-ophalen-na-nieuwe-versie/spec.md) | `in bouw` |
 | 078 | [Verplaatsbare scheiding op de evaluatiepagina](078-verdeling-evaluatiepagina/spec.md) | `klaar` |
 | 079 | [Lege velden aanvullen uit Portflow](079-aanvullen-uit-portflow/spec.md) | `in bouw` |
+| 080 | [Feedbackverzoeken](080-feedbackverzoeken/spec.md) | `idee` |
 
 ## Kandidaten
 
