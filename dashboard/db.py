@@ -495,8 +495,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
     # Spec 076, F5: last, because an old database rebuilds the students table above.
     if "skill_set_id" not in {row["name"] for row in conn.execute("PRAGMA table_info(students)")}:
         conn.execute("ALTER TABLE students ADD COLUMN skill_set_id INTEGER REFERENCES skill_sets(id) ON DELETE SET NULL")
-    from .skill_sets import seed
+    from .skill_sets import rename_old_sd_codes, seed
     seed(conn)                 # spec 076, F1
+    rename_old_sd_codes(conn)  # spec 076, V16
 
 
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:

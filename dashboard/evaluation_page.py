@@ -286,7 +286,7 @@ def _skill(conn, student_id: int, code: str, rows: list[dict], request_id: int, 
         # Spec 076, F9: as text ("2", "Op niveau"), the levels to choose and what the measure is.
         "current_text": skill_set.level_name(current), "claimed_text": skill_set.level_name(claimed),
         "choices": skill_set.choices, "lef": skill_set.lef_levels and code in SKILLS,   # LEF texts only for OC ... RE
-        "description": skill_sets.description(code), "indicators": skill_sets.indicators(code),
+        "description": skill_sets.description(code, skill_set), "indicators": skill_sets.indicators(code, skill_set),
         "self_text": safe_html(self_row["text"] or "", mention) if self_row and self_row["text"] else "",
         "self_date": _nl(_day(self_row["date"])) if self_row else "",
         "assessed_here": [show(r) for r in assessed_here],

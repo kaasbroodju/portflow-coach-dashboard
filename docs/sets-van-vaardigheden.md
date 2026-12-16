@@ -25,17 +25,17 @@ De eerste set is de standaardset.
 <a id="eigen-vaardigheden"></a>
 ## Eigen vaardigheden
 
-De vaardigheden van een set met `Eigen` in de kolom Vaardigheden, in hun volgorde. Software Development werkt in semester 3 en 4 met zeven doelen: vier vermogens en drie beroepstaken (opgegeven door de gebruiker, 2026-12-16). De codes zijn een voorstel van het dashboard; `RE` en `SW` zijn bewust vermeden, omdat die al vaardigheden van LEF zijn.
+De vaardigheden van een set met `Eigen` in de kolom Vaardigheden, in hun volgorde. Software Development werkt in semester 3 en 4 met zeven doelen: vier vermogens en drie beroepstaken (opgegeven door de gebruiker, 2026-12-16). De codes `LU1`–`LU7` zijn de bijnamen van de doelen in Portflow (besluit van de gebruiker, 2026-12-16). Bij Afstuderen Open-ICT betekenen `LU1`–`LU5` iets anders; dat botst niet, omdat een student één set heeft en elke set een eigen tabelblok.
 
 | Set | Code | Naam | Categorie |
 |---|---|---|---|
-| Software Development | OND | Onderzoekend vermogen | |
-| Software Development | ORG | Organiserend vermogen | |
-| Software Development | INT | Interactief vermogen | |
-| Software Development | ZLV | Zelflerend vermogen | |
-| Software Development | AOA | Analyseren, ontwerpen en adviseren | |
-| Software Development | REA | Realiseren | |
-| Software Development | MC | Manage & control | |
+| Software Development | LU1 | Onderzoekend vermogen | |
+| Software Development | LU2 | Organiserend vermogen | |
+| Software Development | LU3 | Interactief vermogen | |
+| Software Development | LU4 | Zelflerend vermogen | |
+| Software Development | LU5 | Analyseren, ontwerpen en adviseren | |
+| Software Development | LU6 | Realiseren | |
+| Software Development | LU7 | Manage & control | |
 
 ## Doelnamen
 
@@ -48,10 +48,10 @@ Naast de naam van een vaardigheid herkent het dashboard ook deze doelnamen in Po
 | Afstuderen Open-ICT | LU3 | `LU3 - Interactief vermogen`; `Afstuderen S8 LU3` |
 | Afstuderen Open-ICT | LU4 | `LU4 - Zelflerend vermogen`; `LU4 - (Zelf)lerend vermogen`; `Afstuderen S8 LU4` |
 | Afstuderen Open-ICT | LU5 | `LU5 - Vakbekwaamheid`; `Afstuderen S8 LU5` |
-| Software Development | OND | `SD S3 - Onderzoekend Vermogen`; `SD S4 - 1. Onderzoekend vermogen` |
-| Software Development | ORG | `SD S3 - Organiserend Vermogen`; `SD S4 - 2. Organiserend vermogen` |
-| Software Development | INT | `SD S3 - Interactief Vermogen`; `SD S4 - 3. Interactief vermogen` |
-| Software Development | ZLV | `SD S3 - Zelflerend Vermogen`; `SD S4 - 4. Zelflerend vermogen` |
-| Software Development | AOA | `SD S3 - Analyseren, Ontwerpen en Adviseren`; `SD S4 - 5. Analyseren, Ontwerpen & Adviseren` |
-| Software Development | REA | `SD S3 - Realiseren`; `SD S4 - 6. Realiseren` |
-| Software Development | MC | `SD S3 - Manage & Control`; `SD S4 - 7. Manage & Control` |
+| Software Development | LU1 | `SD S3 - Onderzoekend Vermogen`; `SD S4 - 1. Onderzoekend vermogen` |
+| Software Development | LU2 | `SD S3 - Organiserend Vermogen`; `SD S4 - 2. Organiserend vermogen` |
+| Software Development | LU3 | `SD S3 - Interactief Vermogen`; `SD S4 - 3. Interactief vermogen` |
+| Software Development | LU4 | `SD S3 - Zelflerend Vermogen`; `SD S4 - 4. Zelflerend vermogen` |
+| Software Development | LU5 | `SD S3 - Analyseren, Ontwerpen en Adviseren`; `SD S4 - 5. Analyseren, Ontwerpen & Adviseren` |
+| Software Development | LU6 | `SD S3 - Realiseren`; `SD S4 - 6. Realiseren` |
+| Software Development | LU7 | `SD S3 - Manage & Control`; `SD S4 - 7. Manage & Control` |

@@ -160,17 +160,51 @@ def _graduation_texts() -> dict[str, dict[str, str]]:
     return {c: {k: "\n".join(v).strip() for k, v in parts.items()} for c, parts in result.items()}
 
 
-def description(code: str) -> str:
-    """F9: what a skill is about: the LEF intro (OC ... RE) or the text of a vermogen (LU1 ... LU5)."""
+def description(code: str, skill_set: "SkillSet | None" = None) -> str:
+    """F9: what a skill is about: the LEF intro (OC ... RE) or the text of a vermogen (LU1 ... LU5).
+    The texts of the vermogens belong to a set with a place per peilmoment (afstuderen); Software
+    Development also uses the codes LU1 ... for other goals (V16)."""
     if code in LEF_NAMES:
         from . import lef
         return lef.intro(code)
+    if skill_set is not None and not skill_set.per_moment:
+        return ""
     return _graduation_texts().get(code, {}).get("text", "")
 
 
-def indicators(code: str) -> str:
+def indicators(code: str, skill_set: "SkillSet | None" = None) -> str:
     """F9: the possible evidence of a vermogen (docs/leeruitkomsten-afstuderen.md, Indicatoren)."""
+    if skill_set is not None and not skill_set.per_moment:
+        return ""
     return _graduation_texts().get(code, {}).get("indicators", "")
+
+
+# V16 (2026-12-16): the codes of Software Development, first proposed by the dashboard, then the
+# nicknames of the goals in Portflow.
+SD_RENAMED = {"OND": "LU1", "ORG": "LU2", "INT": "LU3", "ZLV": "LU4", "AOA": "LU5", "REA": "LU6", "MC": "LU7"}
+
+
+def rename_old_sd_codes(conn: sqlite3.Connection) -> bool:
+    """A set with exactly the old Software Development codes gets the new ones, once (V16).
+    The evaluations get their code again from their goal name; drafts follow the new code."""
+    if not _has_tables(conn):
+        return False
+    done = False
+    for row in conn.execute("SELECT id FROM skill_sets").fetchall():
+        codes = [r[0] for r in conn.execute("SELECT code FROM skill_set_skills WHERE set_id = ? ORDER BY position, id",
+                                            (row[0],))]
+        if codes != list(SD_RENAMED):
+            continue
+        with conn:
+            for old, new in SD_RENAMED.items():
+                conn.execute("UPDATE skill_set_skills SET code = ? WHERE set_id = ? AND code = ?", (new, row[0], old))
+                conn.execute("UPDATE review_drafts SET skill = ? WHERE skill = ? AND review_request_id IN "
+                             "(SELECT DISTINCT e.review_request_id FROM evaluations e JOIN students s ON s.id = e.student_id "
+                             "WHERE s.skill_set_id = ? AND e.review_request_id IS NOT NULL)", (new, old, row[0]))
+        done = True
+    if done:
+        assign_skills(conn)
+    return done
 
 
 def template_key(name: str | None) -> str:

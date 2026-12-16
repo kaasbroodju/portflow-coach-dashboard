@@ -221,22 +221,38 @@ class SoftwareDevelopmentTest(SetsTestCase):
 
     def test_seven_own_skills_recognised_in_both_semesters(self):
         s = self.sets()["Software Development"]
-        self.assertEqual(s.codes, ["OND", "ORG", "INT", "ZLV", "AOA", "REA", "MC"])
+        self.assertEqual(s.codes, ["LU1", "LU2", "LU3", "LU4", "LU5", "LU6", "LU7"])
         self.assertTrue(s.lef_levels)
         self.assertFalse(s.program)
-        for name, code in (("SD S3 - Onderzoekend Vermogen", "OND"), ("SD S4 - 1. Onderzoekend vermogen", "OND"),
-                           ("SD S3 - Analyseren, Ontwerpen en Adviseren", "AOA"),
-                           ("SD S4 - 5. Analyseren, Ontwerpen & Adviseren", "AOA"),
-                           ("SD S4 - 6. Realiseren", "REA"), ("SD S3 - Manage & Control", "MC")):
+        for name, code in (("SD S3 - Onderzoekend Vermogen", "LU1"), ("SD S4 - 1. Onderzoekend vermogen", "LU1"),
+                           ("SD S3 - Analyseren, Ontwerpen en Adviseren", "LU5"),
+                           ("SD S4 - 5. Analyseren, Ontwerpen & Adviseren", "LU5"),
+                           ("SD S4 - 6. Realiseren", "LU6"), ("SD S3 - Manage & Control", "LU7")):
             self.assertEqual(s.match(name), code, name)
         self.assertIsNone(s.match("Plannen"))
-        self.assertEqual(s.assessor("REA"), "beoordelaar")
+        self.assertEqual(s.assessor("LU6"), "beoordelaar")
+        self.assertEqual(skill_sets.description("LU1", s), "")   # not the text of afstuderen
+        self.assertTrue(skill_sets.description("LU1", self.sets()["Afstuderen Open-ICT"]))
 
     def test_goal_lands_in_its_column(self):   # F3, acceptance
         sid = self.add_student("Mila Koster", semester=4)
         self.add_evaluation(sid, "SD S4 - 6. Realiseren", "2", "2026-10-01")
         skill_sets.set_student_set(self.conn, sid, self.sets()["Software Development"].id)
+        self.assertEqual(self.conn.execute("SELECT skill FROM evaluations").fetchone()[0], "LU6")
+
+    def test_old_codes_are_renamed_once(self):   # V16
+        sid = self.add_student("Mila Koster", semester=4)
+        s = self.sets()["Software Development"]
+        with self.conn:
+            for old, new in skill_sets.SD_RENAMED.items():
+                self.conn.execute("UPDATE skill_set_skills SET code = ? WHERE set_id = ? AND code = ?", (old, s.id, new))
+        self.add_evaluation(sid, "SD S4 - 6. Realiseren", "2", "2026-10-01")
+        skill_sets.set_student_set(self.conn, sid, s.id)
         self.assertEqual(self.conn.execute("SELECT skill FROM evaluations").fetchone()[0], "REA")
+        self.assertTrue(skill_sets.rename_old_sd_codes(self.conn))
+        self.assertEqual(self.sets()["Software Development"].codes, [f"LU{i}" for i in range(1, 8)])
+        self.assertEqual(self.conn.execute("SELECT skill FROM evaluations").fetchone()[0], "LU6")
+        self.assertFalse(skill_sets.rename_old_sd_codes(self.conn))
 
 
 class GraduationEvaluationTest(SetsTestCase):
