@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 
-from . import db, portflow_api, portflow_link, staff, student_intake
+from . import autofill, db, portflow_api, portflow_link, staff, student_intake
 from .progress import name_key
 from . import skill_sets
 from .skills import skill_for_goal_name
@@ -769,6 +769,15 @@ class Fetcher:
         finally:
             conn.close()
 
+    def _autofill(self, student_ids: list[int]) -> None:
+        """Spec 079, F5: fill the empty semester, coach and guild master of the students of this round."""
+        conn = db.connect(self.database)
+        try:
+            moment = self.now().astimezone()   # local time, for the date in Student bewerken (F7)
+            autofill.fill(conn, student_ids, moment.date(), moment.replace(tzinfo=None))
+        finally:
+            conn.close()
+
     def _run(self, token: str, student_ids: list[int] | None = None, screen: bool = False,
              full: bool = False, hidden: bool = False) -> None:
         failed_names: list[str] = []
@@ -812,6 +821,7 @@ class Fetcher:
                     self.fetched.add(student["id"])
                     self.done += 1
             self._add_assessors()
+            self._autofill([s["id"] for s in students])   # spec 079: after the assessors are listed
             completed = True
         except Unauthorized:
             self.connection.mark_unauthorized()  # F11: stop, keep everything

@@ -80,6 +80,19 @@ Nieuwe studenten krijgen **niet** automatisch de naam van de gebruiker als coach
 - Een student blijft bestaan als zijn squad wordt verwijderd; hij komt dan onder "Zonder project".
 - Een student zonder semester of zonder gilde (bijvoorbeeld na toevoegen op naam, of nadat zijn laatste gilde is verwijderd) komt in de groep **Nog in te delen**, tot de gegevens zijn ingevuld. Bij groeperen staat hij alleen daar als hij de waarde van de gekozen groepering mist; heeft hij bijvoorbeeld wel een project, dan staat hij bij Groeperen: Project in dat project ([spec 001](../features/001-studentenoverzicht/spec.md), F16).
 
+<a id="aanvullen-uit-portflow"></a>
+### Aanvullen uit Portflow
+
+Na elke ophaalronde vult het dashboard **lege** velden van de studenten in die ronde aan met wat uit Portflow volgt ([spec 079](../features/079-aanvullen-uit-portflow/spec.md)). Een ingevuld veld verandert nooit, en elk veld van een student wordt hoogstens één keer aangevuld: maakt de gebruiker het leeg, dan blijft het leeg. In Student bewerken staat onder zo'n veld "Ingevuld uit Portflow op ⟨datum⟩", zolang het nog die waarde heeft.
+
+- **Semester uit de template.** Alleen templates die de student in de huidige semesterperiode importeerde (vanaf twee weken vóór het begin) tellen, en ze moeten hetzelfde semester geven:
+  - Open-ICT: het **nummer vooraan** in de templatenaam is het semester (`3. Semester 1 Open Projecten` → 3; `7. Semester 3 Open Innovatie` → 7). Het woord "Semester X" erna telt binnen de fase en wordt niet gebruikt.
+  - Afstuderen (`Afstuderen 25-26`, `Afstuderen - 4e jaar IICT`, elke template die met "Afstuderen" begint) → 8.
+  - Andere templates geven geen semester.
+  Het semester komt zo nodig bij Beheer › Semesters, en de invulling volgt de regel hierboven (semester 3 of 4 → Open projecten, 8 → Afstuderen).
+- **Coach:** wie in de semesterperiode de meeste beoordeelde evaluaties gaf op de vaardigheden die de coach beoordeelt ([vaardigheden-openict.md](vaardigheden-openict.md#wie-beoordeelt-wat)); bij gelijke aantallen de laatste. Is er nog niets beoordeeld, dan telt wie de student in een open verzoek om een beoordeling op die vaardigheden vroeg. Uitgesloten beoordelaars tellen niet mee; de persoon moet bij Coaches of Gildemeesters staan.
+- **Gildemeester:** zo ook, met de vaardigheden die de gildemeester beoordeelt. Een student met één gilde zonder gildemeester krijgt hem daar; met meer gildes bij het gilde dat de gildemeester zelf heeft; zonder gilde krijgt de student het gilde van de gildemeester, als die precies één gilde heeft. Anders blijft het leeg.
+
 ## Studenten toevoegen
 
 Bij de eerste start zijn er **0 studenten**. **Automatisch** ([spec 019](../features/019-eenvoudige-start/spec.md), F1–F3): bij elke ophaalronde, ook de eerste die direct na het allereerste verbinden vanzelf start, voegt de app alle studenten toe die hun portfolio met de gebruiker hebben gedeeld en nog niet in het dashboard staan (zonder coach, semester of gilde). Een naam die nog niet te koppelen is omdat meer gedeelde studenten zo heten, wordt niet toegevoegd. Daarnaast kan de gebruiker studenten op vijf manieren toevoegen (de vijfde, **handmatig invoeren** van één student met een formulier, staat in [spec 017](../features/017-student-handmatig-toevoegen/spec.md)):

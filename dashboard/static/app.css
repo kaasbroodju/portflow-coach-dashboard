@@ -829,7 +829,9 @@ a.button-danger { color: #fff; }
 
 .guild-rows { display: grid; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius-small); padding: 12px 16px; }
 .guild-rows legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
-.guild-row { display: flex; gap: 10px; align-items: center; }
+.guild-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.autofill-note { display: block; font-size: 13px; font-weight: 400; }   /* spec 079, F7 */
+.guild-row .autofill-note { flex-basis: 100%; margin-top: -4px; }
 .guild-row select { flex: 1; }
 .guild-rows #guild-add { justify-self: start; }
 .js-only { display: none !important; }

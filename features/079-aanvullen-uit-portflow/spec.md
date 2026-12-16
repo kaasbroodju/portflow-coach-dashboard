@@ -1,6 +1,6 @@
 # 079 – Lege velden aanvullen uit Portflow
 
-**Status:** idee <!-- idee | uitgewerkt | in bouw | klaar -->
+**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-12-16
 
 ## Doel
@@ -27,32 +27,39 @@ Het dashboard voegt studenten en beoordelaars al vanzelf toe ([spec 019](../019-
 
 Voor alle eisen geldt: het dashboard vult **alleen een leeg veld** en verandert nooit iets wat al is ingevuld.
 
-- [ ] **F1** – **Semester uit de template.** Is het semester van een student leeg, dan leidt het dashboard het af uit de templates die de student **in de huidige semesterperiode** importeerde (vanaf twee weken vóór het begin, zodat een import eind augustus meetelt):
+- [x] **F1** – **Semester uit de template.** Is het semester van een student leeg, dan leidt het dashboard het af uit de templates die de student **in de huidige semesterperiode** importeerde (vanaf twee weken vóór het begin, zodat een import eind augustus meetelt):
   - Open-ICT-template: het **nummer vooraan** ("3. Semester 1 Open Projecten" → 3; het woord "Semester 1" telt binnen de fase en wordt niet gebruikt);
   - afstudeertemplate ("Afstuderen 25-26", "Afstuderen - 4e jaar IICT") → 8;
   - andere templates (TBK, SD, Feedback aanvragen, Open-ICT-Vaardigheden, …) geven geen semester.
-  Geven die templates verschillende semesters, of is er in deze periode geen, dan blijft het veld leeg. De regel welke template bij welk semester hoort, komt op één plek in `docs/` (bij het bouwen).
+  Geven die templates verschillende semesters, of is er in deze periode geen, dan blijft het veld leeg. De regel welke template bij welk semester hoort, staat in [gegevensmodel.md](../../docs/gegevensmodel.md#aanvullen-uit-portflow).
   - *Acceptatie:* student zonder semester die op 3 september "5. Semester 1 Open Innovatie" importeerde → semester 5. Student met alleen "2. Semester 2 Open Propedeuse" uit februari → blijft leeg. Student met "3. …" en "4. …" op dezelfde dag → blijft leeg. Student met semester 3 en template "7. …" → blijft 3.
-- [ ] **F2** – **Invulling volgt.** Vult F1 het semester, dan geldt de bestaande regel voor de invulling ([spec 025](../025-invulling-en-stage/spec.md), F1: semester 3 of 4 → Open projecten, 8 → Afstuderen, alleen als de invulling leeg is).
+- [x] **F2** – **Invulling volgt.** Vult F1 het semester, dan geldt de bestaande regel voor de invulling ([spec 025](../025-invulling-en-stage/spec.md), F1: semester 3 of 4 → Open projecten, 8 → Afstuderen, alleen als de invulling leeg is).
   - *Acceptatie:* student zonder semester en invulling met template "3. Semester 1 Open Projecten" uit deze periode → semester 3 en invulling Open projecten.
-- [ ] **F3** – **Coach uit de evaluaties.** Heeft een student geen coach, dan wordt dat de beoordelaar die **in de huidige semesterperiode** de meeste beoordeelde evaluaties gaf op PL, BD, SW, FO, PH en RE. Uitgesloten beoordelaars (spec 019, F12) tellen niet mee. Bij gelijke aantallen telt de laatste beoordeling. Staat de persoon nog niet bij Coaches, dan is hij er door spec 019, F11 al bij gezet.
+- [x] **F3** – **Coach uit de evaluaties.** Heeft een student geen coach, dan wordt dat de beoordelaar die **in de huidige semesterperiode** de meeste beoordeelde evaluaties gaf op PL, BD, SW, FO, PH en RE. Uitgesloten beoordelaars (spec 019, F12) tellen niet mee. Bij gelijke aantallen telt de laatste beoordeling. Staat de persoon nog niet bij Coaches, dan is hij er door spec 019, F11 al bij gezet.
   - *Acceptatie:* student zonder coach, dit semester vier evaluaties op SW en RE door A en één door B → coach A. Student met coach C → blijft C.
-- [ ] **F4** – **Gildemeester (en gilde) uit de evaluaties.** Heeft een student geen gildemeester, dan wordt dat de beoordelaar die in de huidige semesterperiode de meeste beoordeelde evaluaties gaf op OC, KO, JKO en KPM (zelfde regels als F3). Omdat de gildemeester bij een gilde van de student hoort:
+- [x] **F3a** – **Open verzoeken als het nog niet beoordeeld is.** Heeft niemand dit semester de vaardigheden van F3 (of F4) beoordeeld, dan telt wie de student in deze periode om een beoordeling op die vaardigheden vroeg in een verzoek dat nog openstaat (V2).
+  - *Acceptatie:* student zonder gildemeester, zonder beoordeling op OC–KPM, met een open verzoek op KO aan E → gildemeester E (volgens de regels van F4).
+- [x] **F4** – **Gildemeester (en gilde) uit de evaluaties.** Heeft een student geen gildemeester, dan wordt dat de beoordelaar die in de huidige semesterperiode de meeste beoordeelde evaluaties gaf op OC, KO, JKO en KPM (zelfde regels als F3). Omdat de gildemeester bij een gilde van de student hoort:
   - student met **één gilde zonder gildemeester** → de persoon wordt daar gildemeester;
   - student met **meer gildes** → de persoon wordt gildemeester bij het gilde dat hij zelf heeft (bij Gildemeesters); heeft hij geen van die gildes, dan niets;
   - student **zonder gilde** en de persoon heeft **precies één gilde** → de student krijgt dat gilde met deze gildemeester;
   - student zonder gilde en de persoon heeft geen of meer gildes → niets (zie V3).
   - *Acceptatie:* student zonder gilde, dit semester OC en KPM beoordeeld door D, en D is bij Gildemeesters alleen gildemeester van BIT → gilde BIT met gildemeester D.
-- [ ] **F5** – **Wanneer.** Aan het eind van **elke ophaalronde** voor de studenten in die ronde, dus ook in de ronde na een nieuwe versie (spec 077, alle studenten, ook de verborgen) en in de eerste ronde bij een nieuwe gebruiker (spec 019). Zo krijgt een nieuwe student het meteen, en vult het zich aan in de loop van het semester (zie V4).
+- [x] **F5** – **Wanneer.** Aan het eind van **elke ophaalronde** voor de studenten in die ronde, dus ook in de ronde na een nieuwe versie (spec 077, alle studenten, ook de verborgen) en in de eerste ronde bij een nieuwe gebruiker (spec 019). Zo krijgt een nieuwe student het meteen, en vult het zich aan in de loop van het semester (zie V4).
   - *Acceptatie:* na de ronde voor een nieuwe versie heeft een verborgen student zonder semester met template "7. Semester 3 Open Innovatie" van deze periode semester 7.
-- [ ] **F6** – **Eenmaal per veld.** Het dashboard vult een veld van een student hoogstens één keer. Maakt de gebruiker het daarna leeg, dan blijft het leeg (zie V4).
+- [x] **F6** – **Eenmaal per veld.** Het dashboard vult een veld van een student hoogstens één keer. Maakt de gebruiker het daarna leeg, dan blijft het leeg (zie V4).
   - *Acceptatie:* coach automatisch ingevuld, gebruiker maakt hem leeg → na de volgende ronde nog steeds leeg.
+
+- [x] **F7** – **Laten zien.** In Student bewerken staat onder een veld dat het dashboard invulde een regel "Ingevuld uit Portflow op ⟨datum⟩" (V5). Geen melding na de ronde.
+  - *Acceptatie:* na het aanvullen van de coach staat in Student bewerken onder Coach "Ingevuld uit Portflow op 16-12-2026".
 
 ### Buiten scope
 
 - Een ingevuld veld aanpassen, ook als Portflow iets anders zegt.
 - Invulling Stage of Open innovatieproject: beide groepen importeren dezelfde template "Open Innovatie" (in de echte gegevens: 8 stagestudenten en 1 open innovatieproject), dus niet af te leiden.
 - Project, tribe, rol, studentnummer en e-mail: niet in Portflow (zie *Onderzoek*).
+- De set opslaan: een lege set blijft automatisch (V1).
+- Profielfoto's van studenten (V6) en een signaal bij een afwijkend semester (V7).
 
 ## Onderzoek: wat kan nog meer uit Portflow? (2026-12-16)
 
@@ -76,7 +83,7 @@ Opvallend: 3 studenten met semester 3 importeerden "7. Semester 3 Open Innovatie
 
 ## Schermen
 
-Geen nieuw scherm. Wat is aangevuld, zie V5.
+Geen nieuw scherm. In Student bewerken staat onder een aangevuld veld een regel (F7).
 
 ## Data
 
@@ -92,14 +99,16 @@ Geen nieuw scherm. Wat is aangevuld, zie V5.
 
 ## Open vragen
 
-- [ ] **V1 – Set opslaan?** Je vroeg ook de set op te slaan als die leeg is. Een lege set betekent nu "automatisch": de set volgt de nieuwste template (spec 076, F5), en de kolom Set laat hem al zien. Opslaan zet hem vast, zodat hij bij een nieuwe template (bijvoorbeeld van semester 7 naar afstuderen) niet meer meeverandert. *Voorstel:* niet opslaan; automatisch laten.
-- [ ] **V2 – Ook open verzoeken?** Als er nog geen beoordeling is: de persoon die de student dit semester om een beoordeling vroeg (open verzoek) als coach of gildemeester? *Voorstel:* ja, alleen als er geen beoordeelde evaluatie is.
-- [ ] **V3 – Gildemeester zonder gilde.** Student zonder gilde, beoordelaar met geen of meer gildes: de gildemeester kan nu alleen bij een gilde staan. *Voorstel:* dan niets invullen. Een nieuwe gebruiker heeft nog geen gildes bij zijn gildemeesters, dus het gilde wordt pas ingevuld als de gebruiker die eenmaal bij Gildemeesters heeft gezet.
-- [ ] **V4 – Elke ronde, of alleen de ronde na een nieuwe versie?** *Voorstel:* elke ronde (F5), met F6 zodat een veld dat de gebruiker leeg maakt leeg blijft.
-- [ ] **V5 – Laten zien wat is aangevuld?** Bijvoorbeeld in Student bewerken een regel "Ingevuld uit Portflow op 16-12-2026" bij het veld, of een melding na de ronde ("4 studenten aangevuld"). *Voorstel:* de regel in Student bewerken, geen melding.
-- [ ] **V6 – Profielfoto van studenten?** Portflow heeft bij elke student een profielfoto (of de standaardafbeelding). Ophalen en tonen in plaats van de initialen? Vraagt per student een extra aanroep en opslag van de foto. *Voorstel:* aparte spec, later.
-- [ ] **V7 – Afwijking melden?** Een signaal als de template iets anders zegt dan het ingevulde semester (zoals de drie studenten hierboven)? *Voorstel:* niet in deze spec.
+- [x] **V1 – Set opslaan?** Je vroeg ook de set op te slaan als die leeg is. Een lege set betekent nu "automatisch": de set volgt de nieuwste template (spec 076, F5), en de kolom Set laat hem al zien. Opslaan zet hem vast, zodat hij bij een nieuwe template (bijvoorbeeld van semester 7 naar afstuderen) niet meer meeverandert. *Antwoord (2026-12-16):* niet opslaan; automatisch laten.
+- [x] **V2 – Ook open verzoeken?** Als er nog geen beoordeling is: de persoon die de student dit semester om een beoordeling vroeg (open verzoek) als coach of gildemeester? *Antwoord (2026-12-16):* ja, alleen als er geen beoordeelde evaluatie is (F3a).
+- [x] **V3 – Gildemeester zonder gilde.** Student zonder gilde, beoordelaar met geen of meer gildes: de gildemeester kan nu alleen bij een gilde staan. *Antwoord (2026-12-16):* dan niets invullen. Een nieuwe gebruiker heeft nog geen gildes bij zijn gildemeesters, dus het gilde wordt pas ingevuld als de gebruiker die eenmaal bij Gildemeesters heeft gezet.
+- [x] **V4 – Elke ronde, of alleen de ronde na een nieuwe versie?** *Antwoord (2026-12-16):* elke ronde (F5), met F6 zodat een veld dat de gebruiker leeg maakt leeg blijft.
+- [x] **V5 – Laten zien wat is aangevuld?** Bijvoorbeeld in Student bewerken een regel "Ingevuld uit Portflow op 16-12-2026" bij het veld, of een melding na de ronde ("4 studenten aangevuld"). *Antwoord (2026-12-16):* de regel in Student bewerken, geen melding (F7).
+- [x] **V6 – Profielfoto van studenten?** Portflow heeft bij elke student een profielfoto (of de standaardafbeelding). Ophalen en tonen in plaats van de initialen? Vraagt per student een extra aanroep en opslag van de foto. *Antwoord (2026-12-16):* aparte spec, later.
+- [x] **V7 – Afwijking melden?** Een signaal als de template iets anders zegt dan het ingevulde semester (zoals de drie studenten hierboven)? *Antwoord (2026-12-16):* niet in deze spec.
 
 ## Logboek
 
 - 2026-12-16 – spec aangemaakt op verzoek van de gebruiker: semester, coach, gildemeester en gilde aanvullen bij de ronde na een nieuwe versie, en onderzoeken wat Portflow nog meer geeft. Onderzoek gedaan op de echte gegevens (alleen lezen, geen namen genoteerd).
+- 2026-12-16 – V1–V7 beantwoord: alle voorstellen overgenomen. F3a (open verzoeken) en F7 (regel in Student bewerken) toegevoegd. Status uitgewerkt.
+- 2026-12-16 – F1–F7 gebouwd (`dashboard/autofill.py`, tabel `autofilled`, aanroep aan het eind van elke ophaalronde, regel in Student bewerken); regels vastgelegd in gegevensmodel.md. 18 nieuwe tests; alle 1330 tests slagen. Op een kopie van de echte database: 38 velden aangevuld (8 semesters, 2 invullingen, 8 coaches, 14 gildemeesters waarvan 6 met gilde), een tweede keer 0. In de browser bekeken op die kopie. Status `in bouw` tot de ronde na een nieuwe versie het met echte gegevens heeft gedaan.

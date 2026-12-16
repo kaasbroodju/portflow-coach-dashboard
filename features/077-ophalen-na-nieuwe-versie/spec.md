@@ -62,3 +62,4 @@ Geen.
 
 - 2026-12-16 – spec aangemaakt op verzoek van de gebruiker ("zodra er een nieuwe release draait, alle studenten ophalen") en gebouwd. Een melding vooraf bewust buiten scope gelaten.
 - 2026-12-16 – op verzoek van de gebruiker ook de verborgen studenten (F1, F3a). Aanleiding: een verborgen afstudeerder kreeg zijn set niet.
+- 2026-12-16 – aangevuld door [spec 079](../079-aanvullen-uit-portflow/spec.md): na elke ronde, dus ook deze, vult het dashboard lege velden (semester, coach, gildemeester, gilde) aan uit Portflow.

@@ -44,6 +44,7 @@
       <option value="">Geen (Nog in te delen)</option>
       {% for s in options.semesters %}<option value="{{ s.number }}" {% if form.semester == s.number|string %}selected{% endif %}>Semester {{ s.number }}{% if s.osiris_code %} · {{ s.osiris_code }}{% endif %}</option>{% endfor %}
     </select>
+    {% if filled and filled.get("semester") %}<span class="muted autofill-note">Ingevuld uit Portflow op {{ filled.get("semester") }}</span>{% endif %}{# spec 079, F7 #}
     {% if not options.semesters %}<span class="muted">Er zijn nog geen semesters. <a href="{{ url_for('pages.semesters_add') }}">Semester toevoegen</a></span>{% endif %}
   </label>
   <label title="Eigen begin van de semesterperiode voor deze student; niet verplicht">Afwijkende semester startdatum
@@ -61,6 +62,7 @@
       <option value="">–</option>
       {% for track, label, code in options.tracks %}<option value="{{ track }}" {% if form.track == track %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
+    {% if filled and filled.get("track") %}<span class="muted autofill-note">Ingevuld uit Portflow op {{ filled.get("track") }}</span>{% endif %}
   </label>
 
   <label>Tribe{# spec 072, F2 #}
@@ -75,6 +77,7 @@
       <option value="">Geen</option>
       {% for c in options.coaches %}<option value="{{ c.id }}" {% if form.coach_id == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
     </select>
+    {% if filled and filled.get("coach") %}<span class="muted autofill-note">Ingevuld uit Portflow op {{ filled.get("coach") }}</span>{% endif %}
   </label>
 
   <label>Teamrol
@@ -97,6 +100,7 @@
         {% for m in options.guild_masters %}<option value="{{ m.id }}" {% if g.guild_master_id == m.id|string %}selected{% endif %}>{{ m.name }}</option>{% endfor %}
       </select>
       <button type="button" class="button button-secondary button-compact js-only" data-guild-remove>Verwijderen</button>
+      {% if filled and filled.get("guild:" ~ g.guild_id) %}<span class="muted autofill-note">Ingevuld uit Portflow op {{ filled.get("guild:" ~ g.guild_id) }}</span>{% endif %}
     </div>
     {% endfor %}
     <button type="button" class="button button-secondary button-compact js-only" id="guild-add">+ Gilde toevoegen</button>

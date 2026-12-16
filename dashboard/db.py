@@ -350,6 +350,15 @@ CREATE TABLE IF NOT EXISTS attendance (
 CREATE INDEX IF NOT EXISTS idx_attendance_student ON attendance (student_id);
 
 -- Spec 040, F26: the assessor's own judgment per review request, kept when the advice is asked.
+-- Spec 079, F6, F7: fields the dashboard filled from Portflow, each at most once per student.
+CREATE TABLE IF NOT EXISTS autofilled (
+    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    field      TEXT NOT NULL,                     -- semester, track, coach, guild, guild_master
+    value      TEXT NOT NULL,                     -- what was filled (an id; guild_master: "guild:staff")
+    filled_at  TEXT NOT NULL,                     -- ISO timestamp (local)
+    PRIMARY KEY (student_id, field)
+);
+
 CREATE TABLE IF NOT EXISTS ai_judgment (
     review_request_id  INTEGER PRIMARY KEY,
     judgment           TEXT NOT NULL,             -- JSON: {code: {"level": 0-4, "text": "..."}}

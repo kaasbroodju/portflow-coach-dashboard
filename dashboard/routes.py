@@ -11,7 +11,7 @@ from flask import Blueprint, abort, current_app, jsonify, redirect, render_templ
 
 from . import (choices, columns as column_data, demo, guilds, overview as overview_data, portflow_link, projects, reset,
                requests_to_review, semesters as semester_data, staff, student_edit, student_intake, summary, timeline)
-from . import browsers, db, evidence, evidence_files, feedback, hide_names, markdown_text, paths
+from . import autofill, browsers, db, evidence, evidence_files, feedback, hide_names, markdown_text, paths
 from . import attendance as attendance_data
 from . import notes as note_data
 from . import evaluations_layout, review_drafts, table_columns, workload   # specs 065, 055, 057, 068
@@ -1945,6 +1945,7 @@ def student_edit_page(student_id: int):
                            error=error, options=student_edit.options(conn, student_id),
                            link_info=student_edit.portflow_link(conn, student), back=_list_path(),
                            link_choices=_link_choices(conn, student_id),
+                           filled=autofill.notes(conn, student_id),   # spec 079, F7
                            confirm=request.args.get("bevestig") == "verbergen")
 
 
