@@ -1911,6 +1911,8 @@ label.att-pick-row:hover { background: #f4f6f1; }
 .feedback-done[open] > summary { margin-bottom: 14px; }
 .feedback-steps { display: flex; gap: 8px; justify-content: flex-end; margin: -6px 0 10px; }
 .feedback-steps:empty { display: none; }
+.evaluation-left.feedback-left { padding-top: 20px; }   /* no tabs on top, as on the evaluation page: the same space as on the right */
+.feedback-left h2 { margin: 0 0 6px; }
 .feedback-left h3 { margin: 22px 0 8px; font-size: 15px; }
 .feedback-about { margin: 0 0 12px; }
 .feedback-goals { margin: 4px 0 0; font-size: 14px; }
