@@ -149,7 +149,7 @@ def colleague_requests(rows: list[dict], today: date) -> list[dict]:
 
     for row in rows:
         progress = row["progress"]
-        for code in progress.cells:   # spec 076: the skills of the student's set
+        for code in SKILLS:
             pending = progress.cells[code].pending
             if pending and not pending.to_me:
                 item(row, pending)["skills"].append(code)

@@ -15,7 +15,7 @@ from datetime import datetime
 
 from . import portflow_api, review_drafts
 from .progress import normalize_name
-from . import skill_sets
+from .skills import CATEGORY, NAMES, SKILLS, skill_for_goal_name
 
 GENERAL = "algemeen"   # the key of the general comment among the fields
 ACTIONS = ("concept", "bewerken", "indienen")   # spec 074, F1
@@ -49,15 +49,14 @@ def to_text(value: str | None) -> str:
     return "\n".join(line.strip() for line in text.split("\n") if line.strip())
 
 
-def level_id(level_set: list | None, level: int, skill_set=None) -> str | None:
-    """The id in Portflow's level set of a chosen level: matched on the label; at LEF "Startniveau" is 0
-    (as portflow_fetch.resolve_level reads it), at a set with named levels the name (spec 076)."""
-    wanted = (skill_set or skill_sets.lef_set()).portflow_label(level)
+def level_id(level_set: list | None, level: int) -> str | None:
+    """The id in Portflow's level set of dashboard level 0-4: matched on the label, "Startniveau" is 0
+    (as portflow_fetch.resolve_level reads it)."""
     for option in level_set or []:
         if not isinstance(option, dict) or option.get("id") is None:
             continue
         label = str(option.get("label", "")).strip()
-        if wanted is not None and label.casefold() == wanted.casefold():
+        if (level == 0 and label.casefold() == "startniveau") or label == str(level):
             return str(option["id"])
     return None
 
@@ -84,19 +83,18 @@ def has_content(draft: dict[str, dict], general: str) -> bool:
     return bool((general or "").strip()) or any(p["level"] is not None or p["text"] for p in draft.values())
 
 
-def plan(review: dict, draft: dict[str, dict], general: str, skill_set=None) -> tuple[list[dict], list[str]]:
+def plan(review: dict, draft: dict[str, dict], general: str) -> tuple[list[dict], list[str]]:
     """The fields to fill in, with what Portflow has now, and the remarks for what cannot be sent.
 
     A field: {key, label, conflict, old_level, old_text, new_level, new_text, evaluation_id, level_id}.
-    conflict: Portflow already has a level or a text there (F6). skill_set: the student's set (spec 076)."""
-    skill_set = skill_set or skill_sets.lef_set()
+    conflict: Portflow already has a level or a text there (F6)."""
     fields, remarks = [], []
     if (general or "").strip():
         old = to_text(review.get("comment"))
         fields.append({"key": GENERAL, "label": "Algemene toelichting", "conflict": bool(old),
                        "old_level": None, "old_text": old, "new_level": None, "new_text": general.strip()})
-    by_skill = _by_skill(review, skill_set)
-    for code in skill_set.codes:
+    by_skill = _by_skill(review)
+    for code in SKILLS:
         part = draft.get(code)
         if not part or (part["level"] is None and not part["text"]):
             continue
@@ -106,28 +104,25 @@ def plan(review: dict, draft: dict[str, dict], general: str, skill_set=None) -> 
         criterion, evaluation = by_skill[code]
         new_level_id = None
         if part["level"] is not None:
-            new_level_id = level_id(criterion.get("level_set"), part["level"], skill_set)
+            new_level_id = level_id(criterion.get("level_set"), part["level"])
             if new_level_id is None:
-                remarks.append(f"Niveau {skill_set.level_name(part['level'])} bestaat in Portflow niet bij {code}; "
-                               f"{code} is niet verstuurd.")
+                remarks.append(f"Niveau {part['level']} bestaat in Portflow niet bij {code}; {code} is niet verstuurd.")
                 continue
         old_text = to_text(evaluation.get("comment"))
         old_level = level_label(criterion.get("level_set"), evaluation.get("level"))
-        fields.append({"key": code, "label": f"{code} {skill_set.names.get(code, code)}",
+        fields.append({"key": code, "label": f"{code} {NAMES[code]}",
                        "conflict": evaluation.get("level") is not None or bool(old_text),
-                       "old_level": old_level, "old_text": old_text, "new_level": skill_set.level_name(part["level"]),
-                       "new_text": part["text"],
+                       "old_level": old_level, "old_text": old_text, "new_level": part["level"], "new_text": part["text"],
                        "evaluation_id": evaluation.get("id"), "level_id": new_level_id})
     return fields, remarks
 
 
-def _by_skill(review: dict, skill_set=None) -> dict[str, tuple[dict, dict]]:
-    """Per skill code (of the student's set): the criterion in Portflow and the user's evaluation of it."""
-    match = (skill_set or skill_sets.lef_set()).match
+def _by_skill(review: dict) -> dict[str, tuple[dict, dict]]:
+    """Per skill code: the criterion in Portflow and the user's evaluation of it."""
     evaluations = {e.get("criterion_id"): e for e in review.get("criterion_evaluations") or [] if isinstance(e, dict)}
     by_skill = {}
     for criterion in review.get("criteria") or []:
-        code = match(criterion.get("name")) if isinstance(criterion, dict) else None
+        code = skill_for_goal_name(criterion.get("name")) if isinstance(criterion, dict) else None
         if code and not criterion.get("excluded") and criterion.get("id") in evaluations:
             by_skill.setdefault(code, (criterion, evaluations[criterion["id"]]))
     return by_skill
@@ -147,30 +142,27 @@ def submit_role(conn: sqlite3.Connection, student_id: int | None, user_name: str
 
 
 def summary(conn: sqlite3.Connection, request_id: int, token: str | None, skills: list[dict], api=None,
-            role: str | None = None, skill_set=None) -> dict:
+            role: str | None = None) -> dict:
     """Spec 074, F2-F4: per skill of the request (in the order OC ... RE) what the student asks, the own
     level, whether there is a comment and what Portflow has now; with warnings for a missing level or
     comment (F3) and which fields already have something in Portflow (F4). skills: [{code, name, claimed}].
     Raises SendError."""
     api = api or portflow_api
-    skill_set = skill_set or skill_sets.lef_set()
     received = _request(conn, request_id, token)
     draft = review_drafts.load(conn, request_id)
     general = review_drafts.load_extras(conn, request_id)["general"]
     review = _check(*api.start_review(token, received["invitation_id"]))
-    fields, remarks = plan(review, draft, general, skill_set)
+    fields, remarks = plan(review, draft, general)
     conflicts = {f["key"] for f in fields if f["conflict"]}
-    by_skill = _by_skill(review, skill_set)
+    by_skill = _by_skill(review)
     rows = []
-    order = {code: i for i, code in enumerate(skill_set.codes)}
-    for skill in sorted(skills, key=lambda s: order.get(s["code"], len(order))):
+    for skill in sorted(skills, key=lambda s: SKILLS.index(s["code"])):
         code = skill["code"]
         part = draft.get(code) or {"level": None, "text": ""}
         criterion, evaluation = by_skill.get(code, (None, None))
         warnings = (["Geen niveau gekozen"] if part["level"] is None else []) + ([] if part["text"] else ["Geen toelichting"])
-        rows.append({"code": code, "name": skill.get("name") or skill_set.names.get(code, code),
-                     "category": skill_set.categories.get(code, ""),
-                     "claimed": skill.get("claimed"), "level": skill_set.level_name(part["level"]), "has_text": bool(part["text"]),
+        rows.append({"code": code, "name": skill.get("name") or NAMES[code], "category": CATEGORY[code],
+                     "claimed": skill.get("claimed"), "level": part["level"], "has_text": bool(part["text"]),
                      "in_portflow": evaluation is not None,
                      "portflow_level": level_label(criterion.get("level_set"), evaluation.get("level")) if evaluation else None,
                      "portflow_text": bool(to_text(evaluation.get("comment"))) if evaluation else False,
@@ -264,7 +256,7 @@ def direct_review_link(conn: sqlite3.Connection, request_id: int, user_name: str
 
 
 def send(conn: sqlite3.Connection, request_id: int, token: str | None, overwrite: set[str] | None = None,
-         api=None, action: str = "concept", role: str | None = None, skill_set=None) -> dict:
+         api=None, action: str = "concept", role: str | None = None) -> dict:
     """Spec 073 F2-F7, spec 074 F5-F6. overwrite None: ask first when a field in Portflow already has
     something ({'status': 'vragen', 'fields': [...]}); otherwise the keys that may be overwritten.
     Sent: {'status': 'verstuurd', 'sent_at', 'remarks', 'sent', 'kept'}. With action "indienen" (and a
@@ -281,7 +273,7 @@ def send(conn: sqlite3.Connection, request_id: int, token: str | None, overwrite
         raise SendError("Er is nog niets ingevuld om te versturen.")
 
     review = _check(*api.start_review(token, received["invitation_id"]))
-    fields, remarks = plan(review, draft, general, skill_set)
+    fields, remarks = plan(review, draft, general)
     if not fields and not submit:
         raise SendError(" ".join(remarks) or "Er is niets om te versturen.")
     conflicts = [f for f in fields if f["conflict"]]

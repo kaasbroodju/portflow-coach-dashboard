@@ -11,8 +11,7 @@
                  "guildmasterfull": ("pages.guild_masters", "Gildemeesters"),
                  "track": ("pages.choice_lists", "Keuzelijsten", "invulling"),
                  "tribe": ("pages.choice_lists", "Keuzelijsten", "tribe"),
-                 "squadrole": ("pages.choice_lists", "Keuzelijsten", "rol"),
-                 "skillset": ("pages.skill_sets", "Sets")} %}
+                 "squadrole": ("pages.choice_lists", "Keuzelijsten", "rol")} %}
 {% for col in t.all_custom_columns %}{# spec 024: a choice column goes to its list, other columns to Kolommen #}
 {% set _ = manage.update({"custom:" ~ col.id: ("pages.choice_lists", "Keuzelijsten", "kolom-" ~ col.id) if col.type == "choice" else ("pages.columns", "Kolommen")}) %}
 {% endfor %}
@@ -128,7 +127,6 @@
           {%- else %}–{% endfor %}</td>
         {% endfor %}
         <td data-col="portflow" class="col-extra{% if portflow != 'Gekoppeld' %} muted{% endif %}" data-sort-value="{{ portflow }}">{{ portflow }}</td>
-        <td data-col="skillset" class="col-extra" data-sort-value="{{ row.skill_set.name|lower }}" title="{{ row.skill_set_source }}">{{ row.skill_set.name }}</td>{# spec 076, F11 #}
         {% for c in t.list_custom %}{% set extra = ' data-col="custom:' ~ c.id ~ '"' %}{% include "_custom_cell.html" %}{% endfor %}
       </tr>
       {% endfor %}

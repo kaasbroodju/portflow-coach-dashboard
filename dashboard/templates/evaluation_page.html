@@ -46,7 +46,7 @@
     {% for s in data.skills %}
     <div class="evaluation-self-skill cat-line-{{ s.category }}" id="vaardigheid-{{ s.code }}" data-live="eval-self-{{ s.code }}">
       <h3><span class="skill-code skill-{{ s.category }}">{{ s.code }}</span> {{ s.name }}
-        <span class="muted">· vraagt {{ level_text(s.claimed_text) }}{% if s.self_date %} · {{ s.self_date }}{% endif %}</span></h3>
+        <span class="muted">· vraagt {{ level_text(s.claimed) }}{% if s.self_date %} · {{ s.self_date }}{% endif %}</span></h3>
       {% if s.self_text %}<div class="evidence-text evaluation-self-text">{{ s.self_text|safe }}</div>
       {% else %}<p class="muted">Geen tekst bij de zelfevaluatie.</p>{% endif %}
     </div>
@@ -95,22 +95,9 @@
     {% set own = data.draft.get(s.code) or {} %}
     <fieldset class="assessment-skill cat-line-{{ s.category }}">
       <legend><span class="skill-code skill-{{ s.category }}">{{ s.code }}</span> {{ s.name }}</legend>
-      <p class="muted assessment-meta">{{ s.assessor }} beoordeelt · student vraagt {{ level_text(s.claimed_text) }}</p>
+      <p class="muted assessment-meta">{{ s.assessor }} beoordeelt · student vraagt {{ level_text(s.claimed) }}</p>
       {# F5: the levels below each other as "N · title"; the chosen one also shows its LEF text,
-         literally from docs/vaardigheden-niveaus-LEF.md. Spec 076, F9: a set with named levels (afstuderen)
-         shows those names, with the text of the vermogen above them. #}
-      {% if not s.lef %}
-      {% if s.description %}<details class="outcome-text"><summary>Over {{ s.name }}</summary><p>{{ s.description }}</p>
-        {% if s.indicators %}<p class="muted"><strong>Mogelijke bewijsstukken:</strong> {{ s.indicators }}</p>{% endif %}</details>{% endif %}
-      <div class="level-list" role="radiogroup" aria-label="Niveau {{ s.code }}">
-        {% for level, title in s.choices %}
-        <label class="level-row">
-          <input type="radio" name="niveau-{{ s.code }}" value="{{ level }}"{% if own.level == level %} checked{% endif %}>
-          <span class="level-row-head"><strong>{{ title }}</strong></span>
-        </label>
-        {% endfor %}
-      </div>
-      {% else %}
+         literally from docs/vaardigheden-niveaus-LEF.md #}
       <div class="level-list" role="radiogroup" aria-label="Niveau {{ s.code }}">
         {% for level in range(5) %}{% set t = s.lef_levels.get(level) %}
         <label class="level-row">
@@ -120,7 +107,6 @@
         </label>
         {% endfor %}
       </div>
-      {% endif %}
       <label class="assessment-text-label" for="tekst-{{ s.code }}">Toelichting {{ s.code }}</label>
       <textarea id="tekst-{{ s.code }}" name="tekst-{{ s.code }}" rows="5">{{ own.text or "" }}</textarea>
       <div class="assessment-copy"><button type="button" class="button button-secondary" data-copy-field="tekst-{{ s.code }}">Kopiëren</button>
@@ -189,10 +175,10 @@
   {% for s in data.skills %}
   <section class="assessment-skill cat-line-{{ s.category }}">
     <h3><span class="skill-code skill-{{ s.category }}">{{ s.code }}</span> {{ s.name }}</h3>
-    <p class="muted assessment-meta">{{ s.assessor }} beoordeelt · student vraagt {{ level_text(s.claimed_text) }}</p>
+    <p class="muted assessment-meta">{{ s.assessor }} beoordeelt · student vraagt {{ level_text(s.claimed) }}</p>
     {% for e in s.assessed_here %}
     <div class="feedback-message feedback-msg-reply">
-      <p class="feedback-meta"><strong>{{ e.author }}</strong> · {{ e.role }}{% if e.level %} · {% if e.level.isdigit() %}niveau {% endif %}{{ e.level }}{% endif %} · {{ e.date }}</p>
+      <p class="feedback-meta"><strong>{{ e.author }}</strong> · {{ e.role }}{% if e.level %} · niveau {{ e.level }}{% endif %} · {{ e.date }}</p>
       {% if e.text %}<div class="evidence-text">{{ e.text|safe }}</div>{% endif %}
     </div>
     {% else %}<p class="muted">Nog niet beoordeeld.</p>{% endfor %}

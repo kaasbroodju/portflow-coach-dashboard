@@ -7,8 +7,7 @@ from datetime import date
 from .evidence import safe_html
 from .portflow_fetch import has_text
 from .progress import name_key
-from . import skill_sets
-from .skills import CATEGORY
+from .skills import CATEGORY, NAMES, SKILLS
 
 
 def _ids(value: str | None) -> list[int]:
@@ -30,7 +29,7 @@ def _role(assessor: str | None, skill: str, staff: dict) -> str:
     skill (CLAUDE.md: product skills by the guild master, the others by the coach)."""
     coach, guild_master = staff.get(name_key(assessor), (False, False))
     if coach and guild_master:
-        return "gildemeester" if CATEGORY.get(skill) == "product" else "coach"
+        return "gildemeester" if CATEGORY[skill] == "product" else "coach"
     if guild_master:
         return "gildemeester"
     if coach:
@@ -80,7 +79,6 @@ def conversations(conn: sqlite3.Connection, student_id: int, request_ids: list[i
     student = conn.execute("SELECT name FROM students WHERE id = ?", (student_id,)).fetchone()
     student_name = student["name"] if student else "De student"
     staff = _staff(conn)
-    skill_set = skill_sets.of_student(conn, student_id)   # spec 076, F9
     groups: dict = {}
     if request_ids:
         marks = ",".join("?" * len(request_ids))
@@ -99,14 +97,12 @@ def conversations(conn: sqlite3.Connection, student_id: int, request_ids: list[i
         submitted = min((r["date"] for r in selfs if r["date"]), default="") or min(
             (r["date"] for r in rows if r["date"]), default="")
         skills = []
-        # Spec 076, F9: the skills of the student's set, in its order.
-        codes = skill_set.codes
-        for code in codes:
+        for code in SKILLS:
             own = [r for r in rows if r["skill"] == code]
             if not own:
                 continue
             skills.append({
-                "code": code, "name": skill_set.names.get(code, code),
+                "code": code, "name": NAMES[code],
                 "self": [{"author": student_name, "level": r["level"], "date": _day(r["date"]),
                           "text": safe_html(r["text"] or "")} for r in own if r["kind"] == "self"],
                 "assessed": [{"author": r["assessor"] or "Onbekend", "role": _role(r["assessor"], code, staff),

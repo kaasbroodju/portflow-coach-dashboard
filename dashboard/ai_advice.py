@@ -317,21 +317,6 @@ def _lef_plain(code: str) -> str:
     return "\n\n".join(parts)
 
 
-def _measure(s: dict) -> str:
-    """The measure for one skill (spec 076, F9): the LEF texts for OC ... RE, otherwise the description
-    and indicators of the set's skill (afstuderen: the literal text of the learning outcome) and its levels."""
-    if s.get("lef", True):
-        return "LEF-teksten (de maatstaf):\n" + _lef_plain(s["code"])
-    parts = []
-    if s.get("description"):
-        parts.append("Omschrijving (de maatstaf):\n" + s["description"])
-    if s.get("indicators"):
-        parts.append("Indicatoren:\n" + "\n".join(f"- {i}" for i in s["indicators"]))
-    if s.get("choices"):
-        parts.append("Niveaus, van laag naar hoog: " + ", ".join(label for _, label in s["choices"]) + ".")
-    return "\n\n".join(parts) or "Er is geen omschrijving van deze vaardigheid bekend."
-
-
 def overview(data: dict) -> dict:
     """F2: what goes to the model, as counts (before asking; the files are read while asking)."""
     skills = data["skills"]
@@ -367,11 +352,10 @@ def collect(conn: sqlite3.Connection, database: str, token: str | None, request_
     for s in data["skills"]:
         lines = [f"## Vaardigheid {s['code']} ({s['name']})",
                  f"Beoordeeld door: {s['assessor']}. Hoogste behaalde niveau tot nu toe: "
-                 f"{s.get('current_text', s['current']) if s['current'] is not None else 'nog geen'}. "
-                 f"De student vraagt niveau: "
-                 f"{s.get('claimed_text', s['claimed']) if s['claimed'] is not None else 'niet aangegeven'}.",
+                 f"{s['current'] if s['current'] is not None else 'nog geen'}. De student vraagt niveau: "
+                 f"{s['claimed'] if s['claimed'] is not None else 'niet aangegeven'}.",
                  "Zelfevaluatie van de student:\n" + (_plain(s["self_text"]) or "(geen tekst)"),
-                 _measure(s)]
+                 "LEF-teksten (de maatstaf):\n" + _lef_plain(s["code"])]
         if s["code"] in extra:
             lines.append(f"Waar de beoordelaar bij {s['code']} in het bijzonder op wil letten:\n{extra[s['code']]}")
         # F36: earlier evaluations and feedback can be shortened (oldest first): a full and a short form.
@@ -435,15 +419,12 @@ def collect(conn: sqlite3.Connection, database: str, token: str | None, request_
         contents.append({"name": e["name"], "skills": e["skills"], "text": "\n".join(texts) or "(geen inhoud)"})
 
     counts = overview(data)
-    return {"codes": data["codes"], "names": {s["code"]: s["name"] for s in data["skills"]},   # spec 076, F9
-            "student": r["student"], "head": "\n".join(head), "sections": sections,
+    return {"codes": data["codes"], "student": r["student"], "head": "\n".join(head), "sections": sections,
             "parts": parts, "contents": contents, "images": images, "names_only": names_only, "counts": counts}
 
 
 def _level_words(level) -> str:
-    if level is None or level == "":
-        return "niet aangegeven"
-    return f"niveau {level}" if str(level).isdigit() else f"'{level}'"   # spec 076: a named level
+    return "niet aangegeven" if level is None or level == "" else f"niveau {level}"
 
 
 def _earlier_text(e: dict, short: bool) -> str:
@@ -608,16 +589,14 @@ def estimated_tokens(text: str, images: list, system_chars: int = 0) -> int:
     return (len(text) + system_chars) // CHARS_PER_TOKEN + len(images) * IMAGE_TOKENS
 
 
-def _only_name(text: str, code: str, name: str) -> bool:
+def _only_name(text: str, code: str) -> bool:
     """Spec 067, F2: a "text" that is only the code and/or name of the skill (e.g. "Reflecteren", "## RE")."""
     words = re.sub(r"[\W_]+", " ", text).lower().split()
-    return set(words) <= {code.lower(), *re.sub(r"[\W_]+", " ", name).lower().split()}
+    return set(words) <= {code.lower(), *NAMES[code].lower().split()}
 
 
-def check(answer: dict, codes: list[str], names: dict[str, str] | None = None) -> list[dict]:
-    """Spec 067, F2: a non-empty text for the requested skills, in their order (`codes`, the order of
-    the student's set). `names`: the names in that set (spec 076, F9); without it the LEF names."""
-    names = names or {}
+def check(answer: dict, codes: list[str]) -> list[dict]:
+    """Spec 067, F2: a non-empty text for the requested skills, in the order OC ... RE."""
     if not isinstance(answer, dict) or not isinstance(answer.get("vaardigheden"), list):
         raise ollama.OllamaError("Het model gaf geen bruikbaar overzicht. Probeer het opnieuw.")
     found = {}
@@ -625,12 +604,11 @@ def check(answer: dict, codes: list[str], names: dict[str, str] | None = None) -
         if not isinstance(item, dict) or item.get("code") not in codes or item["code"] in found:
             continue
         text = str(item.get("tekst") or "").strip()
-        name = names.get(item["code"]) or NAMES.get(item["code"], item["code"])
-        if text and not _only_name(text, item["code"], name):
-            found[item["code"]] = {"code": item["code"], "name": name, "text": text}
+        if text and not _only_name(text, item["code"]):
+            found[item["code"]] = {"code": item["code"], "name": NAMES[item["code"]], "text": text}
     if not found:
         raise ollama.OllamaError("Het model gaf geen bruikbaar overzicht. Probeer het opnieuw.")
-    return [found[c] for c in codes if c in found]
+    return [found[c] for c in SKILLS if c in found]
 
 
 # Keeping the advice (F9) -------------------------------------------------------------------------
@@ -1022,7 +1000,7 @@ class Jobs:
                             raise
                         raise ollama.OllamaError(too_large_message(options), again.message) from None   # F38
             phase = "het controleren van het antwoord"
-            save(self.database, request_id, model, check(answer, material["codes"], material.get("names")), counts, service,
+            save(self.database, request_id, model, check(answer, material["codes"]), counts, service,
                  round(time.monotonic() - started), text, names)
             end = {"state": "done", "step": "Klaar"}
         except ollama.OllamaError as error:

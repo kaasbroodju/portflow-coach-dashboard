@@ -9,10 +9,6 @@ def _count(conn: sqlite3.Connection, sql: str) -> int:
     return conn.execute(sql).fetchone()[0]
 
 
-def count_item(value: int, one: str, many: str, attention: bool = False, extra: dict | None = None) -> dict:
-    return _item(value, one, many, attention, extra)
-
-
 def _item(value: int, one: str, many: str, attention: bool = False, extra: dict | None = None) -> dict:
     """F2: a bold number with a short label; an attention count is highlighted when above 0."""
     return {"value": value, "label": one if value == 1 else many,

@@ -539,7 +539,7 @@ class TestStudentList(PagesTestCase):  # spec 010
         heads = re.findall(r'<button type="button">([^<]+)</button></th>', html.split("</thead>")[0])
         self.assertEqual(heads, ["Student", "Semester", "Project", "Tribe", "Invulling", "Rol", "Gilde",   # Tribe: spec 072
                                  "Coach", "Coach (volledig)", "Gildemeester",
-                                 "Gildemeester (volledig)", "Portflow", "Set", "Aanwezigheid", "Notitie"])   # spec 024: custom columns; spec 076, F11: Set
+                                 "Gildemeester (volledig)", "Portflow", "Aanwezigheid", "Notitie"])   # spec 024: custom columns
         self.assertNotIn('class="level level-', html)
         self.assertNotIn("Product nog leeg</span>", html.split("</thead>")[1])
         row = re.search(r'data-sort-name="lieke jansen">(.*?)</tr>', html, re.S).group(1)
@@ -548,7 +548,7 @@ class TestStudentList(PagesTestCase):  # spec 010
                  for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
         self.assertTrue(cells.pop(2).startswith("–"))   # spec 072: no tribe
         self.assertEqual(cells, ["Sem 3", "Stichting Verzonnen Zorg - Horizon (04)", "Open projecten", "SM", "FE",
-                                 "Marieke", "Marieke Ploeg", "Joost", "Joost Hendriks", "Niet gekoppeld", "Open-ICT",
+                                 "Marieke", "Marieke Ploeg", "Joost", "Joost Hendriks", "Niet gekoppeld",
                                  "%", ""])   # spec 024: the custom columns (the values are in the input fields)
         self.assertIn('title="scrum master" selected>SM<', row)
         julia = re.search(r'data-sort-name="julia meijer">(.*?)</tr>', html, re.S).group(1)
@@ -582,34 +582,6 @@ class TestStudentList(PagesTestCase):  # spec 010
         html = self.html("/studenten")
         self.assertIn("hide-col-track", html)
         self.assertIn("hide-col-coachfull", html)
-
-    def test_set_column_off_by_default(self):  # spec 076, F11
-        with self.db() as conn:
-            conn.execute("INSERT INTO students (name) VALUES ('Sem Bakker')")
-        html = self.html("/studenten")
-        self.assertIn("hide-col-skillset", html)
-        self.assertIn('value="skillset" >', html)
-        self.assertIn('data-col="skillset"', html)
-
-    def test_set_column_shown_after_choosing_it(self):  # spec 076, F11
-        with self.db() as conn:
-            conn.execute("INSERT INTO students (name) VALUES ('Sem Bakker')")
-        keep = [k for k, _ in overview.LIST_COLUMNS if k not in ("coachfull", "guildmasterfull")]
-        self.client.post("/studenten/lijstkolommen", data={"kolom": keep, "next": "/studenten"})
-        html = self.html("/studenten")
-        self.assertNotIn("hide-col-skillset", html)
-        self.assertIn('value="skillset" checked', html)
-        self.assertIn('title="Open-ICT (Standaard)">Open-ICT</td>', html)
-
-    def test_set_column_off_for_a_choice_saved_before_it(self):  # spec 076, F11
-        with self.db() as conn:
-            conn.execute("INSERT INTO students (name) VALUES ('Sem Bakker')")
-        from dashboard import db as db_module
-        db_module.set_setting(str(self.db_path), "list_hidden_columns", '{"hidden": ["track"]}')
-        html = self.html("/studenten")
-        self.assertIn("hide-col-track", html)
-        self.assertIn("hide-col-skillset", html)
-        self.assertNotIn("hide-col-coachfull", html)
 
     def test_portflow_column(self):  # F1
         with self.db() as conn:

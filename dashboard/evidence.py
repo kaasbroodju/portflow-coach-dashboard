@@ -38,17 +38,15 @@ def fetch_for_student(conn: sqlite3.Connection, student_id: int, token: str | No
                                              (student_id,))]
     if not portfolios:
         return "Deze student is niet gekoppeld aan een Portflow-portfolio."
-    from . import skill_sets
-    skill_set = skill_sets.of_student(conn, student_id)   # spec 076, F9
-    found, collection_count, message = collect(api, token, portfolios, skill_set.match)
+    found, collection_count, message = collect(api, token, portfolios)
     if message:
         return message
     comments = _fetch_comments(api, token, [i for i in found.values() if _in_period(i, period)])
-    store(conn, student_id, found, comments, now().isoformat(), collection_count, skill_set.codes)
+    store(conn, student_id, found, comments, now().isoformat(), collection_count)
     return None
 
 
-def collect(api, token: str, portfolios: list[int], match=None) -> tuple[dict[int, dict], int, str | None]:
+def collect(api, token: str, portfolios: list[int]) -> tuple[dict[int, dict], int, str | None]:
     """The evidence in the collections of the student's portfolios, by evidence id, with the
     collection names, the skills and (spec 054) every goal it is linked to. Returns (found, number
     of collections, None) or ({}, 0, a message in Dutch) when it did not work."""
@@ -83,7 +81,7 @@ def collect(api, token: str, portfolios: list[int], match=None) -> tuple[dict[in
                 for goal in evidence.get("goals") or []:
                     if not isinstance(goal, dict):
                         continue
-                    code = (match or skill_for_goal_name)(goal.get("name"))   # spec 076: the student's set
+                    code = skill_for_goal_name(goal.get("name"))
                     if code:
                         item["skills"].add(code)
                     linked = {"id": goal.get("id"), "name": str(goal.get("name") or "")}
@@ -93,7 +91,7 @@ def collect(api, token: str, portfolios: list[int], match=None) -> tuple[dict[in
 
 
 def store(conn: sqlite3.Connection, student_id: int, found: dict[int, dict], comments: list[dict], fetched_at: str,
-          collection_count: int, codes: list[str] | None = None) -> None:
+          collection_count: int) -> None:
     """Replace the stored evidence and comments of one student (F1; spec 035, F1)."""
     with conn:
         conn.execute("DELETE FROM evidence_items WHERE student_id = ?", (student_id,))
@@ -107,7 +105,7 @@ def store(conn: sqlite3.Connection, student_id: int, found: dict[int, dict], com
             "INSERT INTO evidence_items (student_id, evidence_id, name, kind, created_at, updated_at, collections, skills) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             [(student_id, i["evidence_id"], i["name"], i["kind"], i["created_at"], i["updated_at"],
-              "; ".join(i["collections"]), ",".join(s for s in (codes or SKILLS) if s in i["skills"])) for i in found.values()])
+              "; ".join(i["collections"]), ",".join(s for s in SKILLS if s in i["skills"])) for i in found.values()])
         conn.execute("INSERT INTO evidence_fetches (student_id, fetched_at, collections, error) VALUES (?, ?, ?, '') "
                      "ON CONFLICT(student_id) DO UPDATE SET fetched_at = excluded.fetched_at, "
                      "collections = excluded.collections, error = ''", (student_id, fetched_at, collection_count))
@@ -177,15 +175,13 @@ def _nl(day: date | None) -> str:
     return f"{day.day}-{day.month}-{day.year}" if day else "onbekend"
 
 
-def timeline(conn: sqlite3.Connection, student_id: int, start: date, end: date, skill_set=None) -> dict:
+def timeline(conn: sqlite3.Connection, student_id: int, start: date, end: date) -> dict:
     """F2-F4: one row per skill (OC ... RE) and Overig; per row the dots of evidence added in the
     period, one dot per day (with a count when more than one). Positions in percent of the weeks of
     the period (the same weeks as the evaluation timeline)."""
     first = start - timedelta(days=start.weekday())
     span = ((end - first).days // 7 + 1) * 7
-    from . import skill_sets
-    skill_set = skill_set or skill_sets.of_student(conn, student_id)   # spec 076, F9: a row per skill of the set
-    rows = {code: {} for code in list(skill_set.codes) + [OTHER]}
+    rows = {code: {} for code in list(SKILLS) + [OTHER]}
     total = 0
     for item in conn.execute("SELECT * FROM evidence_items WHERE student_id = ? ORDER BY created_at, evidence_id",
                              (student_id,)):
@@ -193,7 +189,7 @@ def timeline(conn: sqlite3.Connection, student_id: int, start: date, end: date, 
         if day is None or not start <= day <= end:
             continue
         total += 1
-        skills = [s for s in item["skills"].split(",") if s in rows] or [OTHER]
+        skills = [s for s in item["skills"].split(",") if s] or [OTHER]
         tip = (f"{item['name'] or 'Bewijsstuk'} ({KINDS.get(item['kind'], item['kind'] or 'onbekend')})"
                f", toegevoegd {_nl(day)}")
         updated = _local_day(item["updated_at"])
@@ -210,7 +206,7 @@ def timeline(conn: sqlite3.Connection, student_id: int, start: date, end: date, 
     result = []
     for code, dots in rows.items():
         result.append({
-            "code": code, "name": skill_set.names.get(code) or NAMES.get(code, "Niet aan een vaardigheid gekoppeld"),
+            "code": code, "name": NAMES.get(code, "Niet aan een vaardigheid gekoppeld"),
             "dots": [{"left": round(100 * ((d["day"] - first).days + 0.5) / span, 2), "count": len(d["tips"]),
                       "kind": next(iter(d["kinds"])) if len(d["kinds"]) == 1 else "mixed",
                       "tip": "\n".join(d["tips"]), "ids": ",".join(map(str, d["ids"]))} for d in dots.values()],

@@ -9,7 +9,7 @@ import re
 import sqlite3
 from datetime import date
 
-from . import choices, db, progress, skill_sets, student_guilds
+from . import choices, db, progress, student_guilds
 from .portflow_connection import initials
 from .progress import normalize_name
 from .requests_to_review import requests_to_me
@@ -23,10 +23,8 @@ LIST_COLUMNS = [("semester", "Semester"), ("project", "Project"), ("tribe", "Tri
                 ("track", "Invulling"), ("squadrole", "Rol"),
                 ("guild", "Gilde"), ("coach", "Coach"), ("coachfull", "Coach (volledig)"),
                 ("guildmaster", "Gildemeester"), ("guildmasterfull", "Gildemeester (volledig)"),
-                ("portflow", "Portflow"), ("skillset", "Set")]   # spec 076, F11
-LIST_DEFAULT_HIDDEN = ["coachfull", "guildmasterfull", "skillset"]   # spec 006, F21; spec 076, F11
-# Spec 076, F11: columns added after a choice could be saved; off when the saved choice did not know them.
-LIST_ADDED_LATER = ["skillset"]
+                ("portflow", "Portflow")]
+LIST_DEFAULT_HIDDEN = ["coachfull", "guildmasterfull"]   # spec 006, F21
 COLOUR_KINDS = ["n0", "n1", "n2", "pending", "pending_other", "pm1", "pm2", "pm3", "pm4"]
 # Spec 044, F1: what the colours of the level labels mean; the legend items (F3) per scheme.
 S_SCHEME = "level_colour_scheme"
@@ -240,8 +238,6 @@ def list_hidden(conn: sqlite3.Connection) -> list[str]:
         data = {"hidden": LIST_DEFAULT_HIDDEN}
     # A plain list was saved before the full-name columns existed; those stay off (spec 006, F21).
     hidden = data.get("hidden", []) if isinstance(data, dict) else list(data) + LIST_DEFAULT_HIDDEN
-    known = data.get("known", []) if isinstance(data, dict) else []
-    hidden = list(hidden) + [k for k in LIST_ADDED_LATER if k not in known]   # spec 076, F11
     keys = {k for k, _ in list_columns(conn)}
     return [k for k in dict.fromkeys(hidden) if k in keys]
 
@@ -250,8 +246,7 @@ def save_list_visible(conn: sqlite3.Connection, visible: list[str]) -> None:
     with conn:
         conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
                      "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                     (S_LIST_HIDDEN, json.dumps({"hidden": [k for k, _ in list_columns(conn) if k not in visible],
-                                                  "known": [k for k, _ in LIST_COLUMNS]})))
+                     (S_LIST_HIDDEN, json.dumps({"hidden": [k for k, _ in list_columns(conn) if k not in visible]})))
 
 
 def save_visible_columns(conn: sqlite3.Connection, keys: list[str]) -> None:
@@ -408,23 +403,16 @@ def student_rows(conn: sqlite3.Connection, today: date) -> list[dict]:
     item_codes = {str(r["id"]): r["code"] for r in conn.execute(
         "SELECT i.id, i.code FROM choice_items i JOIN choice_lists l ON l.id = i.list_id WHERE l.kind = 'column'")}
     choice_columns = {r[0] for r in conn.execute("SELECT id FROM custom_columns WHERE type = 'choice'")}
-    sets = skill_sets.load_sets(conn)   # spec 076
-    set_of = skill_sets.student_sets(conn, sets)
-    fallback = (skill_sets.default_set(sets), skill_sets.DEFAULT, None)
 
     rows = []
     for s in conn.execute(STUDENT_SQL):
-        entry = set_of.get(s["id"], fallback)
         result = progress.student_progress(
             evaluations.get(s["id"], []), semester=s["semester"], excluded_assessors=excluded,
             period=(start, end), start_date=s["start_date"], has_access=bool(s["has_access"]),
             requests_to_me=to_me, user_name=user_name,   # spec 046, F11
-            skill_set=entry[0],   # spec 076, F5
         )
         rows.append({
             **_basic_row(s, guilds_of.get(s["id"], [])),
-            "skill_set": entry[0],
-            "skill_set_source": skill_sets.source_text(entry),
             "progress": result,
             "custom": values.get(s["id"], {}),
             "custom_text": {cid: (item_codes.get(v, "") if cid in choice_columns else v)
@@ -526,35 +514,8 @@ def apply_filters(rows: list[dict], args: dict, user_name: str | None) -> list[d
             continue
         if args.get("aansporen") and not row["progress"].signals:
             continue
-        if args.get("set") and str(row["skill_set"].id) != args["set"]:   # spec 076, F7
-            continue
         result.append(row)
     return result
-
-
-def set_blocks(rows: list[dict], grouping: str, column_items: dict[str, dict] | None = None) -> list[dict]:
-    """Spec 076, F6: a block per set (in the order of Beheer › Sets), each with its own groups."""
-    by_set: dict[object, dict] = {}
-    for row in rows:
-        s = row["skill_set"]
-        by_set.setdefault(s.id, {"set": s, "rows": []})["rows"].append(row)
-    blocks = sorted(by_set.values(), key=lambda b: (b["set"].position, b["set"].id or 0))
-    return [{"set": b["set"], "count": len({r["id"] for r in b["rows"]}),
-             "groups": group_rows(b["rows"], grouping, column_items)} for b in blocks]
-
-
-def compact_by_set(blocks: list[list[dict]]) -> list[dict]:
-    """Spec 076: the project blocks of the compact table split per set, a table per set."""
-    result: dict[object, dict] = {}
-    for block in blocks:
-        parts: dict[object, list[dict]] = {}
-        for row in block:
-            s = row["skill_set"]
-            result.setdefault(s.id, {"set": s, "blocks": []})
-            parts.setdefault(s.id, []).append(row)
-        for set_id, part in parts.items():
-            result[set_id]["blocks"].append(part)
-    return sorted(result.values(), key=lambda b: (b["set"].position, b["set"].id or 0))
 
 
 # Groups (F16) --------------------------------------------------------------------------------
@@ -635,7 +596,6 @@ def filter_options(conn: sqlite3.Connection) -> dict:
         "tracks": [(str(i["id"]), i["label"]) for i in choices.kind_items(conn, choices.TRACK)],   # spec 024
         "tribes": [(str(i["id"]), i["label"]) for i in choices.kind_items(conn, choices.TRIBE)],   # spec 072, F6
         "semesters": list(range(1, 9)),
-        "sets": [(str(s.id), s.name) for s in skill_sets.load_sets(conn) if s.id is not None],   # spec 076, F7
         # Spec 024, G2: one filter per choice column.
         "choice_columns": [{"key": f"kolom{c['id']}", "name": c["name"],
                             "items": choices.column_items(conn, c["id"])}
@@ -657,7 +617,7 @@ def column_items(conn: sqlite3.Connection) -> dict[str, dict]:
 
 # Remembered filters (spec 023) ------------------------------------------------------------
 
-FILTER_KEYS = ("wie", "semester", "tribe", "invulling", "project", "gilde", "set", "aansporen", "groep")
+FILTER_KEYS = ("wie", "semester", "tribe", "invulling", "project", "gilde", "aansporen", "groep")
 FILTER_PAGES = {"overview": "filters_overview", "students": "filters_students",   # F2
                 "evaluations": "filters_evaluations"}   # spec 068, F6: the detailed table on Evaluaties
 
@@ -719,7 +679,6 @@ def valid_filters(conn: sqlite3.Connection, chosen: dict[str, str], default_grou
         "semester": {str(s) for s in options["semesters"]}, "tribe": {t for t, _ in options["tribes"]},
         "invulling": {t for t, _ in options["tracks"]},
         "project": {str(s["id"]) for s in options["squads"]}, "gilde": {str(g["id"]) for g in options["guilds"]},
-        "set": {key for key, _ in options["sets"]},   # spec 076, F7
     }
     for column in options["choice_columns"]:
         allowed[column["key"]] = {str(i["id"]) for i in column["items"]}

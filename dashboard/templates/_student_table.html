@@ -62,24 +62,16 @@
   {% elif t.matching == 0 %}
   <p class="muted table-empty">Geen studenten die aan deze filters voldoen.</p>
   {% else %}
-  {# Spec 076, F6: a block per set, with a title and its own skill columns. #}
-  {% for block in t.set_blocks %}{% set sset = block.set %}
-  <div class="set-block" data-set-block>
-  <div class="set-block-title">
-    <h2>{{ sset.name }}</h2>
-    <span class="muted set-block-count">{{ block.count }} student{{ "en" if block.count != 1 }}</span>
-    {% if sset.levels %}<span class="set-legend">{% for label, abbr in sset.levels %}<span><b>{{ abbr or label }}</b> {{ label }}</span>{% endfor %}{% if sset.per_moment %}<span>· een plek per peilmoment</span>{% endif %}</span>{% endif %}
-  </div>
   <div class="table-scroll">
-  <table class="student-table overview-table"{% if loop.first %} id="students"{% endif %}>
+  <table class="student-table overview-table" id="students">
     <thead>
       <tr>
         <th scope="col" class="col-student" data-sort="name" aria-sort="ascending"><button type="button">Student</button></th>
         {# Spec 068, F7-F11: the columns that are on, in the user's order; "levels" is the ten skills. #}
         {% for col in t.columns %}
         {% if col.key == "levels" %}
-        {% for code in sset.codes %}
-        <th scope="col" class="col-skill{% if sset.categories.get(code) %} cat-{{ sset.categories[code] }}{% endif %}" data-sort="{{ code }}" title="{{ sset.names[code] }}"><button type="button">{{ code }}</button></th>
+        {% for code in skills %}
+        <th scope="col" class="col-skill cat-{{ skill_category[code] }}" data-sort="{{ code }}" title="{{ skill_names[code] }}"><button type="button">{{ code }}</button></th>
         {% endfor %}
         {% elif col.custom %}{% set c = col.custom %}
         <th scope="col" class="col-custom" data-sort="custom-{{ c.id }}" title="{{ c.name }}{% if c.description %}: {{ c.description }}{% endif %}"><button type="button">{{ c.code }} <span class="col-type">{{ {"percentage": "%", "choice": "≡"}.get(c.type, "Aa") }}</span></button></th>
@@ -91,11 +83,11 @@
         {% if t.can_hide %}<th scope="col" class="col-hide"><span class="visually-hidden">Verbergen</span></th>{% endif %}
       </tr>
     </thead>
-    {% for group in block.groups %}
+    {% for group in t.groups %}
     <tbody class="table-group">
       {% if group.title %}
       <tr class="group-header">
-        <th colspan="{{ sset.codes|length + t.columns|length + (1 if t.can_hide else 0) + (1 if t.can_note else 0) }}" scope="rowgroup">
+        <th colspan="{{ 10 + t.columns|length + (1 if t.can_hide else 0) + (1 if t.can_note else 0) }}" scope="rowgroup">
           {% if t.can_note and group.squad_id %}{# spec 058, F13: to the page Notities with this project chosen #}
           <a class="icon-button note-pencil group-note" href="{{ url_for('pages.notes', over='project-' ~ group.squad_id) }}"
              title="Notitie maken over {{ group.title }}" aria-label="Notitie maken over {{ group.title }}">{{ icon("pencil") }}</a>
@@ -131,7 +123,7 @@
         </th>
         {% for col in t.columns %}{% set key = col.key %}
         {% if key == "levels" %}
-        {% for code in sset.codes %}
+        {% for code in skills %}
         {{ level_cell(code, p.cells[code], row.id) }}
         {% endfor %}
         {% elif col.custom %}{% set c = col.custom %}{% include "_custom_cell.html" %}
@@ -183,8 +175,6 @@
     {% endfor %}
   </table>
   </div>
-  </div>
-  {% endfor %}
   {% endif %}
 
   <footer class="table-footer">

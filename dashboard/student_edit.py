@@ -3,7 +3,7 @@
 import sqlite3
 from datetime import date
 
-from . import choices, overview, skill_sets, student_guilds
+from . import choices, overview, student_guilds
 from .progress import name_key
 
 
@@ -22,25 +22,16 @@ def form_values(conn: sqlite3.Connection, student: sqlite3.Row) -> dict:
         "squad_id": text(student["squad_id"]), "track": text(student["track_id"]),
         "squad_role": text(student["squad_role_id"]), "tribe": text(student["tribe_id"]), "guilds": guilds, "coach_id": text(student["coach_id"]),
         "notes": text(student["notes"]),
-        "skill_set": text(student["skill_set_id"]),   # spec 076, F5: "" is the automatic choice
         # Spec 026: the values of the custom columns, by column id (as text).
         "custom": {str(r["column_id"]): r["value"] for r in conn.execute(
             "SELECT column_id, value FROM custom_values WHERE student_id = ?", (student["id"],))},
     }
 
 
-def options(conn: sqlite3.Connection, student_id: int | None = None) -> dict:
+def options(conn: sqlite3.Connection) -> dict:
     """The choices of the form (F2)."""
     rows = lambda sql: [dict(r) for r in conn.execute(sql)]
-    sets = skill_sets.load_sets(conn)
-    automatic = None   # spec 076, F5: what "Automatisch" gives this student now
-    if student_id is not None:
-        automatic = skill_sets.student_sets(conn, sets, automatic=True).get(student_id)
-    if automatic is None:
-        automatic = (skill_sets.default_set(sets), skill_sets.DEFAULT, None)
     return {
-        "skill_sets": [(str(s.id), s.name) for s in sets if s.id is not None],
-        "automatic_set": skill_sets.source_text(automatic),
         "semesters": rows("SELECT number, osiris_code FROM semesters ORDER BY number"),
         # The display name of the project (spec 012, F12), in the order of the project numbers.
         "squads": [dict(s, full_name=s["display_name"] or s["full_name"]) for s in
@@ -91,12 +82,7 @@ def validate(conn: sqlite3.Connection, form: dict) -> tuple[dict | None, str | N
             start = date.fromisoformat(start).isoformat()
         except ValueError:
             return None, "Vul een geldige startdatum in, of laat het veld leeg."
-    chosen_set = (form.get("skill_set") or "").strip()   # spec 076, F5
-    if chosen_set and not conn.execute("SELECT 1 FROM skill_sets WHERE id = ?",
-                                       (int(chosen_set) if chosen_set.isdigit() else -1,)).fetchone():
-        return None, "Kies een set van vaardigheden uit de lijst."
     values = {"name": name, "student_number": " ".join((form.get("student_number") or "").split()) or None,
-              "skill_set_id": int(chosen_set) if chosen_set else None,
               "start_date": start or None,
               "notes": "\n".join(line.rstrip() for line in (form.get("notes") or "").strip().splitlines()) or None}
     checks = {
@@ -173,18 +159,15 @@ def save(conn: sqlite3.Connection, student_id: int, values: dict) -> None:
         conn.execute(
             "UPDATE students SET name = :name, student_number = :student_number, semester = :semester, "
             "start_date = :start_date, squad_id = :squad_id, track_id = :track_id, squad_role_id = :squad_role_id, "
-            "tribe_id = :tribe_id, coach_id = :coach_id, notes = :notes, "
-            "skill_set_id = :skill_set_id WHERE id = :id",
-            {k: v for k, v in dict({"skill_set_id": None}, **values, id=student_id).items() if k not in ("guilds", "custom")})
+            "tribe_id = :tribe_id, coach_id = :coach_id, notes = :notes WHERE id = :id",
+            {k: v for k, v in dict(values, id=student_id).items() if k not in ("guilds", "custom")})
         student_guilds.replace(conn, student_id, values["guilds"])
         overview.set_custom_values(conn, student_id, values.get("custom", {}))   # spec 026, F3
-    skill_sets.assign_skills(conn, [student_id])   # spec 076, F5
 
 
 def empty_form() -> dict:
     """Spec 017, F2: the edit form, empty."""
-    keys = ("name", "student_number", "semester", "start_date", "squad_id", "track", "squad_role", "tribe", "coach_id", "notes",
-            "skill_set")
+    keys = ("name", "student_number", "semester", "start_date", "squad_id", "track", "squad_role", "tribe", "coach_id", "notes")
     return dict({key: "" for key in keys}, guilds=[], custom={})
 
 
@@ -207,9 +190,9 @@ def create(conn: sqlite3.Connection, values: dict) -> int:
     values = _with_track(conn, values)
     with conn:
         student_id = conn.execute(
-            "INSERT INTO students (name, student_number, semester, start_date, squad_id, track_id, squad_role_id, tribe_id, coach_id, notes, skill_set_id) "
-            "VALUES (:name, :student_number, :semester, :start_date, :squad_id, :track_id, :squad_role_id, :tribe_id, :coach_id, :notes, :skill_set_id)",
-            {k: v for k, v in dict({"skill_set_id": None}, **values).items() if k not in ("guilds", "custom")}).lastrowid
+            "INSERT INTO students (name, student_number, semester, start_date, squad_id, track_id, squad_role_id, tribe_id, coach_id, notes) "
+            "VALUES (:name, :student_number, :semester, :start_date, :squad_id, :track_id, :squad_role_id, :tribe_id, :coach_id, :notes)",
+            {k: v for k, v in values.items() if k not in ("guilds", "custom")}).lastrowid
         student_guilds.replace(conn, student_id, values["guilds"])
         overview.set_custom_values(conn, student_id, values.get("custom", {}))   # spec 026, F5
     return student_id

@@ -6,7 +6,7 @@
         <td class="col-skill" data-sort-value="{{ cell.count * 100 + cell.highest + 1 }}"{% if student_id is not none %} data-live="cell-{{ student_id }}-{{ code }}"{% endif %}>{# spec 041, F7 #}
           {# Spec 037, F3: a cell with evaluations opens the requests in the side panel. #}
           {% set panel = cell.panel if student_id is not none else none %}
-          {% if (level_scheme == "hcai" or cell.per_moment) and not cell.no_access %}{# spec 044, F4; spec 076: per peilmoment a place #}
+          {% if level_scheme == "hcai" and not cell.no_access %}{# spec 044, F4: per peilmoment a place #}
           <{{ "a" if panel else "span" }} class="level level-moments"
                 {% if panel %}href="{{ url_for('pages.evaluation_panel', student_id=student_id, **panel) }}" data-feedback data-panel-title="Evaluaties"{% else %}tabindex="0"{% endif %}
                 aria-label="{{ code }}: {% for s in cell.slots %}{% if s.kind == 'empty' %}peilmoment {{ s.moment }} nog niet{% elif s.kind == 'pending' %}{{ submitted_to(cell.pending) }}{% else %}peilmoment {{ s.moment }} {{ s.text }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}">
@@ -14,16 +14,10 @@
           </{{ "a" if panel else "span" }}>
           {% if cell.moments or cell.pending %}
           <span class="level-details" role="tooltip">
-            <strong>{{ cell.name or skill_names[code] }}</strong>
-            {% if cell.per_moment %}{# spec 076: the assessments of a peilmoment (request) together #}
-            {% for s in cell.slots if s.evaluations %}{% for e in s.evaluations %}
-            <span>Peilmoment {{ s.moment }} · {% if e.level %}{{ e.level }}{% else %}geen niveau ingevuld{% endif %} · {{ e.date|nl_date }} · {{ e.assessor }}</span>
-            {% endfor %}{% endfor %}
-            {% else %}
+            <strong>{{ skill_names[code] }}</strong>
             {% for e in cell.moments %}
             <span>Peilmoment {{ loop.index }} · {% if e.level %}niveau {{ e.level }}{% else %}geen niveau ingevuld (startniveau, 1 of 2){% endif %} · {{ e.date|nl_date }} · {{ e.assessor }}</span>
             {% endfor %}
-            {% endif %}
             {% if cell.pending %}
             <span class="pending-line">? {{ cell.pending.title or "Evaluatieverzoek" }} · {{ submitted_to(cell.pending) }} {{ cell.pending.date|nl_date }}</span>
             {% endif %}
@@ -33,13 +27,13 @@
           <{{ "a" if panel else "span" }} class="level level-{{ cell.colour }}{% if cell.pending %} has-pending{% if not cell.pending.to_me %} pending-other{% endif %}{% endif %}"
                 {% if panel %}href="{{ url_for('pages.evaluation_panel', student_id=student_id, **panel) }}" data-feedback data-panel-title="Evaluaties"{% else %}tabindex="0"{% endif %}
                 aria-label="{{ code }}: {{ cell.text or 'nog geen evaluatie' }}{% if cell.pending %}, {{ submitted_to(cell.pending) }}{% endif %}">
-            {%- for e in cell.evaluations %}{% if not loop.first %}/{% endif %}{{ cell.short(e.level) }}{% endfor -%}
+            {%- for e in cell.evaluations %}{% if not loop.first %}/{% endif %}{{ e.level }}{% endfor -%}
             {%- if cell.pending %}{% if cell.evaluations %}/{% endif %}<b class="pending">?</b>{% endif -%}
             {%- if not cell.evaluations and not cell.pending %}{{ cell.text }}{% endif -%}
           </{{ "a" if panel else "span" }}>
           {% if cell.evaluations or cell.pending %}
           <span class="level-details" role="tooltip">
-            <strong>{{ cell.name or skill_names[code] }}</strong>
+            <strong>{{ skill_names[code] }}</strong>
             {% for e in cell.evaluations %}
             <span>Niveau {{ e.level }} · {{ e.date|nl_date }} · {{ e.assessor }}</span>
             {% endfor %}

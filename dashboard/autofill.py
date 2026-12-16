@@ -5,50 +5,17 @@ empties stays empty. The rules are in docs/gegevensmodel.md#aanvullen-uit-portfl
 """
 
 import json
-import re
 import sqlite3
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
-from . import choices
 from .progress import normalize_name
 from .skills import COACH_SKILLS, PRODUCT_SKILLS
 from .staff import excluded_assessors
 
-SEMESTER, TRACK, COACH, GUILD, GUILD_MASTER = "semester", "track", "coach", "guild", "guild_master"
-MARGIN = timedelta(days=14)   # F1: a template imported up to two weeks before the period counts
-
-_OPEN_ICT = re.compile(r"^\s*([1-8])\.\s*semester\s+\d+\s+open\b", re.I)
-_GRADUATION = re.compile(r"^\s*afstuderen\b", re.I)
-
-
-def semester_of_template(name: str | None) -> int | None:
-    """F1: "3. Semester 1 Open Projecten" -> 3 (the number in front), "Afstuderen 25-26" -> 8,
-    any other template -> None."""
-    if not name:
-        return None
-    match = _OPEN_ICT.match(name)
-    if match:
-        return int(match.group(1))
-    return 8 if _GRADUATION.match(name) else None
-
-
-def _day(text: str | None) -> date | None:
-    try:
-        return date.fromisoformat((text or "")[:10])
-    except ValueError:
-        return None
-
-
-def semester_from_templates(templates: list[tuple[str, str]], start: date, end: date) -> int | None:
-    """F1: the one semester of the templates imported in the period (from two weeks before the
-    start); None when there is none or they differ."""
-    found = set()
-    for name, imported_at in templates:
-        day, semester = _day(imported_at), semester_of_template(name)
-        if semester and day and start - MARGIN <= day <= end:
-            found.add(semester)
-    return found.pop() if len(found) == 1 else None
+# The semester and track from templates (F1, F2) need the templates that the sets of skills fetch
+# (spec 076); they are on the branch feature/076-sets-van-vaardigheden.
+COACH, GUILD, GUILD_MASTER = "coach", "guild", "guild_master"
 
 
 def choose_assessor(assessed: list[tuple[str, str]], asked: list[tuple[str, str]],
@@ -112,25 +79,6 @@ def _staff_id(conn: sqlite3.Connection, name: str | None) -> int | None:
     return None
 
 
-def _fill_semester(conn, student, done, start, end, moment) -> int:
-    if student["semester"] is not None or SEMESTER in done:
-        return 0
-    templates = [(r[0], r[1]) for r in conn.execute(
-        "SELECT name, imported_at FROM student_templates WHERE student_id = ?", (student["id"],))]
-    semester = semester_from_templates(templates, start, end)
-    if semester is None:
-        return 0
-    conn.execute("INSERT OR IGNORE INTO semesters (number) VALUES (?)", (semester,))   # as the Excel import
-    conn.execute("UPDATE students SET semester = ? WHERE id = ?", (semester, student["id"]))
-    _mark(conn, student["id"], SEMESTER, semester, moment)
-    filled = 1
-    if TRACK not in done and choices.fill_track(conn, student["id"]):   # F2: spec 025, F1
-        track = conn.execute("SELECT track_id FROM students WHERE id = ?", (student["id"],)).fetchone()[0]
-        _mark(conn, student["id"], TRACK, track, moment)
-        filled += 1
-    return filled
-
-
 def _fill_coach(conn, student, done, start, end, excluded, moment) -> int:
     if student["coach_id"] is not None or COACH in done:
         return 0
@@ -182,7 +130,7 @@ def _fill_guild_master(conn, student, done, start, end, excluded, moment) -> int
 
 def fill(conn: sqlite3.Connection, student_ids: list[int], today: date,
          now: datetime | None = None) -> int:
-    """F1-F6 for these students; returns the number of filled fields."""
+    """F3-F6 for these students; returns the number of filled fields."""
     from .overview import semester_period   # overview imports a lot; only needed here
 
     if not student_ids:
@@ -198,7 +146,6 @@ def fill(conn: sqlite3.Connection, student_ids: list[int], today: date,
             if student is None:
                 continue
             done = _done(conn, student_id)
-            filled += _fill_semester(conn, student, done, start, end, moment)
             filled += _fill_coach(conn, student, done, start, end, excluded, moment)
             filled += _fill_guild_master(conn, student, done, start, end, excluded, moment)
     return filled
@@ -206,8 +153,8 @@ def fill(conn: sqlite3.Connection, student_ids: list[int], today: date,
 
 def notes(conn: sqlite3.Connection, student_id: int) -> dict[str, str]:
     """F7: per field the date ("16-12-2026") on which it was filled from Portflow, only while the
-    field still has that value. Keys: semester, track, coach, and "guild:<id>" for a guild row."""
-    current = conn.execute("SELECT semester, track_id, coach_id FROM students WHERE id = ?", (student_id,)).fetchone()
+    field still has that value. Keys: coach, and "guild:<id>" for a guild row."""
+    current = conn.execute("SELECT coach_id FROM students WHERE id = ?", (student_id,)).fetchone()
     if current is None:
         return {}
     guilds = {r[0]: r[1] for r in conn.execute(
@@ -216,11 +163,7 @@ def notes(conn: sqlite3.Connection, student_id: int) -> dict[str, str]:
     for field, value, moment in conn.execute(
             "SELECT field, value, filled_at FROM autofilled WHERE student_id = ?", (student_id,)):
         day = f"{moment[8:10]}-{moment[5:7]}-{moment[:4]}"
-        if field == SEMESTER and str(current["semester"]) == value:
-            result[SEMESTER] = day
-        elif field == TRACK and str(current["track_id"]) == value:
-            result[TRACK] = day
-        elif field == COACH and str(current["coach_id"]) == value:
+        if field == COACH and str(current["coach_id"]) == value:
             result[COACH] = day
         elif field == GUILD_MASTER:
             guild, _, person = value.partition(":")

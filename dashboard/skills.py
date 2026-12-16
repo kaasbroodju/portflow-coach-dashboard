@@ -33,6 +33,10 @@ def goal_name_key(name: str | None) -> str:
     return "".join(c for i, c in enumerate(letters) if i == 0 or c != letters[i - 1])
 
 
+_BY_NAME = {goal_name_key(name): code for code, name in NAMES.items()}
+assert len(_BY_NAME) == len(NAMES)   # the keys of the ten skills stay distinct
+
+
 def _word_end(text: str, i: int) -> bool:
     """True if a word ends just before position i (an accent still belongs to its letter)."""
     if i == len(text):
@@ -41,33 +45,13 @@ def _word_end(text: str, i: int) -> bool:
     return not c.isalnum() and not unicodedata.category(c).startswith("M")
 
 
-def make_matcher(names: dict[str, list[str]]):
-    """A function goal name -> code for these names per code (spec 005, F14; spec 076, F3): the
-    start of the name is enough, as whole words. The first code with a name wins."""
-    by_key: dict[str, str] = {}
-    for code, code_names in names.items():
-        for name in code_names:
-            key = goal_name_key(name)
-            if key:
-                by_key.setdefault(key, code)
-
-    def match(name: str | None) -> str | None:
-        text = unicodedata.normalize("NFC", name or "")
-        for i in range(1, len(text) + 1):
-            if _word_end(text, i):
-                code = by_key.get(goal_name_key(text[:i]))
-                if code:
-                    return code
-        return None
-    return match
-
-
-_BY_NAME = {goal_name_key(name): code for code, name in NAMES.items()}
-assert len(_BY_NAME) == len(NAMES)   # the keys of the ten skills stay distinct
-_LEF_MATCH = make_matcher({code: [name] for code, name in NAMES.items()})
-
-
 def skill_for_goal_name(name: str | None) -> str | None:
-    """Portflow goal name -> LEF skill code, or None for any other goal (spec 005, F14).
+    """Portflow goal name -> skill code, or None for any other goal (spec 005, F14).
     The start of the name is enough, as whole words: "Boodschap delen (HCAI) - semester 1" is BD."""
-    return _LEF_MATCH(name)
+    text = unicodedata.normalize("NFC", name or "")
+    for i in range(1, len(text) + 1):
+        if _word_end(text, i):
+            code = _BY_NAME.get(goal_name_key(text[:i]))
+            if code:
+                return code
+    return None

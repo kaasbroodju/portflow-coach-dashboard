@@ -145,12 +145,12 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 073 | [Beoordeling als concept naar Portflow sturen](073-concept-naar-portflow/spec.md) | `in bouw` |
 | 074 | [Naar Portflow: controleren en dan als concept versturen, bewerken of indienen](074-naar-portflow/spec.md) | `in bouw` |
 | 075 | [Eerdere evaluaties mee naar de AI, met eerder gebruikt bewijs](075-eerdere-evaluaties-naar-ai/spec.md) | `in bouw` (issue #22) |
-| 076 | [Verschillende sets van vaardigheden](076-sets-van-vaardigheden/spec.md) | `in bouw` |
+| 076 | [Verschillende sets van vaardigheden](076-sets-van-vaardigheden/spec.md) | `in bouw` (code op branch `feature/076-sets-van-vaardigheden`) |
 | 077 | [Alles ophalen na een nieuwe versie](077-ophalen-na-nieuwe-versie/spec.md) | `in bouw` |
 | 078 | [Verplaatsbare scheiding op de evaluatiepagina](078-verdeling-evaluatiepagina/spec.md) | `klaar` |
-| 079 | [Lege velden aanvullen uit Portflow](079-aanvullen-uit-portflow/spec.md) | `in bouw` |
+| 079 | [Lege velden aanvullen uit Portflow](079-aanvullen-uit-portflow/spec.md) | `in bouw` (F1, F2 op branch `feature/076-sets-van-vaardigheden`) |
 | 080 | [Feedbackverzoeken](080-feedbackverzoeken/spec.md) | `idee` |
-| 081 | [Herkennen per doel](081-herkennen-per-doel/spec.md) | `uitgewerkt` |
+| 081 | [Herkennen per doel](081-herkennen-per-doel/spec.md) | `uitgewerkt` (bouwen op branch `feature/076-sets-van-vaardigheden`) |
 
 ## Kandidaten
 

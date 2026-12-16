@@ -96,7 +96,7 @@ class ListInlineCase(unittest.TestCase):
         html = self.client.get("/studenten").get_data(as_text=True)
         links = re.findall(r'class="col-manage" href="([^"]+)"', html)
         self.assertEqual(links, ["/semesters", "/projecten", "/keuzelijsten#tribe", "/keuzelijsten#invulling", "/keuzelijsten#rol", "/gildes",
-                                 "/coaches", "/coaches", "/gildemeesters", "/gildemeesters", "/sets"])   # spec 024, G4; spec 076, F11
+                                 "/coaches", "/coaches", "/gildemeesters", "/gildemeesters"])   # spec 024, G4
         self.assertNotIn("col-manage", self.client.get("/?wie=alle").get_data(as_text=True))
 
     def test_without_javascript_back_to_the_list(self):

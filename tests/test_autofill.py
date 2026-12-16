@@ -6,7 +6,7 @@ import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from dashboard import autofill, choices, db
+from dashboard import autofill, db
 from tests.test_faster_refresh import SkipCase
 
 TODAY = date(2026, 12, 16)
@@ -14,28 +14,6 @@ NOW = datetime(2026, 12, 16, 10, 0)
 
 
 class RulesTest(unittest.TestCase):
-    def test_semester_of_template(self):   # F1
-        self.assertEqual(autofill.semester_of_template("3. Semester 1 Open Projecten"), 3)
-        self.assertEqual(autofill.semester_of_template("7. Semester 3 Open Innovatie (2e ronde)"), 7)
-        self.assertEqual(autofill.semester_of_template("Afstuderen 25-26"), 8)
-        self.assertEqual(autofill.semester_of_template("Afstuderen - 4e jaar IICT"), 8)
-        for other in ("SD Semester 3 (2026)", "Open-ICT-Vaardigheden", "Feedback aanvragen (Openbaar)",
-                      "Template TBK Portfolio Jaar 1 - Blok A", "", None):
-            self.assertIsNone(autofill.semester_of_template(other), other)
-
-    def test_only_templates_of_this_period(self):   # F1
-        start, end = date(2026, 9, 1), date(2027, 1, 31)
-        rule = autofill.semester_from_templates
-        self.assertEqual(rule([("5. Semester 1 Open Innovatie", "2026-09-03T08:00:00Z")], start, end), 5)
-        self.assertEqual(rule([("5. Semester 1 Open Innovatie", "2026-08-25T08:00:00Z")], start, end), 5)   # margin
-        self.assertIsNone(rule([("2. Semester 2 Open Propedeuse", "2026-02-09T08:00:00Z")], start, end))
-        self.assertIsNone(rule([("3. Semester 1 Open Projecten", "2026-09-02"),
-                                ("4. Semester 2 Open Projecten", "2026-09-02")], start, end))   # differ
-        self.assertEqual(rule([("1. Semester 1 Open Propedeuse", "2025-09-19"),
-                               ("3. Semester 1 Open Projecten (2e ronde)", "2026-09-02"),
-                               ("3. Semester 1 Open Projecten", "2026-09-10"),
-                               ("Feedback aanvragen (Openbaar)", "2026-09-10")], start, end), 3)
-
     def test_choose_assessor(self):   # F3, F3a
         assessed = [("Anouk Smit", "2026-10-01")] * 4 + [("Bas de Wit", "2026-11-01")]
         self.assertEqual(autofill.choose_assessor(assessed, [], set()), "Anouk Smit")
@@ -72,11 +50,6 @@ class FillTest(unittest.TestCase):
         return self.conn.execute("INSERT INTO staff (name, is_coach, is_guild_master) VALUES (?, ?, ?)",
                                  (name, coach, master)).lastrowid
 
-    def template(self, name, imported="2026-09-03T08:00:00Z"):
-        with self.conn:
-            self.conn.execute("INSERT INTO student_templates (student_id, name, imported_at) VALUES (?, ?, ?)",
-                              (self.student, name, imported))
-
     def evaluation(self, skill, assessor, day="2026-10-01", kind="assessed", level="2", asked=None):
         with self.conn:
             self.conn.execute(
@@ -93,26 +66,6 @@ class FillTest(unittest.TestCase):
     def guilds(self):
         return [tuple(r) for r in self.conn.execute(
             "SELECT guild_id, guild_master_id FROM student_guilds WHERE student_id = ? ORDER BY guild_id", (self.student,))]
-
-    def test_semester_and_track(self):   # F1, F2
-        self.template("3. Semester 1 Open Projecten")
-        self.fill()
-        self.assertEqual(self.row()["semester"], 3)
-        track = self.conn.execute("SELECT code FROM choice_items WHERE id = ?", (self.row()["track_id"],)).fetchone()
-        self.assertEqual(track[0], choices.SEMESTER_TRACKS[3])
-        self.assertEqual(self.conn.execute("SELECT number FROM semesters").fetchall()[0][0], 3)   # in Beheer › Semesters
-        self.assertEqual(autofill.notes(self.conn, self.student), {"semester": "16-12-2026", "track": "16-12-2026"})
-
-    def test_filled_semester_stays(self):   # F1
-        self.conn.execute("UPDATE students SET semester = 3 WHERE id = ?", (self.student,))
-        self.template("7. Semester 3 Open Innovatie")
-        self.fill()
-        self.assertEqual(self.row()["semester"], 3)
-
-    def test_old_template_gives_nothing(self):   # F1
-        self.template("2. Semester 2 Open Propedeuse", "2026-02-09T08:00:00Z")
-        self.fill()
-        self.assertIsNone(self.row()["semester"])
 
     def test_coach(self):   # F3
         for _ in range(4):
@@ -201,14 +154,14 @@ class InRoundTest(SkipCase):
         db.set_setting(self.database, "semester_start", (today - timedelta(days=10)).isoformat())
         db.set_setting(self.database, "semester_end", (today + timedelta(days=100)).isoformat())
         student = self.students[101]
-        self.sql("UPDATE students SET semester = NULL WHERE id = ?", (student,))
+        self.sql("UPDATE students SET coach_id = NULL WHERE id = ?", (student,))
         self.sql("DELETE FROM autofilled WHERE student_id = ?", (student,))
-        self.sql("INSERT INTO student_templates (student_id, name, imported_at) VALUES (?, ?, ?)",
-                 (student, "5. Semester 1 Open Innovatie", today.isoformat()))
+        coach = self.sql("INSERT INTO staff (name, is_coach) VALUES ('Anouk Smit', 1) RETURNING id")[0][0]
+        self.sql("INSERT INTO evaluations (student_id, skill, kind, level, date, assessor) "
+                 "VALUES (?, 'SW', 'assessed', '2', ?, 'Anouk Smit')", (student, today.isoformat()))
         self.fetcher.start()
-        self.assertEqual(self.fetcher.skipped, 3)   # unchanged: the stored templates count
-        self.assertEqual(self.sql("SELECT semester FROM students WHERE id = ?", (student,)), [(5,)])
-
+        self.assertEqual(self.fetcher.skipped, 3)   # unchanged: the stored evaluations count
+        self.assertEqual(self.sql("SELECT coach_id FROM students WHERE id = ?", (student,)), [(coach,)])
 
 if __name__ == "__main__":
     unittest.main()

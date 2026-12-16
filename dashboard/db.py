@@ -157,42 +157,6 @@ CREATE TABLE IF NOT EXISTS evaluations (
     open_reviewers        TEXT,               -- spec 046, F11: JSON list of names still to review (self rows of open requests)
     is_demo               INTEGER NOT NULL DEFAULT 0
 );
--- Spec 076: sets of skills, the templates and goal names seen in Portflow per student.
-CREATE TABLE IF NOT EXISTS skill_sets (
-    id          INTEGER PRIMARY KEY,
-    name        TEXT NOT NULL,
-    position    INTEGER NOT NULL DEFAULT 0,
-    is_default  INTEGER NOT NULL DEFAULT 0,
-    display     TEXT NOT NULL DEFAULT 'levels',   -- 'levels' (1/2) or 'moments' (a place per peilmoment)
-    levels      TEXT NOT NULL DEFAULT '',         -- 'Op niveau = ON' per line, low to high; '' = startniveau, 1-4
-    program     INTEGER NOT NULL DEFAULT 0,       -- toetsprogramma of Open-ICT (spec 076, F8)
-    templates   TEXT NOT NULL DEFAULT ''          -- Portflow template names, one per line
-);
-CREATE TABLE IF NOT EXISTS skill_set_skills (
-    id          INTEGER PRIMARY KEY,
-    set_id      INTEGER NOT NULL REFERENCES skill_sets(id) ON DELETE CASCADE,
-    code        TEXT NOT NULL,
-    name        TEXT NOT NULL,
-    category    TEXT NOT NULL DEFAULT '',         -- product, social, personal or ''
-    position    INTEGER NOT NULL DEFAULT 0,
-    goal_names  TEXT NOT NULL DEFAULT ''          -- extra goal names in Portflow, one per line
-);
-CREATE TABLE IF NOT EXISTS student_templates (
-    student_id  INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-    name        TEXT NOT NULL,
-    imported_at TEXT NOT NULL DEFAULT '',
-    PRIMARY KEY (student_id, name)
-);
-CREATE TABLE IF NOT EXISTS student_goal_names (
-    student_id  INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-    name        TEXT NOT NULL,
-    PRIMARY KEY (student_id, name)
-);
-CREATE TABLE IF NOT EXISTS ignored_portflow_names (
-    kind        TEXT NOT NULL,                    -- 'template' or 'goal'
-    name        TEXT NOT NULL,
-    PRIMARY KEY (kind, name)
-);
 -- Spec 047: without these, every lookup per student or per request reads the whole table.
 CREATE INDEX IF NOT EXISTS idx_evaluations_student ON evaluations (student_id);
 CREATE INDEX IF NOT EXISTS idx_evaluations_request ON evaluations (review_request_id);
@@ -350,13 +314,6 @@ CREATE TABLE IF NOT EXISTS attendance (
 CREATE INDEX IF NOT EXISTS idx_attendance_student ON attendance (student_id);
 
 -- Spec 040, F26: the assessor's own judgment per review request, kept when the advice is asked.
--- Spec 076, F12: the level labels of an open review request in Portflow (its level set), in Portflow's
--- order, replaced on every fetch; the evaluation page offers only these levels.
-CREATE TABLE IF NOT EXISTS request_levels (
-    review_request_id INTEGER PRIMARY KEY,
-    labels            TEXT NOT NULL                -- JSON list of labels
-);
-
 -- Spec 079, F6, F7: fields the dashboard filled from Portflow, each at most once per student.
 CREATE TABLE IF NOT EXISTS autofilled (
     student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
@@ -417,10 +374,6 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE evaluations ADD COLUMN text TEXT")   # spec 037, F1
     if "open_reviewers" not in evaluation_columns:
         conn.execute("ALTER TABLE evaluations ADD COLUMN open_reviewers TEXT")   # spec 046, F11
-    if "goal_name" not in evaluation_columns:
-        conn.execute("ALTER TABLE evaluations ADD COLUMN goal_name TEXT")   # spec 076: the goal in Portflow
-        # Spec 076: fetch everyone fully once, for the goal names and templates (spec 047 would skip them).
-        conn.execute("UPDATE student_portfolios SET signature = NULL")
     if _table_exists(conn, "evidence_comments") and "version" not in {
             r["name"] for r in conn.execute("PRAGMA table_info(evidence_comments)")}:
         conn.execute("ALTER TABLE evidence_comments ADD COLUMN version INTEGER")   # spec 043, F1
@@ -508,16 +461,6 @@ def _migrate(conn: sqlite3.Connection) -> None:
     from .ai_advice import extend_prompt, replace_old_prompt
     replace_old_prompt(conn)   # spec 067, F13
     extend_prompt(conn)        # spec 075, F7
-    # Spec 076, F5: last, because an old database rebuilds the students table above.
-    if "skill_set_id" not in {row["name"] for row in conn.execute("PRAGMA table_info(students)")}:
-        conn.execute("ALTER TABLE students ADD COLUMN skill_set_id INTEGER REFERENCES skill_sets(id) ON DELETE SET NULL")
-    if "seen_at" not in {row["name"] for row in conn.execute("PRAGMA table_info(students)")}:
-        # Spec 076: when this version last fetched the student fully (or checked him unchanged after that).
-        conn.execute("ALTER TABLE students ADD COLUMN seen_at TEXT")
-    from .skill_sets import add_not_yet_level, rename_old_sd_codes, seed
-    seed(conn)                 # spec 076, F1
-    rename_old_sd_codes(conn)  # spec 076, V16
-    add_not_yet_level(conn)    # spec 076, F12
 
 
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:

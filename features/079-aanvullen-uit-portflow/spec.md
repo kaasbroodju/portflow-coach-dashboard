@@ -1,6 +1,7 @@
 # 079 – Lege velden aanvullen uit Portflow
 
 **Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
+**Code:** F3–F7 op main; F1 en F2 (semester en invulling uit templates) op de branch `feature/076-sets-van-vaardigheden`, omdat de templates door de code van spec 076 worden opgehaald.
 **Laatst bijgewerkt:** 2026-12-16
 
 ## Doel
@@ -145,3 +146,4 @@ Geen nieuw scherm. In Student bewerken staat onder een aangevuld veld een regel 
 - 2026-12-16 – V1–V7 beantwoord: alle voorstellen overgenomen. F3a (open verzoeken) en F7 (regel in Student bewerken) toegevoegd. Status uitgewerkt.
 - 2026-12-16 – F1–F7 gebouwd (`dashboard/autofill.py`, tabel `autofilled`, aanroep aan het eind van elke ophaalronde, regel in Student bewerken); regels vastgelegd in gegevensmodel.md. 18 nieuwe tests; alle 1330 tests slagen. Op een kopie van de echte database: 38 velden aangevuld (8 semesters, 2 invullingen, 8 coaches, 14 gildemeesters waarvan 6 met gilde), een tweede keer 0. In de browser bekeken op die kopie. Status `in bouw` tot de ronde na een nieuwe versie het met echte gegevens heeft gedaan.
 - 2026-12-16 – Na een melding van de gebruiker (student met een publieke en een privécollectie per semester; F1 vindt geen semester): secties en templates van alle 51 portfolio's onderzocht. F1 vulde 7 van de 34 vergelijkbare semesters verkeerd in, vooral door `7. Semester 3 Open Innovatie`. Voorstel F1a met V8–V11; nog niet gebouwd.
+- 2026-12-16 – F1 en F2 van main gehaald: ze hangen af van de templates die spec 076 ophaalt, en die code staat nu op de branch `feature/076-sets-van-vaardigheden`. Coach en gildemeester invullen (F3–F7) blijven op main.

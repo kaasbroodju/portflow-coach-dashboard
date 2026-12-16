@@ -1,6 +1,7 @@
 # 081 – Herkennen per doel
 
 **Status:** uitgewerkt <!-- idee | uitgewerkt | in bouw | klaar -->
+**Code:** bouwt voort op spec 076 en hoort daarom op de branch `feature/076-sets-van-vaardigheden`.
 **Laatst bijgewerkt:** 2026-12-16
 
 ## Doel
@@ -117,3 +118,4 @@ Gedrag dat niet uit een afbeelding blijkt:
 
 - 2026-12-16 – spec aangemaakt (status `idee`) na een gesprek met de gebruiker: herkennen per doel in plaats van per set, de set als weergave. Onderzoek in 51 portfolio's: 336 onzichtbare LEF-evaluaties bij twee afstudeerders, 176 niet-herkende doelnamen, evaluaties op onbekende doelen worden niet opgehaald.
 - 2026-12-16 – V1–V8 beantwoord (voorstellen overgenomen; V8: menu-item Vaardigheden, volledige naam Catalogus van vaardigheden). F8 uitgewerkt als Beheer › Vaardigheden, F9 (Afstuderen ICT) toegevoegd, schermen verwijzen naar de ontwerpen van spec 076. Status `uitgewerkt`; het begrip staat in `docs/begrippen.md`.
+- 2026-12-16 – Te bouwen op de branch `feature/076-sets-van-vaardigheden` (spec 076 staat niet op main).

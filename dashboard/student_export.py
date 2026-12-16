@@ -26,12 +26,12 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from . import db, evidence, evidence_files, export_pages, overview, portflow_api, skill_sets
+from . import db, evidence, evidence_files, export_pages, overview, portflow_api
 from .evaluation_page import mentioned_ids
 from .portflow_fetch import (OPEN_REQUEST_STATUSES, Fetcher, missing_self_rows, open_reviewers,
                              parse_feedback_item, request_skills, request_status)
 from .portflow_token import TOKEN_KEY
-from .skills import skill_for_goal_name
+from .skills import SKILLS, skill_for_goal_name
 
 TEMP_PREFIX = "export-tijdelijk-"
 RETRY_STATUSES = {403, 410, 503}   # expired link or broken connection: try once more (seen with real data)
@@ -135,11 +135,9 @@ def requests_in_period(portfolios: list[dict], statuses: dict[int, str], start: 
     return wanted
 
 
-def evaluation_rows(portfolios: list[dict], statuses_before: dict[int, str],
-                    known=None) -> tuple[list[dict], dict[int, str]]:
+def evaluation_rows(portfolios: list[dict], statuses_before: dict[int, str]) -> tuple[list[dict], dict[int, str]]:
     """The rows of the evaluations table for the skills, as Verversen makes them
-    (portflow_fetch.Fetcher._fetch_student), and the status per request. `known` (spec 076): the goal
-    names some set knows; the rows then carry their goal name and get their code when saved."""
+    (portflow_fetch.Fetcher._fetch_student), and the status per request."""
     rows: list[dict] = []
     statuses = dict(statuses_before)
     for p in portfolios:
@@ -152,19 +150,17 @@ def evaluation_rows(portfolios: list[dict], statuses_before: dict[int, str],
         start = len(rows)
         for goal in p["goals"]:
             skill = skill_for_goal_name(goal.get("name"))
-            if not (known(goal.get("name")) if known else skill):
+            if not skill:
                 continue
             for item in p["items"].get(goal["id"], []):
-                row = parse_feedback_item(item, skill or "", statuses)
+                row = parse_feedback_item(item, skill, statuses)
                 if row:
-                    if known:
-                        row["goal_name"] = goal.get("name")
                     if row["kind"] == "self" and reviewers_of.get(row["review_request_id"]):
                         row["open_reviewers"] = json.dumps(reviewers_of[row["review_request_id"]])
                     rows.append(row)
         for rid, results in p["results"].items():
             if statuses.get(rid) in OPEN_REQUEST_STATUSES and isinstance(results, dict):
-                for row in missing_self_rows(rows[start:], rid, results, statuses.get(rid), known):
+                for row in missing_self_rows(rows[start:], rid, results, statuses.get(rid)):
                     if reviewers_of.get(rid):
                         row["open_reviewers"] = json.dumps(reviewers_of[rid])
                     rows.append(row)
@@ -380,8 +376,7 @@ class Exports:
                             p["results"][rid] = results   # without it a page just misses the names
                     if stop.is_set():
                         raise Stopped
-            rows, statuses = evaluation_rows(portfolios, received,
-                                             skill_sets.recognised_anywhere(skill_sets.load_sets(conn)))   # spec 076
+            rows, statuses = evaluation_rows(portfolios, received)
             fetcher = Fetcher(str(temp_db), None, now=self.now)
             fetcher._save(student_id, "ok", rows)
             for p in portfolios:
@@ -389,9 +384,7 @@ class Exports:
             self._set(run, step=1, counts={"requests": len(wanted)})
 
             # Step 2: evidence, comments and details.
-            skill_set = skill_sets.of_student(conn, student_id)   # spec 076, F9
-            found, collections, message = evidence.collect(api, token, [p["portfolio_id"] for p in portfolios],
-                                                           skill_set.match)
+            found, collections, message = evidence.collect(api, token, [p["portfolio_id"] for p in portfolios])
             if message:
                 raise ExportError(message)
             if stop.is_set():
@@ -412,7 +405,7 @@ class Exports:
                                   "updated_at": str(detail.get("latest_version_created_at") or ""),
                                   "collections": [], "skills": set(), "goals": []}
                     scope.add(eid)
-            evidence.store(conn, student_id, found, comments, self.now().isoformat(), collections, skill_set.codes)
+            evidence.store(conn, student_id, found, comments, self.now().isoformat(), collections)
             return {"conn": conn, "student_id": student_id, "portfolios": portfolios, "statuses": statuses,
                     "wanted": wanted, "evidence": {eid: found[eid] for eid in scope if eid in found},
                     "details": details, "comments": by_evidence, "mentioned": mentioned}

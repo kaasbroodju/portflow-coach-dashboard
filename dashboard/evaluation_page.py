@@ -6,7 +6,6 @@ evidence_comments. No Portflow calls here. Labels are Dutch: they are shown to t
 """
 
 import html
-import json
 import re
 import sqlite3
 from datetime import date
@@ -17,8 +16,7 @@ from .evidence import KINDS, _local_day, _nl, safe_html
 from .feedback import _remarks as feedback_remarks, _requests as feedback_requests
 from .portflow_send import nl_moment
 from .requests_to_review import OPEN_STATUSES, waiting_text
-from . import skill_sets
-from .skills import SKILLS
+from .skills import CATEGORY, NAMES, PRODUCT_SKILLS, SKILLS
 
 _SPAN = re.compile(r"<span\b[^>]*>", re.IGNORECASE)
 # The status of a request in words (export, spec 058; the AI, spec 075).
@@ -78,19 +76,6 @@ def student_of(conn: sqlite3.Connection, request_id: int) -> tuple[sqlite3.Row |
     return received, None
 
 
-def request_levels(conn: sqlite3.Connection, request_id: int) -> list[str]:
-    """Spec 076, F12: the level labels of the request in Portflow, as fetched; [] when unknown."""
-    try:
-        row = conn.execute("SELECT labels FROM request_levels WHERE review_request_id = ?", (request_id,)).fetchone()
-    except sqlite3.OperationalError:   # a database from before F12, until the next start
-        return []
-    try:
-        labels = json.loads(row[0]) if row else []
-    except ValueError:
-        return []
-    return [str(label) for label in labels if str(label).strip()]
-
-
 def build(conn: sqlite3.Connection, request_id: int, today: date, start: date, end: date, mention=None) -> dict | None:
     """F1-F12 (spec 055: no previous / next) without the shared parts (progress row, timelines): the request, its skills and per
     skill the self-evaluation, LEF texts, earlier evaluations, evidence and feedback requests.
@@ -105,9 +90,7 @@ def build(conn: sqlite3.Connection, request_id: int, today: date, start: date, e
     submitted = _local_day(received["created_at"]) if received and received["created_at"] else None
     submitted = submitted or _day(min((r["date"] for r in selfs or rows if r["date"]), default=""))
     status = (received["status"] if received else None) or next((r["review_request_status"] for r in rows), None)
-    # Spec 076, F9; F12: only the levels of this request in Portflow can be chosen.
-    skill_set = skill_sets.of_student(conn, student_id).for_request(request_levels(conn, request_id))
-    codes = [c for c in skill_set.codes if any(r["skill"] == c for r in rows)]
+    codes = [c for c in SKILLS if any(r["skill"] == c for r in rows)]
     student_name = (student["name"] if student else "") or (received["student_name"] if received else "") or "Onbekende student"
     # Spec 037, F9: the general comments of the reviews, and the note of a request to someone else.
     texts = general_texts(conn, student_id, request_id, codes, student_name, mention=mention) \
@@ -137,8 +120,7 @@ def build(conn: sqlite3.Connection, request_id: int, today: date, start: date, e
 
     # Spec 067, F10: evidence tagged in the note or the student's general comments goes along for every skill
     shared = mentions_in_order([note] + [g["raw"] for g in texts["general"] if g["self"]]) if student_id else []
-    skills = [_skill(conn, student_id, code, rows, request_id, start, end, mentioned, mention, shared, skill_set)
-              for code in codes] \
+    skills = [_skill(conn, student_id, code, rows, request_id, start, end, mentioned, mention, shared) for code in codes] \
         if student_id else []
 
     # Spec 055, F2: the evidence the student mentions, as tabs (note, general comments, then OC ... RE).
@@ -157,8 +139,7 @@ def build(conn: sqlite3.Connection, request_id: int, today: date, start: date, e
     if not codes and received is not None:   # spec 041, F10
         from .requests_to_review import NO_SKILLS, no_skills_reason
         no_skills = NO_SKILLS.get(no_skills_reason(conn, received["student_portflow_id"], received["created_at"]))
-    full = bool(codes) and not skill_set.per_moment and set(codes) >= set(skill_set.codes)   # spec 076, F8
-    return {"request": request, "skills": skills, "codes": codes, "full_assessment": full, "skill_set": skill_set,
+    return {"request": request, "skills": skills, "codes": codes, "full_assessment": bool(codes) and set(codes) >= set(SKILLS),
             "no_skills": no_skills, "mentions": mentions, "editable": editable, "draft": draft, "extras": extras}
 
 
@@ -198,9 +179,7 @@ def _earlier_evaluations(conn, student_id: int, code: str, request_id: int, star
             "request_id": key if kind == "r" else None, "day": day, "date": _nl(day),
             "title": next((r["review_request_title"] for r in rows if r["review_request_title"]), "") or "Evaluatieverzoek",
             "status": STATUS_TEXT.get(rows[0]["review_request_status"] or "", "") if kind == "r" else "",
-            # spec 076: a LEF level as a number, a named level ("Op niveau") as it is
-            "claimed": (_level(self_row["level"]) if _level(self_row["level"]) is not None else self_row["level"] or None)
-                       if self_row else None,
+            "claimed": _level(self_row["level"]) if self_row else None,
             "self_text": self_row["text"] or "" if self_row else None,
             "evidence": evidence, "evidence_ids": {e["id"] for e in evidence},
             "assessments": [show(r) | {"raw": r["text"] or ""} for r in reversed(rows) if r["kind"] == "assessed"]})
@@ -209,8 +188,7 @@ def _earlier_evaluations(conn, student_id: int, code: str, request_id: int, star
 
 
 def _skill(conn, student_id: int, code: str, rows: list[dict], request_id: int, start: date, end: date,
-           mentioned: set[int], mention, shared: list[tuple[int, str]] = (), skill_set=None) -> dict:
-    skill_set = skill_set or skill_sets.lef_set()
+           mentioned: set[int], mention, shared: list[tuple[int, str]] = ()) -> dict:
     staff = _staff(conn)
     own = [r for r in rows if r["skill"] == code]
     self_row = next((r for r in own if r["kind"] == "self"), None)
@@ -219,9 +197,9 @@ def _skill(conn, student_id: int, code: str, rows: list[dict], request_id: int, 
         "SELECT * FROM evaluations WHERE student_id = ? AND skill = ? AND kind = 'assessed' "
         "AND (review_request_id IS NULL OR review_request_id != ?) ORDER BY date DESC, id DESC",
         (student_id, code, request_id))]
-    levels = [lv for lv in (skill_set.number_of(r["level"]) for r in earlier) if lv is not None]
-    current = max(levels) if levels else None   # spec 076, F5b: in the order of the set's levels
-    claimed = skill_set.number_of(self_row["level"]) if self_row else None
+    levels = [lv for lv in (_level(r["level"]) for r in earlier) if lv is not None]
+    current = max(levels) if levels else None
+    claimed = _level(self_row["level"]) if self_row else None
     last_assessed = _day(earlier[0]["date"]) if earlier else None
 
     def show(r):
@@ -295,13 +273,9 @@ def _skill(conn, student_id: int, code: str, rows: list[dict], request_id: int, 
          if r["evidence_id"] in tagged), key=lambda t: t["sort"], reverse=True)
 
     return {
-        "code": code, "name": skill_set.names.get(code, code), "category": skill_set.categories.get(code, ""),
-        "assessor": skill_set.assessor(code),
+        "code": code, "name": NAMES[code], "category": CATEGORY[code],
+        "assessor": "gildemeester" if code in PRODUCT_SKILLS else "coach",
         "current": current, "claimed": claimed,
-        # Spec 076, F9: as text ("2", "Op niveau"), the levels to choose and what the measure is.
-        "current_text": skill_set.level_name(current), "claimed_text": skill_set.level_name(claimed),
-        "choices": skill_set.choices, "lef": skill_set.lef_levels and code in SKILLS,   # LEF texts only for OC ... RE
-        "description": skill_sets.description(code, skill_set), "indicators": skill_sets.indicators(code, skill_set),
         "self_text": safe_html(self_row["text"] or "", mention) if self_row and self_row["text"] else "",
         "self_date": _nl(_day(self_row["date"])) if self_row else "",
         "assessed_here": [show(r) for r in assessed_here],
@@ -310,9 +284,9 @@ def _skill(conn, student_id: int, code: str, rows: list[dict], request_id: int, 
         "earlier_in_period": [show(r) for r in earlier if (d := _day(r["date"])) and start <= d <= end],
         "earlier_evaluations": previous,   # spec 075, F1: for the AI, whole evaluations
         "last_assessed": _nl(last_assessed) if last_assessed else "",
-        "lef_claimed": lef.level_text(code, claimed) if skill_set.lef_levels else None,
-        "lef_current": lef.level_text(code, current) if skill_set.lef_levels and current != claimed else None,
-        "lef_levels": {level: lef.level_text(code, level) for level in range(1, 5)} if skill_set.lef_levels else {},   # spec 055, F5
+        "lef_claimed": lef.level_text(code, claimed),
+        "lef_current": lef.level_text(code, current) if current != claimed else None,
+        "lef_levels": {level: lef.level_text(code, level) for level in range(1, 5)},   # spec 055, F5
         "tagged_evidence": list(tagged.values()), "tagged_threads": tagged_threads,   # spec 067, F10
         "evidence": evidence, "threads": threads, "thread_ids": ",".join(str(t["id"]) for t in threads),
         "request_count": sum(1 for t in threads if t["is_request"]),

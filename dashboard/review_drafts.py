@@ -8,6 +8,7 @@ copies the texts (F9) or sends them to Portflow as a draft (spec 073, portflow_s
 import sqlite3
 from datetime import datetime, timezone
 
+from .skills import SKILLS
 
 
 def load(conn: sqlite3.Connection, request_id: int) -> dict[str, dict]:
@@ -16,21 +17,20 @@ def load(conn: sqlite3.Connection, request_id: int) -> dict[str, dict]:
             for r in conn.execute("SELECT skill, level, text FROM review_drafts WHERE review_request_id = ?", (request_id,))}
 
 
-def _level(value, count: int = 5) -> int | None:
+def _level(value) -> int | None:
     value = (value or "").strip() if isinstance(value, str) else value
     try:
         number = int(value)
     except (TypeError, ValueError):
         return None
-    return number if 0 <= number < count else None   # LEF 0-4; a set's own levels by their place (spec 076)
+    return number if 0 <= number <= 4 else None
 
 
-def from_form(codes: list[str], form, count: int = 5) -> dict[str, dict]:
+def from_form(codes: list[str], form) -> dict[str, dict]:
     """The draft as sent by the form: fields niveau-<code> and tekst-<code>.
-    Only the requested skills (`codes`, the skills of the request in the student's set); anything else is
-    ignored. `count`: the number of levels of the set (LEF: 0-4)."""
-    return {code: {"level": _level(form.get(f"niveau-{code}"), count), "text": (form.get(f"tekst-{code}") or "").strip()}
-            for code in codes}
+    Only the requested skills; anything else is ignored."""
+    return {code: {"level": _level(form.get(f"niveau-{code}")), "text": (form.get(f"tekst-{code}") or "").strip()}
+            for code in codes if code in SKILLS}
 
 
 def save(conn: sqlite3.Connection, request_id: int, draft: dict[str, dict]) -> None:

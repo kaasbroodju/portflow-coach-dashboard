@@ -11,7 +11,6 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 
-from .skill_sets import short_level
 from .skills import COACH_SKILLS, PRODUCT_SKILLS, SKILLS
 
 COUNTED_EXCLUDED_STATUSES = {"not_scored"}       # request not yet scored as a whole (console app)
@@ -109,38 +108,20 @@ def panel_args(evaluations: list[Evaluation], pending: Pending | None = None) ->
 class Cell:
     skill: str
     evaluations: list[Evaluation] = field(default_factory=list)
-    name: str = ""                   # spec 076: the name of the skill in the student's set
     # Spec 044, F4-F6: every assessment in the period, also without a level (HCAI: start, 1 or 2),
     # in order of date: the peilmomenten. Only for showing; what counts stays `evaluations`.
     moments: list[Evaluation] = field(default_factory=list)
     pending: Pending | None = None
     no_access: bool = False
     early_semester: bool = False     # semester 1, 2 or unknown: an empty cell is grey
-    # Spec 076, F5b: named levels low to high (casefolded name -> rank) and their abbreviations;
-    # empty for the LEF levels 0-4.
-    level_order: dict[str, int] = field(default_factory=dict)
-    abbreviations: dict[str, str] = field(default_factory=dict)
-    per_moment: bool = False         # spec 076: a place per peilmoment (request), voortgangsregels.md#afstuderen
 
     @property
     def count(self) -> int:
         return len(self.evaluations)
 
-    def rank(self, level: str | None) -> int:
-        """The rank of a level: its number (LEF) or its place in the set's levels; -1 when unknown."""
-        if self.level_order:
-            return self.level_order.get((level or "").casefold(), -1)
-        return int(level) if level and level.isdigit() else -1
-
-    def short(self, level: str | None) -> str:
-        """Spec 076: the abbreviation of a named level ('Op niveau' -> 'ON'); a LEF level as it is;
-        F12: an unknown name as its first letter ('N…')."""
-        return short_level(self.abbreviations, level)
-
     @property
     def highest(self) -> int:
-        levels = [self.rank(e.level) for e in self.evaluations]
-        levels = [level for level in levels if level >= 0]
+        levels = [int(e.level) for e in self.evaluations if e.level.isdigit()]
         return max(levels) if levels else -1
 
     @property
@@ -148,7 +129,7 @@ class Cell:
         """voortgangsregels.md#weergave-per-vaardigheid: '-/-', '', '0', '1/2', '1/?', 'n/b'."""
         if self.no_access:
             return "n/b"
-        parts = [self.short(e.level) for e in self.evaluations]
+        parts = [e.level for e in self.evaluations]
         if self.pending:
             parts.append("?")
         if parts:
@@ -171,33 +152,13 @@ class Cell:
         """Spec 044, F4: the cell in the scheme HCAI: per peilmoment a place, at least three (four or
         more when there were more); a place has `kind` pm1 ... pm4 (a fifth or later: pm4), 'pending'
         (the open request, on the next free place) or 'empty', and the text to show."""
-        if self.per_moment:
-            result = self.request_places()
-        else:
-            result = [{"kind": f"pm{min(i, 4)}", "text": self.short(m.level) if m.level not in (None, "") else "–",   # F13
-                       "level": m.level or "", "moment": i, "date": m.date, "assessor": m.assessor}
-                      for i, m in enumerate(self.moments, start=1)]
+        result = [{"kind": f"pm{min(i, 4)}", "text": m.level if m.level not in (None, "") else "–",
+                   "level": m.level or "", "moment": i, "date": m.date, "assessor": m.assessor}
+                  for i, m in enumerate(self.moments, start=1)]
         if self.pending:
             result.append({"kind": "pending", "text": "?", "moment": len(result) + 1})
         while len(result) < 3:
             result.append({"kind": "empty", "text": "", "moment": len(result) + 1})
-        return result
-
-    def request_places(self) -> list[dict]:
-        """voortgangsregels.md#afstuderen: a peilmoment is one request; the examiner and the second
-        examiner of that request share the place. Different levels show both in order of submission
-        ('IO·ON'), the same level once."""
-        groups: dict[object, list[Evaluation]] = {}
-        for m in self.moments:   # in order of date
-            key = m.request_id if m.request_id is not None else ("row", m.row_id, m.date)
-            groups.setdefault(key, []).append(m)
-        result = []
-        for i, items in enumerate(groups.values(), start=1):
-            levels = list(dict.fromkeys(self.short(m.level) for m in items if m.level not in (None, "")))
-            result.append({"kind": f"pm{min(i, 4)}", "text": "·".join(levels) or "–", "level": "·".join(levels),
-                           "moment": i, "date": items[-1].date,
-                           "assessor": ", ".join(dict.fromkeys(m.assessor for m in items if m.assessor)),
-                           "evaluations": items})
         return result
 
     @property
@@ -220,26 +181,25 @@ class Progress:
     signals: list[tuple[str, str]] = field(default_factory=list)   # (colour, label)
 
 
-def full_assessment_requests(rows: list[dict], codes: list[str] | None = None) -> set[int]:
+def full_assessment_requests(rows: list[dict]) -> set[int]:
     """voortgangsregels.md#assessment, spec 059: the requests in which the student hands in all
     ten skills (the self-assessment). Every row of the request counts, self-evaluation or not;
-    professional tasks do not. `codes`: the skills of the student's set (spec 076)."""
-    codes = codes or SKILLS
+    professional tasks do not."""
     found: dict[int, set[str]] = {}
     for row in rows:
-        if row.get("review_request_id") is not None and row.get("skill") in codes:
+        if row.get("review_request_id") is not None and row.get("skill") in SKILLS:
             found.setdefault(row["review_request_id"], set()).add(row["skill"])
-    return {rid for rid, skills in found.items() if skills >= set(codes)}
+    return {rid for rid, skills in found.items() if skills >= set(SKILLS)}
 
 
 def not_counted_reason(row: dict, excluded: set[str], start: date, end: date,
-                       full_requests: set[int] = frozenset(), codes: list[str] | None = None) -> str | None:
+                       full_requests: set[int] = frozenset()) -> str | None:
     """voortgangsregels.md#welke-evaluaties-tellen: None when the row counts, otherwise why not
     (Dutch, shown as "telt niet mee: …" in the export, spec 054, F8). `excluded`: normalized names;
     `full_requests`: the self-assessments of the student (`full_assessment_requests`, spec 059)."""
     if row["kind"] != "assessed":
         return "zelfevaluatie"
-    if row["skill"] not in (codes or SKILLS):
+    if row["skill"] not in SKILLS:
         return "geen vaardigheid"
     if row.get("level") in (None, ""):
         return "zonder niveau"
@@ -254,16 +214,14 @@ def not_counted_reason(row: dict, excluded: set[str], start: date, end: date,
     return None
 
 
-def _counts(row: dict, excluded: set[str], start: date, end: date, full_requests: set[int] = frozenset(),
-            codes: list[str] | None = None) -> bool:
+def _counts(row: dict, excluded: set[str], start: date, end: date, full_requests: set[int] = frozenset()) -> bool:
     """voortgangsregels.md#welke-evaluaties-tellen: all five conditions."""
-    return not_counted_reason(row, excluded, start, end, full_requests, codes) is None
+    return not_counted_reason(row, excluded, start, end, full_requests) is None
 
 
-def _is_moment(row: dict, excluded: set[str], start: date, end: date, full_requests: set[int] = frozenset(),
-               codes: list[str] | None = None) -> bool:
+def _is_moment(row: dict, excluded: set[str], start: date, end: date, full_requests: set[int] = frozenset()) -> bool:
     """Spec 044, F4-F6: a peilmoment (scheme HCAI): like `_counts`, but a level is not needed."""
-    return _counts(dict(row, level=row.get("level") or "-"), excluded, start, end, full_requests, codes)
+    return _counts(dict(row, level=row.get("level") or "-"), excluded, start, end, full_requests)
 
 
 def reviewer_names(row: dict, user_name: str | None) -> list[str]:
@@ -295,20 +253,9 @@ def student_progress(
     has_access: bool = True,
     requests_to_me: set[int] | None = None,
     user_name: str | None = None,
-    skill_set=None,
 ) -> Progress:
     """`requests_to_me`: the review requests sent to the user (spec 046, F1); None when they were
-    never fetched, then every open evaluation counts as sent to the user. `skill_set`: the student's
-    set (spec 076, a skill_sets.SkillSet); None is the ten LEF skills of Open-ICT, as before."""
-    codes = list(skill_set.codes) if skill_set is not None else list(SKILLS)
-    program = skill_set.program if skill_set is not None else True
-    per_moment = bool(skill_set is not None and skill_set.per_moment)
-    # Spec 076, F8: the self-assessment belongs to the sets that show the levels one after another;
-    # with a place per peilmoment a request with all skills is an ordinary peilmoment.
-    with_assessment = not per_moment
-    order = skill_set.level_order if skill_set is not None else {}
-    short = skill_set.abbreviations if skill_set is not None else {}
-    names = skill_set.names if skill_set is not None else {}
+    never fetched, then every open evaluation counts as sent to the user."""
     start, end = period
     if start_date:
         try:
@@ -316,14 +263,13 @@ def student_progress(
         except ValueError:
             pass
     excluded = {normalize_name(name) for name in excluded_assessors}
-    early = (semester is None or semester <= 2) if program else False
-    cells = {skill: Cell(skill, name=names.get(skill, ""), no_access=not has_access, early_semester=early,
-                         level_order=order, abbreviations=short, per_moment=per_moment) for skill in codes}
+    early = semester is None or semester <= 2
+    cells = {skill: Cell(skill, no_access=not has_access, early_semester=early) for skill in SKILLS}
     if not has_access:
         return Progress(cells)
 
     ordered = sorted(rows, key=lambda r: (r.get("date") or "", r.get("id") or 0))
-    self_assessments = full_assessment_requests(ordered, codes) if with_assessment else set()   # spec 059, F1
+    self_assessments = full_assessment_requests(ordered)   # spec 059, F1
     handed_in: dict[tuple, str] = {}   # (request, skill) -> date of the student's self-evaluation
     for row in ordered:
         if row["kind"] == "self" and row.get("review_request_id") is not None and row.get("date"):
@@ -333,21 +279,21 @@ def student_progress(
         submitted = handed_in.get((row.get("review_request_id"), row["skill"]), day)
         evaluation = Evaluation(row["level"] or "", day, row.get("assessor"), submitted, row.get("review_request_id"),
                                 row.get("id"))
-        if _counts(row, excluded, start, end, self_assessments, codes):
+        if _counts(row, excluded, start, end, self_assessments):
             cells[row["skill"]].evaluations.append(evaluation)
-        if _is_moment(row, excluded, start, end, self_assessments, codes):   # spec 044: also without a level
+        if _is_moment(row, excluded, start, end, self_assessments):   # spec 044: also without a level
             cells[row["skill"]].moments.append(evaluation)
 
     # Open requests (voortgangsregels.md#openstaand).
-    assessed_dates: dict[str, list[str]] = {skill: [] for skill in codes}
+    assessed_dates: dict[str, list[str]] = {skill: [] for skill in SKILLS}
     for row in ordered:
         # Only an assessment with a level answers a request; one without a level (not yet scored)
         # must not hide a newer open request of the same skill (voortgangsregels.md#openstaand).
-        if row["kind"] == "assessed" and row["skill"] in codes and row.get("level") not in (None, ""):
+        if row["kind"] == "assessed" and row["skill"] in SKILLS and row.get("level") not in (None, ""):
             assessed_dates[row["skill"]].append(row.get("date") or "")
-    candidates: dict[str, list[dict]] = {skill: [] for skill in codes}
+    candidates: dict[str, list[dict]] = {skill: [] for skill in SKILLS}
     for row in ordered:
-        if (row["kind"] == "self" and row["skill"] in codes
+        if (row["kind"] == "self" and row["skill"] in SKILLS
                 and row.get("review_request_status") not in NOT_PENDING_STATUSES
                 and in_period(row.get("date") or "", start, end)
                 and not any(d >= (row.get("date") or "") for d in assessed_dates[row["skill"]])):
@@ -358,7 +304,7 @@ def student_progress(
         for row in items:
             if row.get("review_request_id") is not None:
                 by_request.setdefault(row["review_request_id"], set()).add(skill)
-    full_requests = {rid for rid, skills in by_request.items() if skills >= set(codes)} if with_assessment else set()
+    full_requests = {rid for rid, skills in by_request.items() if skills >= set(SKILLS)}
 
     for skill, items in candidates.items():
         items = [row for row in items if row.get("review_request_id") not in full_requests]
@@ -378,7 +324,7 @@ def student_progress(
                                                                   sent_to_me(row["review_request_id"], requests_to_me),
                                                                   reviewer_names(row, user_name)))
     return Progress(cells, full_assessment=bool(full_requests), full_requests=list(full.values()),
-                    signals=signals(cells, semester) if program else [])   # spec 076, F8
+                    signals=signals(cells, semester))
 
 
 # Signals (voortgangsregels.md#signalen) --------------------------------------------------------
@@ -386,8 +332,6 @@ def student_progress(
 def signals(cells: dict[str, Cell], semester: int | None) -> list[tuple[str, str]]:
     if semester is None or semester < 3 or any(cell.no_access for cell in cells.values()):
         return []
-    if not all(s in cells for s in PRODUCT_SKILLS + COACH_SKILLS):
-        return []   # spec 076: the signals need the LEF skills
     result = []
     if all(cells[s].count == 0 for s in PRODUCT_SKILLS):
         result.append(("red", "Product nog leeg"))

@@ -1,6 +1,7 @@
 # 076 – Verschillende sets van vaardigheden
 
 **Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
+**Code:** op de branch `feature/076-sets-van-vaardigheden`, niet op main; samenvoegen alleen op aangeven van de gebruiker (besluit 2026-12-16). De spec blijft op main.
 **Laatst bijgewerkt:** 2026-12-15
 
 ## Doel
@@ -227,3 +228,4 @@ Eerder genoemd als nodig:
 - 2026-12-16 – V21–V22 beantwoord (voorstellen overgenomen) en F12 gebouwd: `skill_sets.short_level` (terugval `N…`, op één plek voor cel en tijdlijn), "Nog niet op niveau = NON" in de meegeleverde set en eenmalig in bestaande dashboards (concepten schuiven mee), niveaus per open verzoek bewaard (tabel `request_levels`) en het beoordelingsformulier biedt alleen die. Tests bijgewerkt en toegevoegd; alle 1335 tests slagen. In de browser: de afstudeerders tonen `NON`. Het formulier met de afstudeerniveaus van een verzoek is alleen in tests gecontroleerd (geen open afstudeerverzoek).
 - 2026-12-16 – F13 op verzoek van de gebruiker ("robuust bij alle schalen"): alle schalen in de 51 gedeelde portfolio's verzameld (geen API voor een lijst; 9 schalen) en elke schaal door ophalen, cel, formulier, concept en versturen gehaald. Bij een Open-ICT-student liep het formulier vast op elke schaal met namen en op `1`–`5`; opgelost (`for_request`, `order_levels`, `known_abbreviations`). Tests per schaal en per pagina; alle 1340 tests slagen. In de proefdata staan de afwijkende schalen alleen in eerdere semesters.
 - 2026-12-16 – [Spec 081](../081-herkennen-per-doel/spec.md) (idee) stelt voor het herkennen (F3, F5, F9) los te maken van de set: herkennen per doel met een catalogus van vaardigheden, de set alleen als weergave.
+- 2026-12-16 – Op verzoek van de gebruiker staat de code van deze spec (F1–F13 en wat ermee samenhangt) op de branch `feature/076-sets-van-vaardigheden` en niet meer op main; alleen de spec en de docs blijven op main. Main kreeg één commit die de code terugzet naar de stand zonder sets, met spec 077, 078 en 079 (zonder F1, F2) erbij.
