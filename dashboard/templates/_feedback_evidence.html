@@ -1,0 +1,19 @@
+{# Spec 080: a piece of evidence, live from Portflow: under the question (F5) and in the side panel when
+   a text names it (F11). Files only for a student in the dashboard (student_id in the context). #}
+{% from "_conversation.html" import evidence_file with context %}
+{% macro evidence_block(view) %}
+  {% set d = view.details %}
+  {% if not d %}<p class="muted">{{ view.error }}</p>
+  {% else %}
+  <p class="feedback-evidence"><strong>{{ d.name }}</strong> <span class="muted">({{ d.kind }}{% if d.updated %}, bijgewerkt {{ d.updated }}{% endif %})</span></p>
+  {% if d.description %}<div class="evidence-text">{{ d.description|safe }}</div>{% endif %}
+  {% if d.text %}<div class="feedback-message feedback-msg-evidence"><div class="evidence-text">{{ d.text|safe }}</div>
+    {% if d.images %}<p class="muted">Deze tekst bevat {{ d.images }} afbeelding{{ "en" if d.images != 1 }}; die zijn alleen in Portflow te zien.</p>{% endif %}</div>{% endif %}
+  {% if d.url %}<p><a href="{{ d.url }}" target="_blank" rel="noopener">{{ d.url }}</a></p>{% endif %}
+  {% if student_id %}
+  {% for f in d.files %}{{ evidence_file(d, f) }}{% endfor %}
+  {% elif d.files %}
+  <p class="muted">{{ d.files|length }} bestand{{ "en" if d.files|length != 1 }} ({{ d.files|map(attribute="name")|join(", ") }}). Bestanden toont het dashboard alleen bij studenten die in het dashboard staan; bekijk ze in Portflow.</p>
+  {% endif %}
+  {% endif %}
+{% endmacro %}

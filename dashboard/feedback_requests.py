@@ -309,15 +309,17 @@ def items(conn: sqlite3.Connection, today: date, completed: bool) -> list[dict]:
     return result
 
 
-def _show(message: dict, own_id: int | None, staff: dict, user_id: int | None) -> dict:
+def _show(message: dict, own_id: int | None, staff: dict, user_id: int | None, mention=None) -> dict:
     role = "zelf" if message["author_id"] is not None and message["author_id"] == own_id else role_of(message, None, staff)
     return {"author": message["author_name"] or "Onbekend", "role": "jij" if message["author_id"] == user_id else ROLES[role],
-            "date": long_date(message["created_at"]), "text": plain_text(message["text"]),
+            "date": long_date(message["created_at"]),
+            "text": safe_html(message["text"], mention) if plain_text(message["text"]) else "",   # F11
             "is_me": user_id is not None and message["author_id"] == user_id}
 
 
-def page(conn: sqlite3.Connection, invitation_id: int) -> dict | None:
-    """F5, F6, F9: everything the page of one request shows; None when it is not known (any more)."""
+def page(conn: sqlite3.Connection, invitation_id: int, mention=None) -> dict | None:
+    """F5, F6, F9: everything the page of one request shows; None when it is not known (any more).
+    mention: (evidence id, label) -> link address, for evidence named in the texts (F11)."""
     row = conn.execute("SELECT * FROM feedback_invitations WHERE invitation_id = ?", (invitation_id,)).fetchone()
     if row is None:
         return None
@@ -326,12 +328,12 @@ def page(conn: sqlite3.Connection, invitation_id: int) -> dict | None:
     own_id, user_id = row["student_portflow_id"], row["recipient_id"]
     messages = [dict(m) for m in conn.execute(
         "SELECT * FROM feedback_messages WHERE invitation_id = ? ORDER BY created_at, comment_id", (invitation_id,))]
-    replies = [_show(m, own_id, staff, user_id) for m in messages if m["kind"] == "reply"]
+    replies = [_show(m, own_id, staff, user_id, mention) for m in messages if m["kind"] == "reply"]
     answered = {m["author_id"] for m in messages if m["kind"] == "reply" and m["author_id"] is not None}
     remarks = []
     for m in (m for m in messages if m["kind"] == "remark" and m["parent_id"] is None):
-        remarks.append(dict(_show(m, own_id, staff, user_id),
-                            replies=[_show(r, own_id, staff, user_id) for r in messages
+        remarks.append(dict(_show(m, own_id, staff, user_id, mention),
+                            replies=[_show(r, own_id, staff, user_id, mention) for r in messages
                                      if r["kind"] == "remark" and r["parent_id"] == m["comment_id"]]))
     invitees = []
     for person in _json_list(row["invitees"]):
@@ -357,7 +359,7 @@ def page(conn: sqlite3.Connection, invitation_id: int) -> dict | None:
         "student_portflow_id": row["student_portflow_id"],
         "date": long_date(row["created_at"]), "due": long_date(row["due_date"]) if row["due_date"] else "",
         "completed": bool(row["completed"]), "fetched": row["details_at"] is not None, "error": row["details_error"],
-        "question": safe_html(row["text"] or "") if row["text"] else "",
+        "question": safe_html(row["text"] or "", mention) if row["text"] else "",
         "goals": goals, "invitees": invitees, "replies": replies, "remarks": remarks,
         "draft": load_draft(conn, invitation_id),
     }

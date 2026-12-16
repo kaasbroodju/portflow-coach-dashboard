@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{# Spec 080, F11: a named piece of evidence as a page (without JavaScript). #}
+{% from "_feedback_evidence.html" import evidence_block with context %}
+{% block content %}
+<section class="card">{{ evidence_block(view) }}</section>
+{% endblock %}

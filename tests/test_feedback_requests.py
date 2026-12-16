@@ -222,6 +222,54 @@ class TestPages(Case):   # F3, F4, F5, F9, F10
         self.assertNotIn("Tim Bakker", self.client.get("/feedback").get_data(as_text=True))
 
 
+MENTION = ('<p>Zie <span data-type="mention" data-id="42" data-label="Pitchdeck" data-mention-type="evidence" '
+           'data-portfolio-id="101">@Pitchdeck</span></p>')
+
+
+class TestMentions(Case):   # F11
+    def setUp(self):
+        super().setUp()
+        self.fetch()
+        with self.conn:
+            self.conn.execute("UPDATE feedback_invitations SET text = ? WHERE invitation_id IN (1, 2)", (MENTION,))
+            self.conn.execute("UPDATE feedback_messages SET text = ? WHERE comment_id = 900", (MENTION,))
+
+    def test_named_evidence_is_a_link_in_question_and_answers(self):
+        page = self.client.get("/feedback/1").get_data(as_text=True)
+        self.assertEqual(page.count('href="/feedback/1/bewijsstuk/42" data-feedback'), 2)   # question and reply
+        self.assertNotIn("[Pitchdeck]", page)
+
+    def test_panel_for_a_student_in_the_dashboard(self):
+        details = {"name": "Pitchdeck", "kind": "tekst", "updated": "9-12-2026", "description": "", "images": 0,
+                   "text": "<p>De slides</p>", "url": "", "files": [], "portfolio_id": 101}
+        with mock.patch.object(PortflowConnection, "token", new_callable=mock.PropertyMock, return_value="token"), \
+                mock.patch("dashboard.feedback_routes.evidence.detail", return_value=(details, None)) as detail:
+            response = self.client.get("/feedback/1/bewijsstuk/42", headers={"X-Requested-With": "fetch"})
+        page = response.get_data(as_text=True)
+        self.assertIn("De slides", page)
+        self.assertNotIn("<html", page)   # a fragment for the side panel
+        self.assertEqual(detail.call_args.args[1:3], (1, 42))
+
+    def test_panel_for_a_student_not_in_the_dashboard(self):
+        api = mock.Mock()
+        api.evidence_detail.return_value = (200, {"name": "Pitchdeck", "latest_version": {"files": [
+            {"free_text": {"free_text": "<p>Uit het portfolio</p>"}}]}})
+        with mock.patch.object(PortflowConnection, "token", new_callable=mock.PropertyMock, return_value="token"), \
+                mock.patch("dashboard.feedback_routes.portflow_api", api):
+            page = self.client.get("/feedback/2/bewijsstuk/42", headers={"X-Requested-With": "fetch"}).get_data(as_text=True)
+        self.assertIn("Uit het portfolio", page)
+        api.evidence_detail.assert_called_once_with("token", 102, 42)   # the portfolio of the request
+
+    def test_without_javascript_a_page(self):
+        api = mock.Mock()
+        api.evidence_detail.return_value = (404, None)
+        with mock.patch.object(PortflowConnection, "token", new_callable=mock.PropertyMock, return_value="token"), \
+                mock.patch("dashboard.feedback_routes.portflow_api", api):
+            page = self.client.get("/feedback/2/bewijsstuk/42").get_data(as_text=True)
+        self.assertIn("<html", page)
+        self.assertIn("niet (meer) te openen", page)
+
+
 class TestAnswer(Case):   # F6, F7, F8
     def setUp(self):
         super().setUp()

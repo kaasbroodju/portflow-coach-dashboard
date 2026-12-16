@@ -61,27 +61,39 @@ def _data(invitation_id: int) -> dict:
     return found
 
 
-def _evidence(conn, item: dict) -> dict | None:
+def _evidence(conn, item: dict, evidence_id: int | None = None) -> dict | None:
     """F5: the piece of evidence the question is about, live from Portflow (as the evaluation page does,
-    spec 036, 038); files only for a student in the dashboard, whose files the dashboard may show."""
-    if not item["is_evidence"] or item["evidence_id"] is None:
-        return None
+    spec 036, 038); F11: or one a text names. Files only for a student in the dashboard, whose files the
+    dashboard may show."""
+    if evidence_id is None:
+        if not item["is_evidence"] or item["evidence_id"] is None:
+            return None
+        evidence_id = item["evidence_id"]
     token = current_app.extensions["portflow"].token
     if item["student_id"] is not None:
-        details, error = evidence.detail(conn, item["student_id"], item["evidence_id"], token)
+        details, error = evidence.detail(conn, item["student_id"], evidence_id, token)
     else:
-        details, error = _detail_in_portfolio(conn, item, token)
+        details, error = _detail_in_portfolio(item["portfolio_id"], evidence_id, token)
     return {"details": details, "error": error}
 
 
-def _detail_in_portfolio(conn, item: dict, token):
+def _detail_in_portfolio(portfolio_id: int, evidence_id: int, token):
     """evidence.detail for a student who is not in the dashboard: from the portfolio of the request."""
     if not token:
         return None, "Niet verbonden met Portflow: het bewijsstuk kan niet worden opgehaald."
-    status, raw = portflow_api.evidence_detail(token, item["portfolio_id"], item["evidence_id"])
+    status, raw = portflow_api.evidence_detail(token, portfolio_id, evidence_id)
+    if status == 401:
+        current_app.extensions["portflow"].mark_unauthorized()
+        return None, "Portflow accepteert de verbinding niet meer; verbind opnieuw."
     if status != 200 or not isinstance(raw, dict):
         return None, "Dit bewijsstuk is niet (meer) te openen; misschien is het niet meer gedeeld."
-    return evidence.describe(raw, item["portfolio_id"]), None
+    return evidence.describe(raw, portfolio_id), None
+
+
+def _mention(invitation_id: int):
+    """F11: a named piece of evidence opens in the side panel."""
+    return lambda evidence_id, label: url_for("pages.feedback_evidence", invitation_id=invitation_id,
+                                              evidence_id=evidence_id)
 
 
 @bp.get("/feedback/<int:invitation_id>")
@@ -90,7 +102,7 @@ def feedback_request(invitation_id: int):
     """F5, F6: on the left the question, who was asked, the answers of others and the evidence; on the
     right the own answer (a local draft) with Versturen and Afronden zonder antwoord (F7, F8)."""
     conn = get_db()
-    item = data.page(conn, invitation_id)
+    item = data.page(conn, invitation_id, _mention(invitation_id))
     if item is None:
         return render_template("feedback_request.html", page=_page("Feedbackverzoek niet gevonden"),
                                active=ENDPOINT, item=None), 404
@@ -105,6 +117,19 @@ def feedback_request(invitation_id: int):
         evidence_view=_evidence(conn, item), previous=previous, following=following,
         role=role, role_name=data.ROLE_NAMES.get(role, role), canvas_url=connection.canvas_url,
         split=db.evaluation_split(current_app.config["DATABASE"]), saved=request.args.get("bewaard") == "1")
+
+
+@bp.get("/feedback/<int:invitation_id>/bewijsstuk/<int:evidence_id>")
+@when_on
+def feedback_evidence(invitation_id: int, evidence_id: int):
+    """F11: a piece of evidence a text names, for the side panel (or, without JavaScript, as a page)."""
+    item = _data(invitation_id)
+    view = _evidence(get_db(), item, evidence_id)
+    if _is_fetch():
+        return render_template("_feedback_evidence_panel.html", view=view, student_id=item["student_id"])
+    parent = {"title": item["name"], "href": url_for("pages.feedback_request", invitation_id=invitation_id)}
+    return render_template("feedback_evidence.html", page=_page("Bewijsstuk", parent), active=ENDPOINT,
+                           view=view, student_id=item["student_id"])
 
 
 @bp.post("/feedback/<int:invitation_id>/concept")
