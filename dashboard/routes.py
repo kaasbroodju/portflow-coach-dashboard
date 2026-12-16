@@ -16,6 +16,7 @@ from . import attendance as attendance_data
 from . import notes as note_data
 from . import evaluations_layout, review_drafts, table_columns, workload   # specs 065, 055, 057, 068
 from . import portflow_send   # spec 073
+from . import feedback_requests   # spec 080
 from .portflow_fetch import AUTO_REFRESH_CHOICES, auto_refresh_setting   # spec 063, F7
 from . import evaluation_panel as evaluation_panel_data
 from . import evaluation_page as evaluation_page_data
@@ -39,6 +40,9 @@ PAGES = [
      "show_add_student": True},
     {"endpoint": "evaluations", "path": "/evaluaties", "label": "Evaluaties", "icon": "clipboard",
      "title": "Evaluaties",
+     "placeholder": None},
+    {"endpoint": "feedback_requests", "path": "/feedback", "label": "Feedback", "icon": "message",   # spec 080, F3
+     "title": "Feedbackverzoeken",
      "placeholder": None},
     {"endpoint": "attendance", "path": "/aanwezigheid", "label": "Aanwezigheid", "icon": "calendar-check",   # spec 071, F1
      "title": "Aanwezigheid",
@@ -72,7 +76,7 @@ PAGES = [
      "placeholder": None},   # spec 069: in the sidebar and/or the user menu, as the user chose
 ]
 # Spec 002, F17: the management pages sit in one collapsible group "Beheer", in this order.
-MENU_ORDER = ["overview", "evaluations", "attendance", "notes",   # spec 058, F1: after Evaluaties, not under Beheer
+MENU_ORDER = ["overview", "evaluations", "feedback_requests", "attendance", "notes",   # spec 058, F1; spec 080, F3: after Evaluaties, not under Beheer
               "students", "semesters", "guilds", "guild_masters", "coaches", "squads", "columns",
               "choice_lists", "settings"]   # spec 018: no Beroepsrollen any more
 MANAGEMENT = {"students", "semesters", "guilds", "guild_masters", "coaches", "squads", "columns", "choice_lists"}
@@ -134,6 +138,8 @@ def shell_context():
         "browser_missing": browsers.dashboard_choice(current_app.config["DATABASE"]).missing,   # spec 045, F10
         "notes_on": note_data.enabled(get_db()),                             # spec 058, F17
         "attendance_on": attendance_data.enabled(get_db()),                  # spec 071, F2
+        "feedback_on": feedback_requests.enabled(get_db()),                  # spec 080, F1
+        "feedback_count": feedback_requests.open_count(get_db()),            # spec 080, F3
     }
 
 
@@ -1187,6 +1193,7 @@ def settings_sections(args, portflow_state: str, browser_missing, update_availab
         "ai-advies": args.get("model") == "ok" or args.get("laptop") == "ok",
         "notities": args.get("notities") == "ok",   # spec 058, F16
         "aanwezigheid": bool(args.get("aanwezigheid")),   # spec 071, F2
+        "feedbackverzoeken": args.get("feedback") == "ok",   # spec 080, F1
         "overzicht": args.get("overzicht") == "ok" or args.get("kolommen", "").endswith("-overzicht"),   # spec 066, F1; 068
         "evaluaties": args.get("evaluaties") == "ok" or args.get("kolommen", "").endswith("-evaluaties"),   # spec 065, F1; 068
         "menu": args.get("menu") == "ok",   # spec 069, F4
@@ -1224,6 +1231,7 @@ def settings():
         attendance_summary=attendance_data.settings_summary(conn), attendance_times=attendance_data.times(conn),   # spec 071, F2
         attendance_parts=attendance_data.PARTS, attendance_saved=request.args.get("aanwezigheid") == "ok",
         attendance_error=request.args.get("aanwezigheid_fout", ""),
+        feedback_summary=feedback_requests.settings_summary(conn), feedback_saved=request.args.get("feedback") == "ok",   # spec 080, F1
         settings_places=db.SETTINGS_PLACES, menu_saved=request.args.get("menu") == "ok",   # spec 069
         evaluation_parts=evaluations_layout.shown(conn), evaluation_part_choices=evaluations_layout.PARTS,   # spec 065
         evaluation_swarm=evaluations_layout.SWARM, evaluations_summary=evaluations_layout.summary(evaluations_layout.shown(conn)),

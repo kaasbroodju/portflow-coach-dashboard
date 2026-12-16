@@ -814,6 +814,9 @@ Oudere verzoeken (2025) gaven bij de opmerkingen **403**: de student deelt het p
 Anders dan bij een beoordeling (§4.16) is er **geen concept**: een antwoord is na `POST` meteen zichtbaar
 voor de student.
 
+Het dashboard gebruikt de lijst, de opmerkingen en de reacties sinds [spec 080](../features/080-feedbackverzoeken/spec.md)
+(`feedback_requests.fetch`), en antwoorden en afronden alleen na bevestiging door de gebruiker.
+
 Verder in dezelfde bundels (niet onderzocht): verzonden feedback (`GET /feedback/outbox`,
 `/feedback/outbox-recipients`), feedback van externen (`/external-portal/feedback-invitations`,
 `/ad-hoc-feedback/…`) en het aanmaken van een verzoek door de student

@@ -1,7 +1,8 @@
 """All calls to the (unofficial) Portflow API live here (docs/architectuur.md).
 
-Only GET requests, with one exception (spec 073): starting and saving the user's own assessment
-(start_review, save_review). Never submitting, deleting or denying. See
+Mostly GET requests. The exceptions write only what the user asked for, after confirming it:
+starting, saving and submitting the user's own assessment (specs 073, 074), and answering or
+completing a feedback request to the user (spec 080). Never deleting or denying. See
 docs/portflow-API-reverse-engineer.md for the details.
 """
 
@@ -306,3 +307,46 @@ def preview_url(token: str, portfolio_id: int, version_file_id: int) -> tuple[in
     (download_url), and a preview: a pdf for pdf, Word, Excel and PowerPoint (preview_url) or the
     image itself (object_url). Spec 038."""
     return get_json(f"/portfolios/{portfolio_id}/evidence-version-files/{version_file_id}/preview-url", token)
+
+
+# Spec 080: feedback requests to the user (API §4.17) ------------------------------------------
+
+def feedback_invitations(token: str, completed: bool, *, first_page_only: bool = False,
+                         **retry) -> tuple[int, list[dict] | None]:
+    """The feedback requests to the logged-in user, newest first: the open ones (completed=False, every
+    page) or the completed ones (completed=True; with first_page_only only the newest PAGE_SIZE)."""
+    path = (f"/feedback-request/invitations?completed={'true' if completed else 'false'}"
+            "&order_by=created_at&order_direction=desc")
+    if not first_page_only:
+        return get_all_pages(path, token, **retry)
+    status, data = _get_json_with_retry(f"{path}&page=1&per_page={PAGE_SIZE}", token,
+                                        retry.get("retries", RETRIES), retry.get("retry_delay_s", RETRY_DELAY_S))
+    if status != 200:
+        return status, None
+    return 200, [item for item in data if isinstance(item, dict)] if isinstance(data, list) else []
+
+
+def comment(token: str, portfolio_id: int, comment_id: int) -> tuple[int, dict | None]:
+    """One comment (API §4.11): tells on which piece of evidence a feedback request is (`commentable_id`)."""
+    status, data = get_json(f"/portfolios/{portfolio_id}/comments/{comment_id}", token)
+    return status, data if isinstance(data, dict) else None
+
+
+def collection_comments(token: str, portfolio_id: int, collection_id: int, **retry) -> tuple[int, list[dict] | None]:
+    """Comments on a collection, among them feedback requests (API §4.17); the same shape as on evidence."""
+    return _pages_until_repeat(f"/portfolios/{portfolio_id}/collections/{collection_id}/comments", token, **retry)
+
+
+def answer_feedback_request(token: str, portfolio_id: int, feedback_request_id: int,
+                            body: dict) -> tuple[int, dict | None]:
+    """Spec 080, F7: answer a feedback request. The student sees the answer at once (there is no draft).
+    Only called after the user confirmed it."""
+    status, data = _send_json("POST", f"/portfolios/{portfolio_id}/feedback-requests/{feedback_request_id}/responses",
+                              token, body)
+    return status, data if isinstance(data, dict) else None
+
+
+def complete_feedback_invitation(token: str, invitation_id: int) -> tuple[int, dict | None]:
+    """Spec 080, F8: tick "afgerond" for the user's invitation, without answering. Only after confirming."""
+    status, data = _send_json("PUT", f"/feedback-request/invitations/{invitation_id}", token, {"completed": True})
+    return status, data if isinstance(data, dict) else None

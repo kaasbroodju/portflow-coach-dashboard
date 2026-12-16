@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{# Spec 080, F4, F9: the feedback requests to the user: the open ones, and the completed ones of the
+   last 30 days (folded). #}
+{% macro line(r) %}
+      <span class="avatar avatar-small">{{ r.student|initials }}</span>
+      <span class="to-review-main">
+        <span class="to-review-student">{{ r.student }}</span>
+        <span class="to-review-title">{{ r.name }} <span class="feedback-kind">· {{ r.kind }}</span></span>
+      </span>
+      <span class="to-review-skills">
+        {% for code in r.skills %}<span class="skill-code skill-{{ skill_category.get(code) }}" title="{{ skill_names[code] }}">{{ code }}</span>{% else %}<span class="muted">–</span>{% endfor %}
+      </span>
+      <span class="to-review-with">{{ r.others }}{% if r.replies %}{% if r.others %} · {% endif %}{{ r.replies }} reactie{{ "s" if r.replies != 1 }}{% endif %}</span>
+      <span class="to-review-date">gevraagd {{ r.date }}{% if r.due %}<br>graag vóór {{ r.due }}{% endif %}</span>
+      <span class="to-review-waiting">{{ r.waiting }}</span>
+{% endmacro %}
+
+{% block content %}
+{% if feedback_off %}
+<section class="card"><p>Feedbackverzoeken staan uit. Je zet ze aan bij <a href="{{ url_for('pages.settings') }}#feedbackverzoeken">Instellingen › Feedbackverzoeken</a>.</p></section>
+{% else %}
+<p class="muted feedback-intro">Studenten vroegen jou in Portflow om feedback. Je antwoord gaat pas naar Portflow als jij op Versturen klikt.</p>
+
+<section class="card to-review" aria-labelledby="feedback-open-title" data-live="feedback-open">
+  <h2 id="feedback-open-title">Open{% if open_items %} <span class="muted">· {{ open_items|length }}</span>{% endif %}</h2>
+  {% if open_items %}
+  <ul class="to-review-list">
+    {% for r in open_items %}
+    <li><a class="to-review-item to-review-link to-review-with-grid" href="{{ url_for('pages.feedback_request', invitation_id=r.id) }}">{{ line(r) }}</a></li>
+    {% endfor %}
+  </ul>
+  {% elif fetched %}
+  <p class="muted">Er staan geen feedbackverzoeken voor je open.</p>
+  {% else %}
+  <p class="muted">De feedbackverzoeken aan jou verschijnen hier na "Verversen".</p>
+  {% endif %}
+</section>
+
+<details class="card to-review feedback-done" data-live="feedback-done">
+  <summary><h2>Afgerond <span class="muted">· laatste {{ recent_days }} dagen · {{ done_items|length }}</span></h2></summary>
+  {% if done_items %}
+  <ul class="to-review-list">
+    {% for r in done_items %}
+    <li><a class="to-review-item to-review-link to-review-with-grid" href="{{ url_for('pages.feedback_request', invitation_id=r.id) }}">{{ line(r) }}</a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">Geen afgeronde feedbackverzoeken die in de laatste {{ recent_days }} dagen zijn gesteld.</p>
+  {% endif %}
+</details>
+{% endif %}
+{% endblock %}

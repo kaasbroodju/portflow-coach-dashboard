@@ -110,7 +110,8 @@ Het dashboard kent twee soorten gebruik. Iemand kan van het ene naar het andere 
 | **Feedback item** | Eén zelfevaluatie of beoordeling op een doel, met niveau, datum en beoordelaar |
 | **Beoordelaar** | Wie een evaluatie geeft. Telt alleen mee als die in de lijst met coaches en gildemeesters staat ([voortgangsregels.md](voortgangsregels.md#welke-evaluaties-tellen)) |
 | **Bewijsstuk (evidence)** | Bestand dat de student in een toelichting noemt ("@bestand"); te downloaden via de API |
-| **Feedbackvraag** | Vraag om feedback die de student bij een bewijsstuk stelt (Portflow: `comment_type: feedback_request`), met reacties eronder ([spec 035](../features/035-feedbackvragen/spec.md)) |
+| **Feedbackvraag** | Vraag om feedback die de student bij een bewijsstuk of een collectie stelt (Portflow: `comment_type: feedback_request`), met reacties eronder ([spec 035](../features/035-feedbackvragen/spec.md)) |
+| **Feedbackverzoek** | Een feedbackvraag waarvoor de gebruiker is uitgenodigd; de student kan meer mensen tegelijk vragen, en elke ontvanger rondt het verzoek zelf af (met of zonder antwoord). Menu-item Feedback ([spec 080](../features/080-feedbackverzoeken/spec.md)) |
 | **Opmerking** | Bericht bij een bewijsstuk dat geen feedbackvraag is (Portflow: `comment_type: comment`, "Opmerking toevoegen"); iedereen met toegang kan er een plaatsen, ook de coach, en er kunnen reacties onder staan. Hoort bij een versie van het bewijsstuk ("V1") ([spec 043](../features/043-opmerkingen-bewijsstukken/spec.md)) |
 
 <a id="begrippen-in-de-code"></a>
@@ -143,6 +144,7 @@ De code is Engelstalig, de interface Nederlands. Gebruik deze vertalingen, zodat
 | Zelfevaluatie | `self_evaluation` |
 | Beoordelaar | `assessor` |
 | Feedbackvraag, opmerking, reactie | `feedback_request`, `remark` (in Portflow `comment`), `reply` |
+| Feedbackverzoek (aan de gebruiker), uitnodiging | `feedback_invitation`, tabel `feedback_invitations` ([spec 080](../features/080-feedbackverzoeken/spec.md)) |
 | Peilmoment, kleurschema | `moment`, `level_scheme` |
 | Notitie (pagina Notities, over een student of project) | `note`, tabel `notes` ([spec 058](../features/058-notities/spec.md)); niet hetzelfde als het veld Notities van een student (`students.notes`) |
 | Tribe (veld van de student) | `tribe` (een keuze: `tribe_id`) |

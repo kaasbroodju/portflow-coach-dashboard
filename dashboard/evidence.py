@@ -309,30 +309,36 @@ def detail(conn: sqlite3.Connection, student_id: int, evidence_id: int, token: s
             return None, "Portflow accepteert de verbinding niet meer; verbind opnieuw."
         if status != 200 or not isinstance(data, dict):
             continue
-        version = data.get("latest_version") if isinstance(data.get("latest_version"), dict) else {}
-        files = [f for f in version.get("files") or [] if isinstance(f, dict)]
-        kind = str(data.get("latest_version_type") or version.get("version_type") or "")
-        result = {
-            "name": str(data.get("name") or "Bewijsstuk"), "kind": KINDS.get(kind, kind or "onbekend"), "raw_kind": kind,
-            "description": safe_html(str(data.get("description") or "")),
-            "created": _nl(_local_day(str(data.get("created_at") or ""))),
-            "updated": _nl(_local_day(str(data.get("latest_version_created_at") or ""))),
-            "versions": data.get("versions_count") or 1,
-            "skills": [s for s in ((stored["skills"] if stored else "") or "").split(",") if s],
-            "text": "", "images": 0, "file_name": "", "file_type": "", "url": "",
-            "portfolio_id": portfolio_id, "files": evidence_files.files_of(version),   # spec 038
-        }
-        for f in files:
-            if isinstance(f.get("free_text"), dict):
-                result["text"] += safe_html(str(f["free_text"].get("free_text") or ""))
-                result["images"] += len(f["free_text"].get("images") or [])
-            if isinstance(f.get("file"), dict):
-                result["file_name"] = str(f["file"].get("file_name") or "")
-                mime = str(f["file"].get("type") or "")
-                result["file_type"] = FILE_TYPES.get(mime, mime.split("/")[-1] if mime else "")
-            for key in ("url", "link"):
-                value = f.get(key) if isinstance(f.get(key), str) else (f.get(key) or {}).get("url") if isinstance(f.get(key), dict) else None
-                if value and value.startswith(("http://", "https://")):
-                    result["url"] = value
-        return result, None
+        return describe(data, portfolio_id, [s for s in ((stored["skills"] if stored else "") or "").split(",") if s]), None
     return None, "Dit bewijsstuk is niet (meer) te openen; misschien is het niet meer gedeeld."
+
+
+def describe(data: dict, portfolio_id: int, skills=()) -> dict:
+    """The details of one piece of evidence (GET …/evidence/{id}, API §4.7) for the page; spec 080 uses it
+    for a student who is not in the dashboard too."""
+    version = data.get("latest_version") if isinstance(data.get("latest_version"), dict) else {}
+    files = [f for f in version.get("files") or [] if isinstance(f, dict)]
+    kind = str(data.get("latest_version_type") or version.get("version_type") or "")
+    result = {
+        "name": str(data.get("name") or "Bewijsstuk"), "kind": KINDS.get(kind, kind or "onbekend"), "raw_kind": kind,
+        "description": safe_html(str(data.get("description") or "")),
+        "created": _nl(_local_day(str(data.get("created_at") or ""))),
+        "updated": _nl(_local_day(str(data.get("latest_version_created_at") or ""))),
+        "versions": data.get("versions_count") or 1,
+        "skills": list(skills),
+        "text": "", "images": 0, "file_name": "", "file_type": "", "url": "",
+        "portfolio_id": portfolio_id, "files": evidence_files.files_of(version),   # spec 038
+    }
+    for f in files:
+        if isinstance(f.get("free_text"), dict):
+            result["text"] += safe_html(str(f["free_text"].get("free_text") or ""))
+            result["images"] += len(f["free_text"].get("images") or [])
+        if isinstance(f.get("file"), dict):
+            result["file_name"] = str(f["file"].get("file_name") or "")
+            mime = str(f["file"].get("type") or "")
+            result["file_type"] = FILE_TYPES.get(mime, mime.split("/")[-1] if mime else "")
+        for key in ("url", "link"):
+            value = f.get(key) if isinstance(f.get(key), str) else (f.get(key) or {}).get("url") if isinstance(f.get(key), dict) else None
+            if value and value.startswith(("http://", "https://")):
+                result["url"] = value
+    return result

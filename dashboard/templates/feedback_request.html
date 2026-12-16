@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{# Spec 080, F5-F9: one feedback request. On the left the question, who was asked, the answers of others
+   and the evidence; on the right the own answer, with the divider of the evaluation page (spec 078). #}
+{% from "_conversation.html" import evidence_file with context %}
+{% macro message(m, css="feedback-msg-reply") %}
+  <div class="feedback-message {{ css }}{% if m.is_me %} feedback-msg-own{% endif %}">
+    <p class="feedback-meta"><strong>{{ m.author }}</strong> · {{ m.role }} · {{ m.date }}</p>
+    <p class="feedback-text">{{ m.text or "(geen tekst)" }}</p>
+  </div>
+{% endmacro %}
+{% block content %}
+{% if not item %}
+<section class="card"><p>Dit feedbackverzoek is niet (meer) bekend in het dashboard. <a href="{{ url_for('pages.feedback_requests') }}">Naar Feedback</a></p></section>
+{% else %}
+
+<nav class="feedback-steps" aria-label="Andere open verzoeken">
+  {% if previous %}<a class="button button-secondary" href="{{ url_for('pages.feedback_request', invitation_id=previous) }}">‹ Vorige</a>{% endif %}
+  {% if following %}<a class="button button-secondary" href="{{ url_for('pages.feedback_request', invitation_id=following) }}">Volgende ›</a>{% endif %}
+</nav>
+
+<div class="evaluation-work" style="--eval-left: {{ split }}" data-eval-split>
+<section class="card evaluation-left feedback-left" aria-label="Feedbackvraag">
+  <div data-live="feedback-left-{{ item.id }}">
+  <h2>Feedbackvraag <span class="muted">· {{ item.date }}</span></h2>
+  <p class="muted feedback-about">{{ item.student }} vraagt feedback op {{ "het bewijsstuk" if item.is_evidence else "de collectie" }}
+    <strong>{{ item.name }}</strong>{% if item.version %} <span class="version-label">{{ item.version }}</span>{% endif %}{% if item.due %} · graag vóór {{ item.due }}{% endif %}</p>
+  {% if not item.fetched %}<p class="muted">De vraag zelf is nog niet opgehaald. Klik op Verversen.</p>
+  {% elif item.error %}<p class="panel-message" role="alert">{{ item.error }}</p>
+  {% else %}
+  <div class="feedback-message feedback-msg-request">
+    <div class="evidence-text">{{ item.question|safe if item.question else "(geen tekst)" }}</div>
+  </div>
+  {% if item.goals %}
+  <p class="feedback-goals">Over: {% for g in item.goals %}{% if g.code %}<span class="skill-code skill-{{ skill_category.get(g.code) }}">{{ g.code }}</span> {{ g.name }}{% else %}{{ g.name }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  {% endif %}
+
+  <h3>Gevraagd aan</h3>
+  <ul class="feedback-invitees">
+    {% for p in item.invitees %}
+    <li><span>{{ p.name }}{% if p.role and not p.is_me %} <span class="muted">({{ p.role }})</span>{% endif %}</span>
+      <span class="feedback-status feedback-status-{{ p.status }}">{{ p.status }}</span></li>
+    {% endfor %}
+  </ul>
+
+  <h3>Antwoorden{% if item.replies %} <span class="muted">· {{ item.replies|length }}</span>{% endif %}</h3>
+  {% for m in item.replies %}{{ message(m) }}{% else %}<p class="muted">Nog niemand heeft geantwoord.</p>{% endfor %}
+
+  {% if item.remarks %}
+  <h3>Andere opmerkingen bij {{ "dit bewijsstuk" if item.is_evidence else "deze collectie" }} <span class="muted">· na de vraag</span></h3>
+  {% for m in item.remarks %}
+    {{ message(m, "feedback-msg-remark") }}
+    {% for r in m.replies %}{{ message(r) }}{% endfor %}
+  {% endfor %}
+  {% endif %}
+  {% endif %}
+  </div>
+
+  {% if evidence_view %}
+  {% set d = evidence_view.details %}
+  <h3>Bewijsstuk</h3>
+  {% if not d %}<p class="muted">{{ evidence_view.error }}</p>
+  {% else %}
+  <p class="feedback-evidence"><strong>{{ d.name }}</strong> <span class="muted">({{ d.kind }}{% if d.updated %}, bijgewerkt {{ d.updated }}{% endif %})</span></p>
+  {% if d.description %}<div class="evidence-text">{{ d.description|safe }}</div>{% endif %}
+  {% if d.text %}<div class="feedback-message feedback-msg-evidence"><div class="evidence-text">{{ d.text|safe }}</div>
+    {% if d.images %}<p class="muted">Deze tekst bevat {{ d.images }} afbeelding{{ "en" if d.images != 1 }}; die zijn alleen in Portflow te zien.</p>{% endif %}</div>{% endif %}
+  {% if d.url %}<p><a href="{{ d.url }}" target="_blank" rel="noopener">{{ d.url }}</a></p>{% endif %}
+  {% if item.student_id %}
+  {% for f in d.files %}{{ evidence_file(d, f) }}{% endfor %}
+  {% elif d.files %}
+  <p class="muted">{{ d.files|length }} bestand{{ "en" if d.files|length != 1 }} ({{ d.files|map(attribute="name")|join(", ") }}). Bestanden toont het dashboard alleen bij studenten die in het dashboard staan; bekijk ze in Portflow.</p>
+  {% endif %}
+  {% endif %}
+  {% elif not item.is_evidence %}
+  <p class="muted">De collectie zelf bekijk je in Portflow.</p>
+  {% endif %}
+</section>
+
+<div class="eval-divider" role="separator" aria-orientation="vertical" aria-label="Verdeling tussen links en rechts"
+     aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ split|round|int }}" title="Sleep om de verdeling te veranderen"
+     data-eval-divider data-action="{{ url_for('pages.save_evaluation_split') }}"><span class="eval-divider-grip" aria-hidden="true"></span></div>
+
+<aside class="card evaluation-right" aria-labelledby="answer-title">
+  {% if item.completed %}
+  <h2 id="answer-title">Afgerond</h2>
+  <p class="muted assessment-hint">Dit verzoek is afgerond. {% if item.replies|selectattr("is_me")|list %}Je antwoord staat links bij de antwoorden.{% else %}Er staat geen antwoord van jou bij.{% endif %}</p>
+  {% else %}
+  {% set off = not portflow.valid_until %}
+  <form method="post" action="{{ url_for('pages.save_feedback_draft', invitation_id=item.id) }}" data-review-draft>
+    <h2 id="answer-title">Jouw antwoord</h2>
+    <p class="muted assessment-hint">Een concept op deze laptop. Pas met Versturen gaat het naar Portflow; de student ziet het dan meteen.</p>
+    <div class="assessment-skill assessment-general">
+      <label class="assessment-general-label" for="tekst-algemeen">Antwoord</label>
+      <textarea id="tekst-algemeen" name="tekst-algemeen" rows="8" data-answer-part="Antwoord">{{ item.draft.get("algemeen", "") }}</textarea>
+      <div class="assessment-copy"><button type="button" class="button button-secondary" data-copy-field="tekst-algemeen">Kopiëren</button>
+        <span class="muted" data-copy-done hidden>Gekopieerd</span></div>
+    </div>
+    {% for g in item.goals %}
+    <fieldset class="assessment-skill{% if g.code %} cat-line-{{ skill_category.get(g.code) }}{% endif %}">
+      <legend>{% if g.code %}<span class="skill-code skill-{{ skill_category.get(g.code) }}">{{ g.code }}</span> {% endif %}{{ g.name }}</legend>
+      {% if g.levels %}
+      <details class="outcome-text"><summary>LEF-niveaus van {{ g.name }}</summary>
+        {% for n, t in g.levels %}<p><strong>{{ n }} · {{ t.title }}</strong></p><div class="lef-text">{{ t.html|safe }}</div>{% endfor %}
+      </details>
+      {% endif %}
+      <label class="assessment-text-label" for="{{ g.field }}">Feedback op {{ g.code or g.name }}</label>
+      <textarea id="{{ g.field }}" name="{{ g.field }}" rows="4" data-answer-part="{{ g.code ~ ' ' if g.code }}{{ g.name }}">{{ item.draft.get(g.id|string, "") }}</textarea>
+      <div class="assessment-copy"><button type="button" class="button button-secondary" data-copy-field="{{ g.field }}">Kopiëren</button>
+        <span class="muted" data-copy-done hidden>Gekopieerd</span></div>
+    </fieldset>
+    {% endfor %}
+    <div class="assessment-save">
+      <button class="button button-secondary" type="submit" data-draft-button>Concept bewaren</button>
+      <span class="muted" data-draft-status role="status">{% if saved %}Concept bewaard{% endif %}</span>
+    </div>
+
+    {# F7, F8: each only after a confirmation; built by app.js #}
+    <div class="assessment-send" data-feedback-send="{{ url_for('pages.send_feedback_answer', invitation_id=item.id) }}"
+         data-feedback-complete="{{ url_for('pages.complete_feedback_request', invitation_id=item.id) }}"
+         data-role="{{ role_name }}" data-student="{{ item.student }}">
+      <div class="assessment-send-buttons">
+        <button class="button button-primary" type="button" data-feedback-action="versturen"{% if off %} disabled{% endif %}>Versturen naar Portflow…</button>
+        <button class="button button-secondary" type="button" data-feedback-action="afronden"{% if off %} disabled{% endif %}>Afronden zonder antwoord…</button>
+        <a class="button button-secondary" href="{{ canvas_url }}" target="_blank" rel="noopener">Open in Portflow (via Canvas)</a>
+      </div>
+      <p class="muted assessment-send-hint">{% if off %}Er is geen verbinding met Portflow; log eerst in via Portflow verbinden.{% else %}Je antwoordt als {{ role_name }}. Portflow opent op je portfolio; de vraag vind je onder Feedbackverzoeken.{% endif %}</p>
+      <div class="assessment-send-result" data-send-result role="status" hidden></div>
+      <dialog class="send-dialog" data-feedback-dialog aria-labelledby="feedback-dialog-title">
+        <div class="send-dialog-head"><h2 id="feedback-dialog-title" data-dialog-title>Naar Portflow</h2>
+          <button type="button" class="icon-button" data-dialog-back aria-label="Terug">×</button></div>
+        <div class="send-dialog-body" data-dialog-body></div>
+        <div class="send-dialog-foot">
+          <div class="actions">
+            <button class="button button-primary" type="button" data-dialog-confirm>Versturen</button>
+            <button class="button button-secondary" type="button" data-dialog-back>Terug</button>
+          </div>
+        </div>
+      </dialog>
+    </div>
+  </form>
+  {% endif %}
+</aside>
+</div>
+{% endif %}
+{% endblock %}

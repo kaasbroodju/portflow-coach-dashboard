@@ -1899,3 +1899,27 @@ label.att-pick-row:hover { background: #f4f6f1; }
 .att-pick-none { margin: 0; padding: 16px 24px; }
 .att-picker-foot { display: flex; align-items: center; gap: 10px; padding: 14px 20px 14px 24px; }
 .att-picker-foot > .muted { margin-right: auto; }
+
+/* Spec 080: Feedbackverzoeken */
+.feedback-intro { margin: 0 0 14px; }
+.feedback-kind { color: var(--text-muted); font-weight: 400; }
+.feedback-done > summary { cursor: pointer; list-style: none; }
+.feedback-done > summary::-webkit-details-marker { display: none; }
+.feedback-done > summary h2 { display: inline; }
+.feedback-done > summary h2::before { content: "›"; display: inline-block; margin-right: 8px; transition: transform .15s; }
+.feedback-done[open] > summary h2::before { transform: rotate(90deg); }
+.feedback-done[open] > summary { margin-bottom: 14px; }
+.feedback-steps { display: flex; gap: 8px; justify-content: flex-end; margin: -6px 0 10px; }
+.feedback-steps:empty { display: none; }
+.feedback-left h3 { margin: 22px 0 8px; font-size: 15px; }
+.feedback-about { margin: 0 0 12px; }
+.feedback-goals { margin: 4px 0 0; font-size: 14px; }
+.feedback-invitees { margin: 0; padding: 0; list-style: none; max-width: 520px; }
+.feedback-invitees li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+.feedback-status { font-size: 13px; font-weight: 600; }
+.feedback-status-open { color: var(--text-muted); }
+.feedback-status-beantwoord, .feedback-status-afgerond { color: var(--primary); }
+.feedback-msg-own { border-color: var(--mint); }
+.feedback-dialog-part { margin: 14px 0 4px; font-size: 14px; }
+.feedback-dialog-warning { margin-top: 14px; font-weight: 600; }
+.feedback-left .feedback-text, .send-dialog .feedback-text { white-space: pre-line; }

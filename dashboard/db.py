@@ -328,6 +328,56 @@ CREATE TABLE IF NOT EXISTS ai_judgment (
     judgment           TEXT NOT NULL,             -- JSON: {code: {"level": 0-4, "text": "..."}}
     saved_at           TEXT NOT NULL              -- ISO timestamp (UTC)
 );
+
+-- Spec 080: feedback requests to the user (API §4.17): the open ones and the completed ones asked in
+-- the last 30 days, replaced on every fetch round. The details (from the comment) stay until fetched again.
+CREATE TABLE IF NOT EXISTS feedback_invitations (
+    invitation_id       INTEGER PRIMARY KEY,          -- the user's invitation (`id`)
+    request_id          INTEGER NOT NULL,             -- the feedback request (`request.id`)
+    comment_id          INTEGER,                      -- the comment with the question
+    portfolio_id        INTEGER NOT NULL,             -- the student's portfolio
+    recipient_id        INTEGER,                      -- the user (Portflow user id)
+    student_portflow_id INTEGER,                      -- = students.portflow_user_id
+    student_name        TEXT NOT NULL DEFAULT '',
+    resource_type       TEXT NOT NULL DEFAULT '',     -- EvidenceVersion or Collection
+    resource_id         INTEGER,                      -- the evidence version or the collection
+    resource_name       TEXT NOT NULL DEFAULT '',
+    completed           INTEGER NOT NULL DEFAULT 0,
+    created_at          TEXT NOT NULL DEFAULT '',     -- ISO timestamp (UTC)
+    due_date            TEXT,                         -- suggested by the student, or NULL
+    details_at          TEXT,                         -- when the details were fetched; NULL = not yet
+    details_error       TEXT NOT NULL DEFAULT '',     -- why they could not be fetched (Dutch)
+    text                TEXT,                         -- the question (HTML)
+    evidence_id         INTEGER,                      -- the piece of evidence (not the version), NULL for a collection
+    version             INTEGER,                      -- the version of the evidence
+    goals               TEXT NOT NULL DEFAULT '[]',   -- JSON: [{requested_goal_id, name, code}], the skills asked about
+    invitees            TEXT NOT NULL DEFAULT '[]'    -- JSON: [{id, name, role, completed}], everyone asked
+);
+
+-- Spec 080, F5 (D1): the replies under the question, and the other remarks on the same evidence or
+-- collection (with their replies), per invitation; replaced when the details are fetched.
+CREATE TABLE IF NOT EXISTS feedback_messages (
+    invitation_id  INTEGER NOT NULL,
+    comment_id     INTEGER NOT NULL,
+    parent_id      INTEGER,                    -- the comment it replies to; NULL for a remark
+    kind           TEXT NOT NULL,              -- reply (under the question) or remark
+    text           TEXT NOT NULL DEFAULT '',   -- HTML
+    created_at     TEXT NOT NULL DEFAULT '',
+    author_id      INTEGER,
+    author_name    TEXT NOT NULL DEFAULT '',
+    author_role    TEXT NOT NULL DEFAULT '',   -- as Portflow gives it (student, coach, assessor, ...)
+    PRIMARY KEY (invitation_id, comment_id)
+);
+
+-- Spec 080, F6: the user's own answer, kept on the laptop until it is sent. part: 'algemeen' or the
+-- requested goal id (API §4.17, `goals[].id`).
+CREATE TABLE IF NOT EXISTS feedback_drafts (
+    invitation_id  INTEGER NOT NULL,
+    part           TEXT NOT NULL,
+    text           TEXT NOT NULL DEFAULT '',
+    updated_at     TEXT NOT NULL,
+    PRIMARY KEY (invitation_id, part)
+);
 """
 
 # The students table on its own, to rebuild it without old columns (spec 018, F9).

@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 
-from . import autofill, db, portflow_api, portflow_link, staff, student_intake
+from . import autofill, db, feedback_requests, portflow_api, portflow_link, staff, student_intake
 from .progress import name_key
 from .skills import skill_for_goal_name
 
@@ -489,6 +489,20 @@ class Fetcher:
             self._save_requests(items)   # spec 030: a failed call keeps the previous list
         return statuses
 
+    def _feedback_requests(self, token: str) -> None:
+        """Spec 080, F2: the feedback requests to the user, when the setting is on. A problem with them
+        does not stop the round (only an expired token does)."""
+        conn = db.connect(self.database)
+        try:
+            if feedback_requests.enabled(conn):
+                feedback_requests.fetch(conn, token, self.now(), api=self.api, retry=self.retry)
+        except feedback_requests.Unauthorized:
+            raise Unauthorized from None
+        except Exception:
+            pass   # the stored requests stay; the next round tries again
+        finally:
+            conn.close()
+
     def _save_requests(self, items: list[dict]) -> None:
         """Spec 030: the review requests to the user, without the due date; since spec 039 with the
         student's note (HTML, shown safely on the evaluation page)."""
@@ -725,6 +739,7 @@ class Fetcher:
             # Spec 030; spec 041, F9: the requests first, so the students with a new request to the
             # user (also one that arrives in this round) are fetched too, after the others.
             statuses = self._request_statuses(token)
+            self._feedback_requests(token)   # spec 080, F2
             order = list(dict.fromkeys(order + self._students_behind()))
             by_id = {s["id"]: s for s in self._students(order)}
             students = [by_id[i] for i in order if i in by_id]

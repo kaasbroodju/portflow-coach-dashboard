@@ -27,12 +27,16 @@
             {%- if to_review_count %}{# spec 030, F6 #}
             <span class="nav-count" title="{{ to_review_count }} evaluatieverzoek{{ 'en' if to_review_count != 1 }} wacht{{ 'en' if to_review_count != 1 }} op jouw beoordeling">{{ to_review_count }}</span>
             {%- endif %}</span>{% endif %}
+            {%- if item.endpoint == "feedback_requests" %}<span class="live" data-live="nav-feedback-count">{# spec 080, F3 #}
+            {%- if feedback_count %}
+            <span class="nav-count" title="{{ feedback_count }} feedbackverzoek{{ 'en' if feedback_count != 1 }} wacht{{ 'en' if feedback_count != 1 }} op jouw antwoord">{{ feedback_count }}</span>
+            {%- endif %}</span>{% endif %}
           </a>
       {%- endmacro %}
       {% set group_items = pages|selectattr("group")|list %}
       <ul class="nav">
         {% for item in pages %}
-        {% if item.endpoint == "notes" and not notes_on or item.endpoint == "attendance" and not attendance_on %}{# spec 058, F17; spec 071, F2 #}
+        {% if item.endpoint == "notes" and not notes_on or item.endpoint == "attendance" and not attendance_on or item.endpoint == "feedback_requests" and not feedback_on %}{# spec 058, F17; spec 071, F2; spec 080, F1 #}
         {% elif item.endpoint == "settings" and settings_place == "rechtsboven" %}{# spec 069, F2: only in the user menu #}
         {% elif not item.group %}
         <li>{{ nav_link(item) }}</li>

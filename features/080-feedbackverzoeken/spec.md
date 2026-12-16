@@ -1,6 +1,6 @@
 # 080 – Feedbackverzoeken
 
-**Status:** idee <!-- idee | uitgewerkt | in bouw | klaar -->
+**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-12-16
 
 ## Doel
@@ -108,11 +108,11 @@ Standaard **aan**. De samenvatting in de dichtgeklapte sectie ([spec 053](../053
 
 - Bij elke ophaalronde (Verversen, automatisch verversen, [spec 063](../063-live-bijwerken/spec.md)) **één aanroep** voor de open verzoeken (`completed=false`): goedkoop, en genoeg voor de badge en de lijst.
 - De details (vraag, gesprek, gevraagd aan) van de **open** verzoeken in dezelfde ronde (bij 3 open verzoeken een paar aanroepen extra), zodat de pagina meteen opent ([spec 070](../070-evaluatiepagina-zonder-wachten/spec.md)).
-- Afgeronde verzoeken alleen als de gebruiker de lijst Afgerond openklapt (zie optie E).
+- Afgeronde verzoeken (optie E1): in dezelfde ronde één aanroep voor de afgeronde verzoeken, nieuwste eerst; het dashboard bewaart die van de laatste 30 dagen (gesteld in die periode; Portflow geeft geen datum van afronden). De details van een afgerond verzoek haalt het één keer op (als het er nog niet zijn) en opnieuw na versturen of afronden vanuit het dashboard.
 
 ## Opties
 
-Bij deze punten heb ik je keuze nodig. Mijn aanbeveling staat steeds bovenaan.
+Gekozen door de gebruiker op 2026-12-16: **A1, B1, C1, D1, E1, F1, G1** (steeds de aanbeveling).
 
 **A. Wat gebeurt er met je antwoord?**
 - **A1 (aanbevolen) – Versturen vanuit het dashboard, na bevestiging.** Knop *Versturen naar Portflow…* toont eerst wat de student krijgt (algemene tekst en tekst per vaardigheid) met de waarschuwing dat het meteen zichtbaar is; daarna `POST …/responses`. Daarna haalt het dashboard het verzoek opnieuw op, zodat het onder Afgerond staat. Eerst één keer testen op een echt verzoek (met jouw toestemming).
@@ -133,7 +133,7 @@ Bij deze punten heb ik je keuze nodig. Mijn aanbeveling staat steeds bovenaan.
 - D3 – D1, plus eerdere feedbackvragen van dezelfde student over dezelfde vaardigheden (meer context, meer aanroepen).
 
 **E. Afgeronde verzoeken tonen?**
-- **E1 (aanbevolen) – Inklapbaar blok "Afgerond (laatste 30 dagen)"**, alleen opgehaald als je het openklapt. Zo kun je je eigen antwoord en dat van anderen later teruglezen.
+- **E1 (aanbevolen) – Inklapbaar blok "Afgerond (laatste 30 dagen)"**. Zo kun je je eigen antwoord en dat van anderen later teruglezen.
 - E2 – Alleen open verzoeken.
 
 **F. Met welke rol antwoord je?** Portflow stuurt een rol mee (`created_by_role`; de webapp kiest je huidige rol, bij jou `coach`). Andere docenten antwoordden als `assessor`.
@@ -144,24 +144,30 @@ Bij deze punten heb ik je keuze nodig. Mijn aanbeveling staat steeds bovenaan.
 - **G1 (aanbevolen) – Nu niet**; eventueel een eigen spec later.
 - G2 – Wel, met de vraag, het bewijsstuk en de gevraagde vaardigheden als invoer.
 
-## Functionele eisen (concept; worden definitief na de keuzes hierboven)
+## Functionele eisen
 
-- [ ] **F1 – Instelling.** Sectie *Feedbackverzoeken* in Instellingen met het vinkje *Feedbackverzoeken gebruiken*, standaard aan. Uit: geen menu-item, geen badge, geen ophalen; `/feedback` geeft een melding met een link naar de instelling.
+- [x] **F1 – Instelling.** Sectie *Feedbackverzoeken* in Instellingen met het vinkje *Feedbackverzoeken gebruiken*, standaard aan. Uit: geen menu-item, geen badge, geen ophalen; `/feedback` geeft een melding met een link naar de instelling.
   - *Acceptatie:* in een nieuwe database staat het vinkje aan en is het menu-item er; vinkje uit en opslaan, dan is het menu-item weg en doet een ophaalronde geen aanroep naar `/feedback-request/invitations`.
-- [ ] **F2 – Ophalen.** Bij elke ophaalronde haalt het dashboard de open verzoeken aan de gebruiker op en, voor elk open verzoek, de vraag met gevraagde vaardigheden, gevraagde personen met status, de reacties en (optie D1) de losse opmerkingen bij hetzelfde bewijsstuk of dezelfde collectie. Lokaal bewaard; een verzoek dat niet meer open is, verdwijnt uit de lijst Open.
+- [x] **F2 – Ophalen.** Bij elke ophaalronde haalt het dashboard de open verzoeken aan de gebruiker op en, voor elk open verzoek, de vraag met gevraagde vaardigheden, gevraagde personen met status, de reacties en (optie D1) de losse opmerkingen bij hetzelfde bewijsstuk of dezelfde collectie. Lokaal bewaard; een verzoek dat niet meer open is, verdwijnt uit de lijst Open.
   - *Acceptatie:* met een nep-Portflow met 3 open verzoeken staan er na een ophaalronde 3 in de database, met tekst en gevraagde personen; bij een 403 op de opmerkingen staat het verzoek er wel, met de melding "Deze student deelt zijn portfolio niet meer met jou".
-- [ ] **F3 – Menu en badge.** Menu-item *Feedback* onder Evaluaties, met een badge met het aantal open verzoeken, live bijgewerkt.
+- [x] **F3 – Menu en badge.** Menu-item *Feedback* onder Evaluaties, met een badge met het aantal open verzoeken, live bijgewerkt.
   - *Acceptatie:* bij 3 open verzoeken staat er "3"; bij 0 geen badge.
-- [ ] **F4 – Lijst.** Pagina Feedback met de open verzoeken, nieuwste eerst, met per verzoek wat onder *Lijst* staat. Lege toestand: "Er staan geen feedbackverzoeken voor je open."
+- [x] **F4 – Lijst.** Pagina Feedback met de open verzoeken, nieuwste eerst, met per verzoek wat onder *Lijst* staat. Lege toestand: "Er staan geen feedbackverzoeken voor je open."
   - *Acceptatie:* een verzoek bij een collectie toont "collectie"; een verzoek met een tweede gevraagde persoon die al antwoordde toont "ook aan … (beantwoord)".
-- [ ] **F5 – Eén verzoek.** Pagina met links de vraag, Gevraagd aan, Antwoorden van anderen en het bewijsstuk of de collectie; rechts het antwoord (F6); verplaatsbare scheiding zoals spec 078.
+- [x] **F5 – Eén verzoek.** Pagina met links de vraag, Gevraagd aan, Antwoorden van anderen en het bewijsstuk of de collectie; rechts het antwoord (F6); verplaatsbare scheiding zoals spec 078.
   - *Acceptatie:* bij een verzoek met één reactie van een collega staat die reactie met naam, rol, datum en tekst onder Antwoorden van anderen.
-- [ ] **F6 – Antwoord schrijven.** Een algemeen tekstvak en (optie B1) een tekstvak per gevraagde vaardigheid; concepten worden lokaal bewaard bij het typen; Kopiëren per tekstvak.
+- [x] **F6 – Antwoord schrijven (B1).** Een algemeen tekstvak en een tekstvak per gevraagde vaardigheid (met code en naam, in de volgorde OC … RE); bij elke vaardigheid staan inklapbaar de LEF-teksten van niveau 1–4 (gewijzigd bij het bouwen: "het niveau dat de student nu heeft" hangt af van de set en de voortgangsregels, en de student staat niet altijd in het dashboard). Concepten worden lokaal bewaard bij het typen; Kopiëren per tekstvak.
   - *Acceptatie:* tekst typen, pagina sluiten en weer openen: de tekst staat er nog.
-- [ ] **F7 – Versturen** (optie A). *Uitwerken na de keuze.*
-- [ ] **F8 – Afronden zonder antwoord** (optie C). *Uitwerken na de keuze.*
-- [ ] **F9 – Afgerond** (optie E). *Uitwerken na de keuze.*
-- [ ] **F10 – Namen verbergen.** Met Namen verbergen ([spec 033](../033-namen-verbergen/spec.md)) aan gelden dezelfde regels als in spec 035, F5.
+- [ ] **F7 – Versturen (A1, F1).** Knop *Versturen naar Portflow…* onder het antwoord. Een klik toont een bevestiging met precies wat de student krijgt (algemene tekst en de tekst per vaardigheid), de rol waarmee je antwoordt en de zin "Je antwoord is meteen zichtbaar voor de student; er is geen concept in Portflow." Pas na *Versturen* stuurt het dashboard `POST …/feedback-requests/{id}/responses` (API §4.17) met de tekst als HTML (alinea's), `created_by_role` = `coach` bij een coachstudent van de gebruiker en anders `assessor`, en een `goal_responses` per gevraagde vaardigheid (leeg als je daar niets schreef). Leeg antwoord (alle tekstvakken leeg): de knop is uitgeschakeld.
+  - Gelukt (2xx): het dashboard haalt het verzoek opnieuw op; het staat dan onder Afgerond met jouw antwoord in het gesprek, het concept wordt gewist en de badge telt één minder. Melding: "Je antwoord staat in Portflow."
+  - Mislukt: het concept blijft staan, met de melding wat er misging (verlopen token, geen verbinding, Portflow weigerde) en de knop *Open in Portflow*.
+  - Tijdens het versturen: "Bezig…", niet nog eens te klikken.
+  - *Acceptatie:* met een nep-Portflow: na bevestigen komt er één `POST` met de algemene tekst, de rol en per gevraagde vaardigheid een `requested_goal_id`; zonder bevestigen komt er geen `POST`.
+- [ ] **F8 – Afronden zonder antwoord (C1).** Knop *Afronden zonder antwoord…*; na bevestiging ("Het verzoek staat dan ook in Portflow als afgerond. De student krijgt geen antwoord.") stuurt het dashboard `PUT /feedback-request/invitations/{id}` met `{"completed": true}`. Daarna zoals F7 (opnieuw ophalen, naar Afgerond); het concept blijft bewaard.
+  - *Acceptatie:* met een nep-Portflow: na bevestigen één `PUT` met `completed: true`, en het verzoek staat onder Afgerond.
+- [x] **F9 – Afgerond (E1).** Onder de lijst Open een inklapbaar blok **Afgerond (laatste 30 dagen)** met de afgeronde verzoeken die in de laatste 30 dagen zijn gesteld, nieuwste eerst; een klik opent het verzoek om te lezen (zonder tekstvakken en knoppen, met je eigen antwoord in het gesprek).
+  - *Acceptatie:* een afgerond verzoek van 10 dagen geleden staat in het blok, een van 40 dagen geleden niet.
+- [x] **F10 – Namen verbergen.** Met Namen verbergen ([spec 033](../033-namen-verbergen/spec.md)) aan gelden dezelfde regels als in spec 035, F5.
 
 ### Buiten scope
 
@@ -184,22 +190,25 @@ Schetsen hierboven (nog geen ontwerp in `design/`). De lijst volgt de stijl van 
 
 ## Technische eisen
 
-- API-aanroepen in `portflow_api.py`; de schrijvende alleen bij A1/C1, met tests met een nep-Portflow.
+- API-aanroepen in `portflow_api.py` (de schrijvende met bevestiging, zoals spec 073/074), met tests met een nep-Portflow.
+- Het versturen is vóór de bouw niet live getest (geen concept in Portflow). Eerste echte test alleen met toestemming van de gebruiker; tot dan geldt een 2xx als gelukt.
 - Het aantal open verzoeken komt op één plek in de code (zoals `requests_to_review.open_count`).
 - Begrip *feedbackverzoek* toevoegen aan `docs/begrippen.md` (ook "Begrippen in de code", voorstel: `feedback_invitation`).
 
 ## Open vragen
 
-- [ ] A – Antwoord versturen vanuit het dashboard (A1), alleen kopiëren (A2) of beide (A3)?
-- [ ] A1 – Mag ik het versturen één keer testen op een echt verzoek? (Het antwoord is meteen zichtbaar voor die student.)
-- [ ] B – Tekstvak per gevraagde vaardigheid?
-- [ ] C – Afronden zonder antwoord vanuit het dashboard?
-- [ ] D – Hoe ver gaat "wat anderen antwoordden"?
-- [ ] E – Afgeronde verzoeken tonen?
-- [ ] F – Met welke rol antwoorden?
-- [ ] G – AI-hulp nu of later?
-- [ ] Naam van het menu-item: "Feedback" (zoals gevraagd) en paginatitel "Feedbackverzoeken"?
+- [x] A – versturen vanuit het dashboard (A1).
+- [ ] A1 – Mag ik het versturen één keer testen op een echt verzoek? (Het antwoord is meteen zichtbaar voor die student.) Blokkeert het bouwen niet; wel het afvinken van F7 en F8.
+- [x] B – ja, tekstvak per gevraagde vaardigheid.
+- [x] C – ja, met bevestiging.
+- [x] D – reacties en losse opmerkingen (D1).
+- [x] E – ja, blok Afgerond (laatste 30 dagen).
+- [x] F – `coach` bij eigen coachstudent, anders `assessor`.
+- [x] G – nu niet.
+- [x] Naam van het menu-item: "Feedback" (gevraagd door de gebruiker); paginatitel "Feedbackverzoeken".
 
 ## Logboek
 
 - 2026-12-16 – spec aangemaakt op verzoek van de gebruiker; Portflow API onderzocht (alleen lezend, API §4.17); voorstel en opties A–G voorgelegd. Status idee
+- 2026-12-16 – keuzes van de gebruiker: A1, B1, C1, D1, E1, F1, G1; F7–F9 uitgewerkt. Status uitgewerkt
+- 2026-12-16 – gebouwd: `portflow_api` (lijst, opmerkingen bij een collectie, antwoorden, afronden), tabellen `feedback_invitations`, `feedback_messages`, `feedback_drafts`, `dashboard/feedback_requests.py` (ophalen in elke ophaalronde, lijst, pagina, concept, versturen, afronden) en `feedback_routes.py`; menu-item Feedback met badge, sectie Feedbackverzoeken bij Instellingen, Namen verbergen. Tests in `tests/test_feedback_requests.py` (22, met een nep-Portflow). In de browser met echte gegevens (kopie van de database, alleen lezend): 3 open en 4 afgeronde verzoeken, ophalen ongeveer 4 seconden; bevestigingsvenster geopend en met Terug gesloten, niets verstuurd. F7 en F8 zijn nog niet live getest (open vraag A1). Afwijking: bij een vaardigheid staan de LEF-teksten van niveau 1–4 in plaats van alleen het volgende niveau (F6). "Open in Portflow" gaat via Canvas (zoals spec 073, F9); de inlogbrowser opent de vraag nog niet zelf

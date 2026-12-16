@@ -281,6 +281,22 @@
   </div>
 </details>
 
+{# Spec 080, F1: whether feedback requests are used (on by default). #}
+<details class="card setting" id="feedbackverzoeken"{{ opened('feedbackverzoeken') }}>
+  {{ head("feedbackverzoeken", "Feedbackverzoeken", "message", feedback_summary) }}
+  <div class="setting-body">
+  <form method="post" action="{{ url_for('pages.save_feedback_setting') }}" class="settings-form">
+    <label class="checkbox">
+      <input type="checkbox" name="aan" value="1" {% if feedback_on %}checked{% endif %}>
+      Feedbackverzoeken gebruiken
+      <span class="muted">Het menu-item Feedback toont de feedbackvragen die studenten jou in Portflow stelden. Uitgezet verdwijnt het menu-item en haalt het dashboard ze niet meer op; wat je al had geschreven, blijft bewaard.</span>
+    </label>
+    <div><button class="button button-secondary" type="submit">Opslaan</button>
+      {% if feedback_saved %}<span class="ai-ok" role="status">✓ Opgeslagen</span>{% endif %}</div>
+  </form>
+  </div>
+</details>
+
 {# Spec 069: where the menu item Instellingen is. #}
 <details class="card setting" id="menu"{{ opened('menu') }}>
   {{ head("menu", "Menu", "list", "Instellingen " ~ dict(settings_places)[settings_place]) }}

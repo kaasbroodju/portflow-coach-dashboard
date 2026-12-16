@@ -62,6 +62,18 @@ def numbers(conn: sqlite3.Connection) -> dict[str, str]:
     # Spec 037, F8: the author of a general comment (sometimes a student, for a peer review).
     for (name,) in conn.execute("SELECT author FROM review_comments WHERE role != 'self' ORDER BY review_id"):
         add(name, me | staff)
+    # Spec 080, F10: the students who asked the user for feedback, and whoever answered or was asked too.
+    for (name,) in conn.execute("SELECT student_name FROM feedback_invitations ORDER BY invitation_id"):
+        add(name, me | staff)
+    for (name,) in conn.execute("SELECT author_name FROM feedback_messages ORDER BY invitation_id, comment_id"):
+        add(name, me | staff)
+    for (value,) in conn.execute("SELECT invitees FROM feedback_invitations ORDER BY invitation_id"):
+        try:
+            people = json.loads(value)
+        except ValueError:
+            continue
+        for person in people if isinstance(people, list) else []:
+            add(person.get("name") if isinstance(person, dict) and isinstance(person.get("name"), str) else None, me | staff)
     return names
 
 

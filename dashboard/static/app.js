@@ -2239,3 +2239,80 @@ const live = (() => {
   const target = document.getElementById(location.hash.slice(1));
   if (target?.matches("[data-att-row]")) { choose(target, false); target.scrollIntoView({ block: "center" }); }
 })();
+
+(() => {
+  "use strict";
+
+  // Spec 080, F7, F8: answer a feedback request, or complete it without an answer. Each only after a
+  // confirmation that shows what the student gets. Built with textContent: texts are the user's own.
+  const box = document.querySelector("[data-feedback-send]");
+  if (!box) return;
+  const form = box.closest("form");
+  const dialog = box.querySelector("[data-feedback-dialog]");
+  const title = dialog.querySelector("[data-dialog-title]");
+  const body = dialog.querySelector("[data-dialog-body]");
+  const confirm = dialog.querySelector("[data-dialog-confirm]");
+  const result = box.querySelector("[data-send-result]");
+  const buttons = [...box.querySelectorAll("[data-feedback-action]")];
+  let action = null;
+  const el = (tag, text, className) => {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  };
+  const parts = () => [...form.querySelectorAll("[data-answer-part]")]
+    .map((field) => ({ label: field.dataset.answerPart, text: field.value.trim() }));
+  const show = (text, error, link) => {
+    result.replaceChildren(el("p", text));
+    if (link) {
+      const a = el("a", "Open in Portflow (via Canvas)", "button button-secondary");
+      a.href = link; a.target = "_blank"; a.rel = "noopener";
+      const p = el("p"); p.append(a); result.append(p);
+    }
+    result.classList.toggle("is-error", Boolean(error));
+    result.hidden = false;
+  };
+  const open = (kind) => {
+    action = kind;
+    body.replaceChildren();
+    if (kind === "versturen") {
+      const filled = parts().filter((p) => p.text);
+      if (!filled.length) { show("Je antwoord is nog leeg.", true); return; }
+      title.textContent = "Antwoord versturen naar Portflow";
+      body.append(el("p", `Dit krijgt ${box.dataset.student} te zien. Je antwoordt als ${box.dataset.role}.`));
+      filled.forEach((p) => {
+        body.append(el("h3", p.label, "feedback-dialog-part"));
+        body.append(el("p", p.text, "feedback-text"));
+      });
+      body.append(el("p", "Je antwoord is meteen zichtbaar voor de student; er is geen concept in Portflow.", "feedback-dialog-warning"));
+      confirm.textContent = "Versturen";
+    } else {
+      title.textContent = "Afronden zonder antwoord";
+      body.append(el("p", "Het verzoek staat dan ook in Portflow als afgerond. De student krijgt geen antwoord."));
+      body.append(el("p", "Wat je hier al schreef, blijft bewaard.", "muted"));
+      confirm.textContent = "Afronden";
+    }
+    dialog.showModal();
+  };
+  buttons.forEach((b) => b.addEventListener("click", () => open(b.dataset.feedbackAction)));
+  dialog.querySelectorAll("[data-dialog-back]").forEach((b) => b.addEventListener("click", () => dialog.close()));
+  confirm.addEventListener("click", () => {
+    const url = action === "versturen" ? box.dataset.feedbackSend : box.dataset.feedbackComplete;
+    dialog.close();
+    buttons.forEach((b) => { b.disabled = true; });
+    show("Bezig…", false);
+    fetch(url, { method: "POST", body: new URLSearchParams(new FormData(form)), headers: { "X-Requested-With": "fetch" } })
+      .then((response) => (response.ok ? response.json() : { status: "fout", message: "Het dashboard gaf een fout." }))
+      .catch(() => ({ status: "fout", message: "Het dashboard reageert niet." }))
+      .then((answer) => {
+        if (answer.status === "fout") {
+          buttons.forEach((b) => { b.disabled = false; });
+          show(answer.message, true, answer.link);
+          return;
+        }
+        show(answer.message, false);
+        setTimeout(() => location.reload(), 900);   // the page then shows the request as completed
+      });
+  });
+})();
