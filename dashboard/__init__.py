@@ -99,6 +99,9 @@ def auto_refresh(app: Flask) -> bool:
     filters; only with a valid token, never with a login window. Returns whether one started."""
     fetcher = app.extensions["fetcher"]
     fetcher.note_check()
+    if fetcher.start_after_update():   # spec 077: a new version fetches everyone fully first
+        events.notify(app)
+        return True
     if not fetcher.auto_refresh_due():
         return False
     from datetime import date

@@ -32,6 +32,7 @@ S_AUTO_REFRESH_MINUTES = "auto_refresh_minutes"  # spec 063, F7: the interval
 AUTO_REFRESH_CHOICES = [(30, "elke 30 minuten"), (60, "elk uur"), (120, "elke 2 uur"), (240, "elke 4 uur")]
 AUTO_REFRESH_DEFAULT = 60
 WAKE_GAP = timedelta(minutes=2)   # spec 063, F9: a longer pause between two checks means the laptop slept
+S_FETCHED_VERSION = "fetch_full_version"   # spec 077, F3: the version of the last complete full round
 S_LAST_CHANGED = "fetch_last_changed"      # spec 047, F6: students fetched fully ('' after Shift+click)
 
 MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli",
@@ -345,6 +346,7 @@ class Fetcher:
         self.booted_at = now()                    # spec 063, F9: no automatic round right after start-up
         self.woke_at: datetime | None = None      # spec 063, F9: nor right after waking from sleep
         self._last_check: datetime | None = None
+        self._update_tried: str | None = None   # spec 077, F3: one try per start of the app
         self._lock = threading.Lock()
 
     # Starting -------------------------------------------------------------
@@ -399,10 +401,26 @@ class Fetcher:
         return now - max(moments) >= timedelta(minutes=minutes)
 
     def start_first(self) -> bool:
-        """Spec 019, F2: after the very first connection the first round starts by itself."""
+        """Spec 019, F2: after the very first connection the first round starts by itself.
+        Spec 077: otherwise, with a new version, a full round of everyone."""
         if db.get_setting(self.database, S_LAST_FETCH):
-            return False
+            return self.start_after_update()
         return self.start()
+
+    def start_after_update(self) -> bool:
+        """Spec 077, F1-F3: the first time a new version runs, a full round of every student that is
+        not hidden, as Shift+click; once per start of the app (the version is saved when it is done)."""
+        from .version import VERSION
+        if not db.get_setting(self.database, S_LAST_FETCH):
+            return False   # the very first round comes first (spec 019, F2; F4)
+        if db.get_setting(self.database, S_FETCHED_VERSION) == VERSION or self._update_tried == VERSION:
+            return False
+        if not self.connection.token or self.running:
+            return False   # F1, F2: wait for a connection, or for the round that is running
+        started = self.start(full=True, automatic=True)
+        if started:
+            self._update_tried = VERSION
+        return started
 
     # Status for the top bar -------------------------------------------------
 
@@ -800,6 +818,9 @@ class Fetcher:
             failed_names.append("(onverwachte fout)")
         finally:
             if completed:
+                if not screen and (full or first):   # spec 077, F3, F4: everyone fetched fully
+                    from .version import VERSION
+                    db.set_setting(self.database, S_FETCHED_VERSION, VERSION)
                 db.set_setting(self.database, S_LAST_FETCH, self.now().isoformat())
                 changed = self.done - self.skipped - len(failed_names)
                 db.set_setting(self.database, S_LAST_CHANGED, "" if full else str(changed))

@@ -107,6 +107,8 @@ Eerste opzet; nog niet toetsbaar genoeg om te bouwen.
 
 ## Gekozen richting
 
+- **Werken met sets gaat vanzelf** (besluit van de gebruiker, 2026-12-16): het dashboard herkent sets en koppelt studenten zelf; handmatig sets of vaardigheden aanpassen is de uitzondering. Na een nieuwe versie haalt het alle studenten volledig op ([spec 077](../077-ophalen-na-nieuwe-versie/spec.md)), zodat nieuwe gegevens zoals templates meteen meetellen.
+
 Besproken met de gebruiker op 2026-12-15.
 
 - **Sets:** meegeleverd en aanpasbaar, plus eigen sets (F1, F2).
