@@ -802,8 +802,8 @@ of dezelfde collectie in plaats van een reactie onder de vraag (gezien bij een c
 
 Oudere verzoeken (2025) gaven bij de opmerkingen **403**: de student deelt het portfolio niet meer.
 
-**Schrijvende aanroepen** (uit de webapp, **niet getest**; de webapp stuurt camelCase, de server nam bij
-§4.16 snake_case aan):
+**Schrijvende aanroepen** (uit de webapp; de webapp stuurt camelCase, de server neemt snake_case aan). Antwoorden is
+**live getest op 2026-12-16** (één echt verzoek, met toestemming van de gebruiker); afronden zonder antwoord niet:
 
 | Wat | Aanroep | Body (zoals de webapp hem opbouwt) |
 |---|---|---|
@@ -813,6 +813,11 @@ Oudere verzoeken (2025) gaven bij de opmerkingen **403**: de student deelt het p
 
 Anders dan bij een beoordeling (§4.16) is er **geen concept**: een antwoord is na `POST` meteen zichtbaar
 voor de student.
+
+*Uitkomst van de test (2026-12-16):* `POST …/responses` gaf **204 zonder body**. De reactie stond daarna onder de vraag
+(§4.11) met `created_by_role` zoals meegestuurd (`assessor`), een `feedback_request_response_id` en
+`goal_responses_count: 1`: ook een vaardigheid met lege tekst telt als antwoord (de webapp stuurt die ook mee).
+De HTML kwam ongewijzigd aan. De uitnodiging stond daarna **vanzelf op `completed: true`**.
 
 Het dashboard gebruikt de lijst, de opmerkingen en de reacties sinds [spec 080](../features/080-feedbackverzoeken/spec.md)
 (`feedback_requests.fetch`), en antwoorden en afronden alleen na bevestiging door de gebruiker.
