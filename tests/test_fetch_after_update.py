@@ -1,6 +1,7 @@
 """Tests for spec 077: a new version fetches every student fully once. Fake Portflow; no real calls."""
 
 import json
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -32,7 +33,7 @@ class TestAfterUpdate(SkipCase):
         self.assertEqual(self.api.calls, [])
 
     def test_hidden_students_too(self):   # F1 (2026-12-16)
-        with db.connect(self.database) as conn:
+        with closing(db.connect(self.database)) as conn, conn:   # closed: Windows cannot remove an open file
             conn.execute("UPDATE students SET is_hidden = 1 WHERE id = ?", (self.students[102],))
         self.fetcher.start(full=True)   # Shift+click: not the hidden ones, and no version saved
         self.assertEqual(self.goals(), [101, 103])
