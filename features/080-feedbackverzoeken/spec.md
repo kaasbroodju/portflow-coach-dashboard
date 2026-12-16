@@ -191,7 +191,7 @@ Schetsen hierboven (nog geen ontwerp in `design/`). De lijst volgt de stijl van 
 ## Technische eisen
 
 - API-aanroepen in `portflow_api.py` (de schrijvende met bevestiging, zoals spec 073/074), met tests met een nep-Portflow.
-- Het versturen is vóór de bouw niet live getest (geen concept in Portflow). Eerste echte test alleen met toestemming van de gebruiker; tot dan geldt een 2xx als gelukt.
+- Een 2xx geldt als gelukt; Portflow gaf 204 zonder body (live getest 2026-12-16, API §4.17).
 - Het aantal open verzoeken komt op één plek in de code (zoals `requests_to_review.open_count`).
 - Begrip *feedbackverzoek* toevoegen aan `docs/begrippen.md` (ook "Begrippen in de code", voorstel: `feedback_invitation`).
 
