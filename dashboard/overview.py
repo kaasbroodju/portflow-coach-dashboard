@@ -23,8 +23,10 @@ LIST_COLUMNS = [("semester", "Semester"), ("project", "Project"), ("tribe", "Tri
                 ("track", "Invulling"), ("squadrole", "Rol"),
                 ("guild", "Gilde"), ("coach", "Coach"), ("coachfull", "Coach (volledig)"),
                 ("guildmaster", "Gildemeester"), ("guildmasterfull", "Gildemeester (volledig)"),
-                ("portflow", "Portflow")]
-LIST_DEFAULT_HIDDEN = ["coachfull", "guildmasterfull"]   # spec 006, F21
+                ("portflow", "Portflow"), ("skillset", "Set")]   # spec 076, F11
+LIST_DEFAULT_HIDDEN = ["coachfull", "guildmasterfull", "skillset"]   # spec 006, F21; spec 076, F11
+# Spec 076, F11: columns added after a choice could be saved; off when the saved choice did not know them.
+LIST_ADDED_LATER = ["skillset"]
 COLOUR_KINDS = ["n0", "n1", "n2", "pending", "pending_other", "pm1", "pm2", "pm3", "pm4"]
 # Spec 044, F1: what the colours of the level labels mean; the legend items (F3) per scheme.
 S_SCHEME = "level_colour_scheme"
@@ -238,6 +240,8 @@ def list_hidden(conn: sqlite3.Connection) -> list[str]:
         data = {"hidden": LIST_DEFAULT_HIDDEN}
     # A plain list was saved before the full-name columns existed; those stay off (spec 006, F21).
     hidden = data.get("hidden", []) if isinstance(data, dict) else list(data) + LIST_DEFAULT_HIDDEN
+    known = data.get("known", []) if isinstance(data, dict) else []
+    hidden = list(hidden) + [k for k in LIST_ADDED_LATER if k not in known]   # spec 076, F11
     keys = {k for k, _ in list_columns(conn)}
     return [k for k in dict.fromkeys(hidden) if k in keys]
 
@@ -246,7 +250,8 @@ def save_list_visible(conn: sqlite3.Connection, visible: list[str]) -> None:
     with conn:
         conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
                      "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                     (S_LIST_HIDDEN, json.dumps({"hidden": [k for k, _ in list_columns(conn) if k not in visible]})))
+                     (S_LIST_HIDDEN, json.dumps({"hidden": [k for k, _ in list_columns(conn) if k not in visible],
+                                                  "known": [k for k, _ in LIST_COLUMNS]})))
 
 
 def save_visible_columns(conn: sqlite3.Connection, keys: list[str]) -> None:

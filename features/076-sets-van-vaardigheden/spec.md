@@ -97,6 +97,8 @@ Eerste opzet; nog niet toetsbaar genoeg om te bouwen.
   - **Verwijderd:** verwijdert de gebruiker een automatisch gemaakte set, dan komt de template op de lijst met genegeerde namen, zodat de set niet opnieuw ontstaat.
   - *Acceptatie (voorstel):* gegeven een student met een collectie uit de onbekende template `SD Semester 3 (2026)` met zeven doelen, wanneer de gebruiker ververst, dan staat op Beheer › Sets de set "SD Semester 3 (2026)" met die zeven doelen als vaardigheden, en heeft de student die set.
   - *Stand (2026-12-16):* nog niet gebouwd. Nu verschijnt een onbekende template als "niet herkend" op Beheer › Sets (F4) en krijgt de student de standaardset; een set maken en de template koppelen doet de gebruiker zelf.
+- [x] **F11** – **Kolom Set op Beheer › Studenten.** In het tandwielmenu van de Studentenlijst ([spec 010](../010-studentenlijst/spec.md), F5) staat de kolom **Set**, standaard **uit**, ook bij een gebruiker die zijn kolomkeuze al eerder bewaarde. Aangezet toont hij per student de naam van zijn set (F5); de tooltip zegt waar die vandaan komt ("volgens de template …", "ingesteld" of "(Standaard)"). Sorteren op de kolomkop kan; het pennetje boven de kolom gaat naar Beheer › Sets. De set wijzigen blijft in Student bewerken.
+  - *Acceptatie:* een nieuwe gebruiker ziet de kolom Set niet en in het tandwielmenu staat hij zonder vinkje; vinkje aan → de kolom toont "Afstuderen Open-ICT" bij een student met de template "Afstuderen 25-26"; na een herstart staat hij nog aan. Een gebruiker die vóór deze versie Invulling uitzette, ziet Set ook niet.
 
 ### Buiten scope
 
@@ -208,3 +210,4 @@ Eerder genoemd als nodig:
 - 2026-12-16 – V16 nagekeken in het gedeelde SD-portfolio (alleen lezen): bijnamen LU1–LU7, geen beschrijvingen, nog geen evaluaties, dus geen niveaus te zien. Vastgelegd bij V16.
 - 2026-12-16 – V16 deels beantwoord: codes van Software Development worden LU1–LU7 (bijnamen in Portflow); bestaande sets worden eenmalig omgezet. Teksten van de afstudeervermogens alleen bij een set met een plek per peilmoment.
 - 2026-12-16 – Bij F5: een student die deze versie nog niet volledig ophaalde, of die een oudere versie op dezelfde database sindsdien ophaalde, wordt volledig opgehaald (nieuw veld `students.seen_at`). Aanleiding: een afstudeerder kreeg zijn set niet, omdat de geïnstalleerde oude versie hem ophaalde zonder templates en doelen. F10 (nieuwe set uit een onbekende template) toegevoegd op verzoek van de gebruiker, met open vragen V17–V20; nog niet gebouwd.
+- 2026-12-16 – F11 toegevoegd en gebouwd op verzoek van de gebruiker: kolom Set op Beheer › Studenten, via het tandwielmenu, standaard uit.

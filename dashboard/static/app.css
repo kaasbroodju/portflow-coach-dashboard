@@ -851,6 +851,7 @@ html.js .noscript-hint { display: none; }
 .hide-col-guildmaster [data-col=guildmaster] { display: none; }
 .hide-col-coachfull [data-col=coachfull] { display: none; }
 .hide-col-guildmasterfull [data-col=guildmasterfull] { display: none; }
+.hide-col-skillset [data-col=skillset] { display: none; }
 .hide-col-portflow [data-col=portflow] { display: none; }
 .project-form input[name=weergavenaam] { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-small); font: inherit; font-weight: 400; }
 .project-display { margin: 2px 0 0; }
