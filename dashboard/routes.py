@@ -478,6 +478,20 @@ def toggle_sidebar():
     return redirect(target if target.startswith("/") and not target.startswith("//") else url_for("pages.overview"))
 
 
+@bp.post("/evaluaties/verdeling")
+def save_evaluation_split():
+    """Spec 078, F3: remember where the divider on the evaluation page is; app.js sends it after dragging."""
+    try:
+        value = float(request.form.get("links", ""))
+    except ValueError:
+        return "", 400
+    low, high = db.EVALUATION_SPLIT_RANGE
+    if not low <= value <= high:
+        return "", 400
+    db.set_setting(current_app.config["DATABASE"], db.S_EVALUATION_SPLIT, f"{value:.1f}")
+    return "", 204
+
+
 @bp.get("/studenten/<int:student_id>")
 def student_page(student_id: int):
     """Spec 032: the progress, a detailed timeline and the open evaluations of one student."""
@@ -566,6 +580,7 @@ def evaluation_page(request_id: int):
     return render_template(
         "evaluation_page.html", page={"title": r["title"], "label": r["title"], "parent": parent},
         active=came_from, data=data, student_id=student_id, saved=request.args.get("bewaard") == "1",
+        split=db.evaluation_split(current_app.config["DATABASE"]),   # spec 078, F3: in the HTML, so no jump when loading
         canvas_url=current_app.extensions["portflow"].canvas_url,   # spec 073, F9: Portflow via Canvas
         keep_open=current_app.extensions["portflow"].keep_open,     # spec 074, F7: open the review in the login browser
         direct_link=portflow_send.direct_review_link(conn, request_id, current_app.extensions["portflow"].user_name),

@@ -1099,14 +1099,29 @@ a.user-menu-item { text-decoration: none; }
   height: calc(100vh - 76px); padding-bottom: 24px; }
 .content:has(> .evaluation-work) > * { flex-shrink: 0; }
 .content:has(> .evaluation-work) > .evaluation-work { flex: 1 1 0; }
-.evaluation-work { min-height: 0; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 24px; }
+.evaluation-work { min-height: 0; display: grid; gap: 0;
+  /* Spec 078, F1-F2, F4: the divider (24 px) sits between the parts; --eval-left is the left share (in %) of the
+     rest. The left part stays at least 400 px, the right part at least 320 px. */
+  grid-template-columns: clamp(400px, calc((100% - 24px) * var(--eval-left, 70) / 100), calc(100% - 344px)) 24px minmax(0, 1fr); }
 .evaluation-work > .card { margin: 0; min-height: 0; overflow-y: auto; }
 .evaluation-left { padding: 0 28px 28px; }
 .evaluation-right { padding: 20px 22px; }
+.eval-divider { position: relative; display: flex; align-items: center; justify-content: center; cursor: col-resize;
+  touch-action: none; user-select: none; }
+.eval-divider::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px;
+  border-radius: 1px; background: transparent; transition: background-color .15s; }
+.eval-divider-grip { position: relative; width: 6px; height: 36px; border-radius: 3px; background: var(--border);
+  transition: background-color .15s; }
+.eval-divider:hover::before, .evaluation-work.is-resizing .eval-divider::before { background: var(--primary); }
+.eval-divider:hover .eval-divider-grip, .evaluation-work.is-resizing .eval-divider-grip { background: var(--primary); }
+/* While dragging, a pdf (iframe) must not catch the mouse, and text must not get selected. */
+.evaluation-work.is-resizing { cursor: col-resize; user-select: none; }
+.evaluation-work.is-resizing iframe, .evaluation-work.is-resizing video { pointer-events: none; }
 @media (max-width: 1100px) {
   .content:has(> .evaluation-work) { display: block; height: auto; }
-  .evaluation-work { grid-template-columns: minmax(0, 1fr); }
+  .evaluation-work { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .evaluation-work > .card { overflow-y: visible; }
+  .eval-divider { display: none; }   /* spec 078, F4 */
 }
 .eval-tabs { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 18px;
   padding: 20px 0 12px; border-bottom: 1px solid var(--border); background: var(--card); }

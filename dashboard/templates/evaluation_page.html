@@ -18,7 +18,8 @@
 {% endif %}
 
 {# Spec 041, F3; spec 039, F14: Verversen fetches this student (first) #}
-<div class="evaluation-work" data-refresh-scope{% if student_id %} data-refresh-student="{{ student_id }}"{% endif %}>
+<div class="evaluation-work" data-refresh-scope{% if student_id %} data-refresh-student="{{ student_id }}"{% endif %}
+     style="--eval-left: {{ split }}" data-eval-split>
 {# Spec 055, F2-F4a: the left part with tabs #}
 <section class="card evaluation-left" data-eval-tabs aria-label="Uitleg, AI-overzicht en bewijsstukken">
   <div class="eval-tabs" role="tablist">
@@ -70,6 +71,11 @@
   {% endfor %}
 
 </section>
+
+{# Spec 078, F1-F2: the divider between the two parts; app.js makes it draggable (F5: without JavaScript it stays put) #}
+<div class="eval-divider" role="separator" aria-orientation="vertical" aria-label="Verdeling tussen links en rechts"
+     aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ split|round|int }}" title="Sleep om de verdeling te veranderen"
+     data-eval-divider data-action="{{ url_for('pages.save_evaluation_split') }}"><span class="eval-divider-grip" aria-hidden="true"></span></div>
 
 {# F5-F9, F11: the own assessment; spec 073: with a general comment (F0) and sending to Portflow as a draft #}
 <aside class="card evaluation-right" aria-labelledby="assessment-title">

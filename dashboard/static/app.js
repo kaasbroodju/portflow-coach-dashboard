@@ -304,6 +304,48 @@ const live = (() => {
     sidebar.addEventListener("mouseleave", () => shell.classList.remove("is-resting"));
   }
 
+  // Spec 078: drag the divider between the two parts of the evaluation page; the server remembers it (F3).
+  const splitDivider = document.querySelector("[data-eval-divider]");
+  if (splitDivider) {
+    const work = splitDivider.closest("[data-eval-split]");
+    const DIVIDER = 24, MIN_LEFT = 400, MIN_RIGHT = 320;   // F2, the same numbers as in app.css
+    let dragging = null;
+    const shareAt = (clientX) => {   // the share (%) of the left part when the divider's middle is at clientX
+      const box = work.getBoundingClientRect();
+      const rest = box.width - DIVIDER;
+      const left = Math.min(Math.max(clientX - box.left - DIVIDER / 2, MIN_LEFT), box.width - DIVIDER - MIN_RIGHT);
+      const share = Math.round(Math.max(left, 0) / rest * 1000) / 10;
+      return Math.min(Math.max(share, 10), 95);   // the range the server accepts (db.EVALUATION_SPLIT_RANGE)
+    };
+    const setShare = (share) => {
+      work.style.setProperty("--eval-left", String(share));
+      splitDivider.setAttribute("aria-valuenow", String(Math.round(share)));
+    };
+    splitDivider.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      splitDivider.setPointerCapture(event.pointerId);
+      dragging = { start: work.style.getPropertyValue("--eval-left") };
+      work.classList.add("is-resizing");
+    });
+    splitDivider.addEventListener("pointermove", (event) => {
+      if (dragging) setShare(shareAt(event.clientX));
+    });
+    const stop = () => {
+      if (!dragging) return;
+      const changed = work.style.getPropertyValue("--eval-left") !== dragging.start;
+      dragging = null;
+      work.classList.remove("is-resizing");
+      if (!changed) return;
+      const data = new FormData();   // F3: saved after letting go, not while dragging
+      data.set("links", work.style.getPropertyValue("--eval-left").trim());
+      fetch(splitDivider.dataset.action, { method: "POST", body: data, headers: { "X-Fetch": "1" } }).catch(() => {});
+    };
+    splitDivider.addEventListener("pointerup", stop);
+    splitDivider.addEventListener("pointercancel", stop);
+    splitDivider.addEventListener("lostpointercapture", stop);
+  }
+
   // Spec 041 (before: spec 019, F14): "Verversen" fetches only the students on the screen: the list
   // on Overzicht and Beheer › Studenten (after filters and search), the table on Evaluaties, the
   // student of a student page or an evaluation page. A page without students sends none and no

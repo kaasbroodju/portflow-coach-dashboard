@@ -585,6 +585,21 @@ def _migrate_student_guilds(conn: sqlite3.Connection, student_columns: set[str])
 
 
 S_SIDEBAR_COLLAPSED = "sidebar_collapsed"   # spec 061, F6: "1" = collapsed
+S_EVALUATION_SPLIT = "evaluation_split"   # spec 078, F3: share of the left part on the evaluation page, in %
+EVALUATION_SPLIT_DEFAULT = 70.0   # spec 055, F1: about 70% / 30%
+EVALUATION_SPLIT_RANGE = (10.0, 95.0)   # a sane stored value; app.js keeps the pixel limits of spec 078, F2
+
+
+def evaluation_split(path: str) -> float:
+    """Spec 078, F3: the stored share of the left part; absent or invalid = the default."""
+    try:
+        value = float(get_setting(path, S_EVALUATION_SPLIT) or "")
+    except ValueError:
+        return EVALUATION_SPLIT_DEFAULT
+    low, high = EVALUATION_SPLIT_RANGE
+    return round(value, 1) if low <= value <= high else EVALUATION_SPLIT_DEFAULT
+
+
 S_SETTINGS_PLACE = "settings_menu_place"   # spec 069: where the menu item Instellingen is
 SETTINGS_PLACES = [("links", "in de linker navigatiekolom"), ("rechtsboven", "in het gebruikersmenu rechtsboven"),
                    ("allebei", "allebei")]   # spec 069, F1; labels are Dutch: they are shown to the user
