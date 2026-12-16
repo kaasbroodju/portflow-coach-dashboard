@@ -147,7 +147,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 075 | [Eerdere evaluaties mee naar de AI, met eerder gebruikt bewijs](075-eerdere-evaluaties-naar-ai/spec.md) | `in bouw` (issue #22) |
 | 076 | [Verschillende sets van vaardigheden](076-sets-van-vaardigheden/spec.md) | `in bouw` |
 | 077 | [Alles ophalen na een nieuwe versie](077-ophalen-na-nieuwe-versie/spec.md) | `in bouw` |
-| 078 | [Verplaatsbare scheiding op de evaluatiepagina](078-verdeling-evaluatiepagina/spec.md) | `in bouw` |
+| 078 | [Verplaatsbare scheiding op de evaluatiepagina](078-verdeling-evaluatiepagina/spec.md) | `klaar` |
 
 ## Kandidaten
 

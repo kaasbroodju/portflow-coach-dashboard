@@ -1,6 +1,6 @@
 # 078 – Verplaatsbare scheiding op de evaluatiepagina
 
-**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
+**Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-12-16
 
 ## Doel
@@ -73,3 +73,4 @@ Geen eigen ontwerp; aanpassing van de schets in spec 055:
 
 - 2026-12-16 – spec aangemaakt op verzoek van de gebruiker; keuzes gemaakt (onthouden, grenzen 400/320 px, geen dubbelklik of toetsenbord). Status uitgewerkt
 - 2026-12-16 – gebouwd en in de browser gecontroleerd (slepen, grenzen 400/320 px, onthouden over evaluaties, slepen boven een pdf, geen scheiding onder 1100 px). Status in bouw, tot de gebruiker het heeft bekeken
+- 2026-12-16 – door de gebruiker bekeken en op klaar gezet. Status klaar
