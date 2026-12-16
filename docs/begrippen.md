@@ -42,6 +42,7 @@ De negen beroepsrollen met hun codes (UX, BIT, CS, CI, FE, BE, AI, GD, TI) staan
 | **Fase** | Groepering van semesters: **propedeuse** (semester 1–2), **hoofdfase** (semester 3–7), **afstudeerfase** (semester 8) |
 | **BOKSA** | Methodiek voor het afstuderen (semester 8), met 5 vermogens in plaats van 10 vaardigheden. Wordt later uitgewerkt |
 | **Set van vaardigheden** | Benoemde, geordende lijst vaardigheden (of vermogens) waarop een student wordt gevolgd, met codes, namen, niveaus en de doel- en templatenamen waaronder Portflow ze kent. Bijvoorbeeld de tien LEF-vaardigheden van Open-ICT, of de vijf vermogens van het afstuderen. Elke student heeft één set ([spec 076](../features/076-sets-van-vaardigheden/spec.md)) |
+| **Catalogus van vaardigheden** | Alle vaardigheden die het dashboard kent, per groep (de tien LEF-vaardigheden, de vijf vermogens van het afstuderen, de vaardigheden van Software Development, de HBO-i-beroepstaken, eigen groepen), elk met de doelnamen waaronder Portflow ze kent. Het dashboard herkent elk doel met de hele catalogus, los van de set van de student; een set kiest daaruit zijn kolommen. In het menu: **Vaardigheden** ([spec 081](../features/081-herkennen-per-doel/spec.md)) |
 | **Examinator** | Beoordelaar bij het afstuderen; per peilmoment beoordeelt een examinator de vermogens, eventueel gevolgd door een tweede examinator. Zie [leeruitkomsten-afstuderen.md](leeruitkomsten-afstuderen.md#portflow) |
 | **Vermogen (leeruitkomst)** | Een van de vijf leeruitkomsten van het afstuderen, LU1 tot en met LU5 (bijvoorbeeld LU1 Onderzoekend vermogen). Elk vermogen omvat twee vaardigheden uit LEF. Zie [leeruitkomsten-afstuderen.md](leeruitkomsten-afstuderen.md) |
 | **Toetsprogramma** | De eisen per semester: hoeveel vaardigheden op welk niveau moeten zijn aangetoond, plus een minimum voor KPM. Zie [voortgangsregels.md](voortgangsregels.md#toetsprogramma-eisen-per-semester) |
@@ -135,6 +136,7 @@ De code is Engelstalig, de interface Nederlands. Gebruik deze vertalingen, zodat
 | Semesterperiode, startdatum | `semester_period`, `start_date` |
 | Vaardigheid | `skill` |
 | Set van vaardigheden | `skill_set` |
+| Catalogus van vaardigheden | `skill_catalog` |
 | Niveau, startniveau | `level`, `start_level` (weergave `0`) |
 | Evaluatie | `evaluation` |
 | Evaluatieverzoek | `review_request` |
