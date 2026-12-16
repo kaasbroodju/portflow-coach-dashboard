@@ -40,6 +40,7 @@ Waargenomen op 2026-12-15 in het portfolio van één afstudeerder (alleen lezen)
 - **Template:** de student maakt de collectie aan met de template `Afstuderen 25-26` (in een eerdere steekproef ook `Afstuderen - 4e jaar IICT`, [API §4.8](portflow-API-reverse-engineer.md#48-get-portfoliosportfolio_idcollections--collecties-gevonden-2026-11-18)). Het portfolio had alleen de vijf LU-doelen, geen LEF-vaardigheden.
 - **Doelnamen:** `LU1 - Onderzoekend vermogen`, `LU2 - Organiserend vermogen`, `LU3 - Interactief vermogen`, `LU4 - (Zelf)lerend vermogen`, `LU5 - Vakbekwaamheid`. Let op: LU4 heet in Portflow "(Zelf)lerend vermogen", in de bron "Zelflerend vermogen". Elders komt ook `Afstuderen S8 LU1: …` voor.
 - **Niveaus:** vier, van laag naar hoog: **Gestart**, **In ontwikkeling**, **Op niveau**, **Boven niveau** (de `level_set` van elk LU-doel). Dit zijn geen getallen zoals bij LEF.
+  *Aangevuld 2026-12-16 (alleen lezen, vier afstudeerders):* de niveauset hoort bij het **evaluatieverzoek**, niet vast bij het doel. Naast de vier hierboven kwamen voor: `Nog niet op niveau`, `Op niveau`, `Boven niveau` (in Portflow van hoog naar laag gegeven), en de LEF-schaal `Startniveau`, `1`–`4` of alleen `1`–`4`, soms bij dezelfde student en bij beide templates. Binnen één verzoek hebben alle vermogens dezelfde set.
 - **Peilmomenten:** er zijn drie peilmomenten (1, 2 en 3). Het evaluatieverzoek heet naar het peilmoment ("Peilmoment 1"). Per peilmoment is er:
   - een **zelfevaluatie** door de student (rol `self`);
   - een **beoordeling door een examinator**;
