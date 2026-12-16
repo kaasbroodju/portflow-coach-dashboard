@@ -289,10 +289,17 @@ def save_auto_refresh(database: str, enabled: bool, minutes: str | None) -> None
         db.set_setting(database, S_AUTO_REFRESH_MINUTES, minutes)
 
 
+def _build_id() -> str:
+    from .updates import build_id   # imported here: updates.py is only needed for this
+    return build_id()
+
+
 class Fetcher:
     def __init__(self, database: str, connection, *, api=portflow_api, spawn=_spawn,
-                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc), retry: dict | None = None):
+                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc), retry: dict | None = None,
+                 version: Callable[[], str] | None = None):
         self.database = database
+        self.version = version or _build_id   # spec 077, F1a: the version number, with a beta's commit
         self.connection = connection
         self.api = api
         self.spawn = spawn
@@ -374,16 +381,16 @@ class Fetcher:
     def start_after_update(self) -> bool:
         """Spec 077, F1-F3: the first time a new version runs, a full round of every student, the
         hidden ones too, as Shift+click; once per start of the app (the version is saved when it is done)."""
-        from .version import VERSION
+        version = self.version()   # F1a: a beta counts as a new version
         if not db.get_setting(self.database, S_LAST_FETCH):
             return False   # the very first round comes first (spec 019, F2; F4)
-        if db.get_setting(self.database, S_FETCHED_VERSION) == VERSION or self._update_tried == VERSION:
+        if db.get_setting(self.database, S_FETCHED_VERSION) == version or self._update_tried == version:
             return False
         if not self.connection.token or self.running:
             return False   # F1, F2: wait for a connection, or for the round that is running
         started = self.start(full=True, automatic=True, hidden=True)   # also the hidden students
         if started:
-            self._update_tried = VERSION
+            self._update_tried = version
         return started
 
     # Status for the top bar -------------------------------------------------
@@ -770,8 +777,7 @@ class Fetcher:
         finally:
             if completed:
                 if not screen and ((full and hidden) or first):   # spec 077, F3, F4: everyone fetched fully
-                    from .version import VERSION
-                    db.set_setting(self.database, S_FETCHED_VERSION, VERSION)
+                    db.set_setting(self.database, S_FETCHED_VERSION, self.version())
                 db.set_setting(self.database, S_LAST_FETCH, self.now().isoformat())
                 changed = self.done - self.skipped - len(failed_names)
                 db.set_setting(self.database, S_LAST_CHANGED, "" if full else str(changed))

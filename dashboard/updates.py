@@ -63,6 +63,23 @@ INSTALL_LINES = [
 ]
 
 
+def installed_beta(project_dir: Path = paths.PROJECT_DIR) -> dict | None:
+    """B7: the commit and branch of the installed beta (app/.beta), or None for a release."""
+    try:
+        data = json.loads((project_dir / BETA_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    ok = isinstance(data, dict) and COMMIT_RE.fullmatch(str(data.get("commit")))
+    return {"commit": data["commit"], "branch": str(data.get("branch") or "")} if ok else None
+
+
+def build_id(project_dir: Path = paths.PROJECT_DIR) -> str:
+    """Spec 077, F1a: the version that runs, with the commit of a beta ("0.25.0+beta a1b2c3d"),
+    because a beta keeps the version number of the last release."""
+    beta = installed_beta(project_dir)
+    return f"{VERSION}+beta {beta['commit'][:7]}" if beta else VERSION
+
+
 def parse_version(text: str | None) -> tuple[int, int, int] | None:
     match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", (text or "").strip())
     return tuple(int(part) for part in match.groups()) if match else None
@@ -213,12 +230,7 @@ class Updater:
 
     def beta(self) -> dict | None:
         """B7: the commit and branch of the installed beta, or None for a release."""
-        try:
-            data = json.loads((self.project_dir / BETA_FILE).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
-        ok = isinstance(data, dict) and COMMIT_RE.fullmatch(str(data.get("commit")))
-        return {"commit": data["commit"], "branch": str(data.get("branch") or "")} if ok else None
+        return installed_beta(self.project_dir)
 
     def branches(self) -> list[str] | None:
         """B3; None when GitHub cannot be reached (B4)."""
