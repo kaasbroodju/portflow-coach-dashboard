@@ -1,6 +1,6 @@
 # 082 – Volgorde van de onderdelen kiezen, en één rijtje kolommen
 
-**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
+**Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-12-17
 
 ## Doel
@@ -101,3 +101,4 @@ Geen eigen ontwerp; schets van de sectie Overzicht (opengeklapt). De sectie Eval
 - 2026-12-17 – spec aangemaakt op verzoek van de gebruiker; drie keuzes met de gebruiker gemaakt. Status uitgewerkt, met voorstellen ter bevestiging
 - 2026-12-17 – voorstellen goedgekeurd. Status in bouw
 - 2026-12-17 – gebouwd op branch `claude/settings-reorder-components-716af3`. `evaluations_layout.py` bewaart de volgorde apart (`overview_parts_order`, `evaluations_parts_order`); `table_columns.py` kent nog één kolomlijst (aan/uit in `overview_visible_columns`, volgorde in `detailed_table_order`); `merge_compact` neemt bij het starten de oude instelling van de compacte tabel op (F12). Project, Semester en Rol zijn extra kolommen van de gedetailleerde tabel (ook in de knop Kolommen). Eén macro `ordered_list` in `settings.html` voor onderdelen en kolommen. Tests in `tests/test_parts_order.py` en `tests/test_table_columns.py`; de volledige suite slaagt (1340). In de browser bekeken met een kopie van de eigen database: overgang, verplaatsen, filterbalk bovenaan en beide tabellen met dezelfde kolommen. Status in bouw tot de gebruiker het heeft bekeken
+- 2026-12-17 – door de gebruiker bekeken en naar main gebracht. Status klaar
