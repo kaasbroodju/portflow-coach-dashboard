@@ -21,7 +21,7 @@
 {% else %}
 <p class="muted feedback-intro">Studenten vroegen jou in Portflow om feedback. Je antwoord gaat pas naar Portflow als jij op Versturen klikt.</p>
 
-<section class="card to-review" aria-labelledby="feedback-open-title" data-live="feedback-open">
+<section class="card to-review feedback-list" aria-labelledby="feedback-open-title" data-live="feedback-open">
   <h2 id="feedback-open-title">Open{% if open_items %} <span class="muted">· {{ open_items|length }}</span>{% endif %}</h2>
   {% if open_items %}
   <ul class="to-review-list">
@@ -36,7 +36,7 @@
   {% endif %}
 </section>
 
-<details class="card to-review feedback-done" data-live="feedback-done">
+<details class="card to-review feedback-list feedback-done" data-live="feedback-done">
   <summary><h2>Afgerond <span class="muted">· laatste {{ recent_days }} dagen · {{ done_items|length }}</span></h2></summary>
   {% if done_items %}
   <ul class="to-review-list">

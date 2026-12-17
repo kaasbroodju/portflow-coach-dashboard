@@ -1904,12 +1904,24 @@ label.att-pick-row:hover { background: #f4f6f1; }
 /* Spec 080: Feedbackverzoeken */
 .feedback-intro { margin: 0 0 14px; }
 .feedback-kind { color: var(--text-muted); font-weight: 400; }
-.feedback-done > summary { cursor: pointer; list-style: none; }
+/* Feedback requests often ask for no or few skills ("–"): a narrow skills column, and the room goes to
+   the title and "ook aan …". Fixed widths, so the columns line up in both lists. */
+.feedback-list .to-review-item.to-review-with-grid {
+  grid-template-columns: 32px minmax(200px, 1.6fr) 110px minmax(180px, 1.2fr) 125px 75px; }
+/* A list that ends the card ends at its edge, without an empty strip below the last line. */
+.feedback-list:has(> .to-review-list:last-child) { padding-bottom: 0; overflow: hidden; }
+/* Afgerond: the whole bar is the button, as compact as a closed section in Instellingen. */
+.card.feedback-done { padding: 0; }
+.feedback-done > summary { padding: 18px 32px; cursor: pointer; list-style: none; border-radius: var(--radius); }
 .feedback-done > summary::-webkit-details-marker { display: none; }
-.feedback-done > summary h2 { display: inline; }
+.feedback-done > summary:hover { background: #fafbf8; }
+.feedback-done > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.feedback-done > summary h2 { display: inline; margin: 0; }
 .feedback-done > summary h2::before { content: "›"; display: inline-block; margin-right: 8px; transition: transform .15s; }
 .feedback-done[open] > summary h2::before { transform: rotate(90deg); }
-.feedback-done[open] > summary { margin-bottom: 14px; }
+.feedback-done[open] > summary { padding-bottom: 14px; border-radius: var(--radius) var(--radius) 0 0; }
+.feedback-done .to-review-list { margin: 0; }
+.feedback-done > p { padding: 0 32px 24px; }
 .feedback-steps { display: flex; gap: 8px; justify-content: flex-end; margin: -6px 0 10px; }
 .feedback-steps:empty { display: none; }
 .evaluation-left.feedback-left { padding-top: 20px; }   /* no tabs on top, as on the evaluation page: the same space as on the right */
