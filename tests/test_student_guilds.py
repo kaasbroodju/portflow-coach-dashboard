@@ -82,7 +82,8 @@ class TestGuilds(GuildsTestCase):
         self.assertIn(f'Eva Kok', self.client.get(f"/studenten?gilde={self.ux}").get_data(as_text=True))
         grouped = self.client.get("/?groep=guild").get_data(as_text=True)
         self.assertEqual(grouped.count('data-sort-name="eva kok"'), 2)
-        self.assertNotIn('value="role"', grouped)        # "Groeperen: Beroepsrol" is gone
+        grouping = grouped[grouped.index('<select name="groep">'):]
+        self.assertNotIn('value="role"', grouping[:grouping.index("</select>")])   # "Groeperen: Beroepsrol" is gone
 
     def test_guild_master_card_and_remove_role(self):  # F7
         self.save([str(self.fe), str(self.ux)], [str(self.anna), str(self.anna)])

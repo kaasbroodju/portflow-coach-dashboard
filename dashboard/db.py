@@ -508,6 +508,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("INSERT INTO settings (key, value) VALUES (?, '1')", (S_PRESET_COLORS_APPLIED,))
     from .tribes import adopt_own_column
     adopt_own_column(conn)   # spec 072, F5
+    from .table_columns import merge_compact
+    merge_compact(conn)      # spec 082, F12: one list of columns for both progress tables
     from .ai_advice import extend_prompt, replace_old_prompt
     replace_old_prompt(conn)   # spec 067, F13
     extend_prompt(conn)        # spec 075, F7

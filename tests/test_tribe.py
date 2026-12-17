@@ -153,9 +153,10 @@ class TestOwnColumn(TribeCase):
         self.restart()
         stored = self.settings()
         self.assertEqual(json.loads(stored["filters_overview"]), {"groep": "tribe", "tribe": str(item)})
-        self.assertEqual(json.loads(stored["overview_visible_columns"]), {"tribe": False, "track": True})
-        self.assertEqual(json.loads(stored["compact_table_columns"]),
-                         {"on": ["levels", "tribe"], "order": ["tribe", "levels"]})
+        # Spec 082, F12: the old setting of the compact table is taken in (Project, Semester and Rol were off there) and goes.
+        self.assertEqual(json.loads(stored["overview_visible_columns"]),
+                         {"tribe": False, "track": True, "squad": False, "semester": False, "role": False})
+        self.assertNotIn("compact_table_columns", stored)
         self.assertIn('<span class="group-title">David/Peter</span>', self.html("/"))
 
     def test_other_type_and_other_name_stay(self):

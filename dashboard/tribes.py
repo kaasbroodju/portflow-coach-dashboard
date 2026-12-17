@@ -36,7 +36,7 @@ def adopt_own_column(conn: sqlite3.Connection) -> bool:
 def _move_settings(conn: sqlite3.Connection, column_id: int) -> None:
     """F6: remembered filters, grouping and columns of the own column now mean the field."""
     from .overview import FILTER_PAGES, S_LIST_HIDDEN, S_VISIBLE_COLUMNS
-    from .table_columns import S_COMPACT, S_DETAILED_ORDER
+    from .table_columns import S_COMPACT, S_ORDER
 
     names = {f"kolom{column_id}": NAME, f"custom:{column_id}": NAME}
 
@@ -47,7 +47,7 @@ def _move_settings(conn: sqlite3.Connection, column_id: int) -> None:
             return [renamed(item) for item in value]
         return names.get(value, value) if isinstance(value, str) else value
 
-    keys = [*FILTER_PAGES.values(), S_VISIBLE_COLUMNS, S_LIST_HIDDEN, S_COMPACT, S_DETAILED_ORDER]
+    keys = [*FILTER_PAGES.values(), S_VISIBLE_COLUMNS, S_LIST_HIDDEN, S_COMPACT, S_ORDER]
     visible = None
     for key in keys:
         row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()

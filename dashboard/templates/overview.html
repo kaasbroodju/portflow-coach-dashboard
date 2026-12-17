@@ -20,14 +20,14 @@
 {% if student_count == 0 %}
 {% include "_empty_students.html" %}
 {% else %}
-{# Spec 066 and 068: the blocks the user switched on, in a fixed order: compact table, detailed
-   table, per day, per week. #}
+{# Spec 066, 068 and 082: the blocks the user switched on, in the user's order. #}
 {% if not shown_blocks %}
 <section class="card">{# spec 066, F7 #}
   <p>Je hebt alle blokken uitgezet. Kies in <a href="{{ url_for('pages.settings') }}#overzicht">Instellingen › Overzicht</a> wat je hier wilt zien.</p>
 </section>
 {% else %}
-{% set filters_on_top = "table" not in shown_blocks or "compact" in shown_blocks %}
+{# Spec 082, F6: the filters stay in the detailed table only while it is the first block and the compact one is off. #}
+{% set filters_on_top = "table" not in shown_blocks or "compact" in shown_blocks or ordered_blocks[0] != "table" %}
 {% if filters_on_top %}
 <section class="card overview-filters">{# spec 066, F4; spec 068, F5: the filters above every block #}
   {% set filters_only = True %}{% include "_table_toolbar.html" %}
@@ -36,7 +36,8 @@
   {% endif %}
 </section>
 {% endif %}
-{% if "compact" in shown_blocks %}
+{% for part in ordered_blocks %}
+{% if part == "compact" %}
 <section class="card timeline-card" aria-labelledby="compact-title">{# spec 068, F4 #}
   <h2 id="compact-title">Voortgang</h2>
   {% if blocks %}
@@ -46,12 +47,10 @@
   <p class="timeline-empty">Geen studenten die aan deze filters voldoen.</p>
   {% endif %}
 </section>
-{% endif %}
-{% if "table" in shown_blocks %}
+{% elif part == "table" %}
 {% set filters_only = False %}{% set search_only = filters_on_top %}{% include "_student_table.html" %}
-{% endif %}
-{% if "swarm" in shown_blocks %}{% include "_swarm.html" %}{% endif %}{# spec 056 #}
-{% if "week_chart" in shown_blocks %}
+{% elif part == "swarm" %}{% include "_swarm.html" %}{# spec 056 #}
+{% elif part == "week_chart" %}
 <section class="card timeline-card" aria-labelledby="week-chart-title">{# spec 066, F5 #}
   <h2 id="week-chart-title">Evaluaties per week</h2>
   <p class="muted">{{ period }}{% if not period_saved %} (het lopende semester){% endif %},
@@ -59,6 +58,7 @@
   {% include "_week_bars.html" %}
 </section>
 {% endif %}
+{% endfor %}
 {% endif %}
 {% endif %}
 {% endblock %}

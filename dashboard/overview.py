@@ -108,11 +108,13 @@ def submitted_css(colours: dict[str, str]) -> str:
 
 # Spec 006, F21: coach and guild master show the first name; the full name is a column of its own.
 # Spec 001, F3 (2026-12-02): Gilde is an extra column too, the first one, shown by default.
-EXTRA_COLUMNS = [("guild", "Gilde"), ("coach", "Coach"), ("coach_full", "Coach (volledig)"),
+EXTRA_COLUMNS = [("guild", "Gilde"),
+                 ("squad", "Project"), ("semester", "Semester"), ("role", "Rol"),   # spec 082, F11
+                 ("coach", "Coach"), ("coach_full", "Coach (volledig)"),
                  ("guild_master", "Gildemeester"), ("guild_master_full", "Gildemeester (volledig)"),
                  ("track", "Invulling"), ("tribe", "Tribe")]   # spec 072, F6
 NAME_COLUMNS = {"coach", "coach_full", "guild_master", "guild_master_full"}
-DEFAULT_VISIBLE = ["guild", "guild_master"]      # F3
+DEFAULT_VISIBLE = ["guild", "squad", "semester", "role", "guild_master"]      # F3; spec 082, F13
 
 # Spec 019, F6: "zichtbaar" is the default; hiding (F4, F5) only plays a part in "zichtbaar" and "alle".
 # "iedereen" filters nothing: hidden students are ordinary rows there.
@@ -166,8 +168,10 @@ def _column_choices(conn: sqlite3.Connection) -> dict[str, bool]:
     except ValueError:
         data = {}
     if isinstance(data, list):
-        # "guild" was not an extra column yet when lists were saved: it keeps its default (spec 001, F3).
-        keys = [k for k, _ in EXTRA_COLUMNS if k != "guild"] + [f"custom:{c['id']}" for c in custom_columns(conn)]
+        # "guild" was not an extra column yet when lists were saved: it keeps its default (spec 001, F3),
+        # and so do the columns of spec 082 (F11).
+        keys = ([k for k, _ in EXTRA_COLUMNS if k not in ("guild", "squad", "semester", "role")]
+                + [f"custom:{c['id']}" for c in custom_columns(conn)])
         return {key: key in data for key in keys}
     return {key: bool(on) for key, on in data.items()} if isinstance(data, dict) else {}
 
@@ -177,6 +181,12 @@ def filled_extra_columns(conn: sqlite3.Connection) -> set[str]:
     filled = set()
     if conn.execute("SELECT 1 FROM student_guilds LIMIT 1").fetchone():
         filled.add("guild")
+    if conn.execute("SELECT 1 FROM students WHERE squad_id IS NOT NULL LIMIT 1").fetchone():   # spec 082, F13
+        filled.add("squad")
+    if conn.execute("SELECT 1 FROM students WHERE semester IS NOT NULL LIMIT 1").fetchone():
+        filled.add("semester")
+    if conn.execute("SELECT 1 FROM students WHERE squad_role_id IS NOT NULL LIMIT 1").fetchone():
+        filled.add("role")
     if conn.execute("SELECT 1 FROM students WHERE coach_id IS NOT NULL LIMIT 1").fetchone():
         filled |= {"coach", "coach_full"}
     if conn.execute("SELECT 1 FROM student_guilds WHERE guild_master_id IS NOT NULL LIMIT 1").fetchone():

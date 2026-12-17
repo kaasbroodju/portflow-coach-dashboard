@@ -216,7 +216,7 @@ def _table_context(who: str | None = None) -> dict:
             "who_options": overview_data.who_options(conn, user, page),
             "grouping_options": overview_data.grouping_options(conn),
             "options": overview_data.filter_options(conn),
-            "columns": table_columns.shown(conn, table_columns.DETAILED),   # spec 068, F7-F11: on, in the user's order
+            "columns": table_columns.shown(conn),   # spec 068 and 082: on, in the user's order
             "all_extra_columns": overview_data.EXTRA_COLUMNS,
             "name_columns": overview_data.NAME_COLUMNS,
             # Spec 024, G1: the items of every choice column, for the list in the cell.
@@ -243,6 +243,7 @@ def overview():
     context = _table_context()  # spec 001, F1: the full progress table
     conn = get_db()
     blocks = evaluations_layout.overview_shown(conn)   # spec 066
+    ordered = evaluations_layout.page_parts(blocks, evaluations_layout.overview_order(conn))   # spec 082, F4
     charts = {}
     if {"swarm", "week_chart"} & blocks:
         start, end, period_saved = overview_data.semester_period(conn, date.today())
@@ -261,10 +262,10 @@ def overview():
             charts.update(weeks=weeks, scale=timeline.scale(weeks))
     if "compact" in blocks:   # spec 068, F4: the students after the filters, in project blocks
         rows = list({row["id"]: row for group in context["table"]["groups"] for row in group["rows"]}.values())
-        charts.update(blocks=timeline.project_blocks(rows), compact_columns=table_columns.shown(conn, table_columns.COMPACT),
+        charts.update(blocks=timeline.project_blocks(rows), compact_columns=table_columns.shown(conn),
                       compact_count=len(rows))
     return render_page(
-        "overview", shown_blocks=blocks, **charts,
+        "overview", shown_blocks=blocks, ordered_blocks=ordered, **charts,
         message=request.args.get("melding", ""),
         student_count=context["table"]["total"],
         added=int(added) if added.isdigit() else 0,
@@ -417,14 +418,14 @@ def save_custom_value(student_id: int, column_id: int):
 
 @bp.get("/evaluaties")
 def evaluations():
-    """Spec 029 and 065: the parts of Evaluaties the user switched on, in a fixed order. Only those
-    parts are worked out (spec 065, technical)."""
+    """Spec 029 and 065: the parts of Evaluaties the user switched on, in the user's order (spec 082,
+    F4). Only those parts are worked out (spec 065, technical)."""
     conn = get_db()
     me = current_app.extensions["portflow"].user_name
     today = date.today()
     parts = evaluations_layout.shown(conn)
     start, end, period_saved = overview_data.semester_period(conn, today)
-    context = {"page_parts": evaluations_layout.page_parts(parts), "uses_who": evaluations_layout.uses_who(parts),
+    context = {"page_parts": evaluations_layout.page_parts(parts, evaluations_layout.order(conn)), "uses_who": evaluations_layout.uses_who(parts),
                "period": f"{timeline.long_date(start)} – {timeline.long_date(end)}", "period_saved": period_saved,
                "fetched": bool(db.get_setting(current_app.config["DATABASE"], S_REQUESTS_FETCHED))}
     if context["uses_who"]:   # spec 065, F4
@@ -434,7 +435,7 @@ def evaluations():
                        student_ids=[row["id"] for row in rows])   # spec 065, F6: Verversen without the table
         if "progress" in parts:
             context["blocks"] = timeline.project_blocks(rows)
-            context["compact_columns"] = table_columns.shown(conn, table_columns.COMPACT)   # spec 068, F7
+            context["compact_columns"] = table_columns.shown(conn)   # spec 082, F8
         if "progress_detailed" in parts:   # spec 068, F6: the choice "wie" at the top applies
             context.update(_table_context(who=who))
         if "week_chart" in parts:
@@ -507,7 +508,7 @@ def student_page(student_id: int):
     return render_template(
         "student.html", week_kinds=timeline.WEEK_KINDS, week_hidden=hidden, page={"title": row["name"], "label": row["name"]}, active=came_from, row=row,
         **_evidence_context(conn, student_id, weeks, start, end),   # spec 034
-        blocks=[[row]], compact_columns=table_columns.shown(conn, table_columns.COMPACT),   # spec 068, F14
+        blocks=[[row]], compact_columns=table_columns.shown(conn),   # spec 068, F14; spec 082, F8
         weeks=weeks, tallest=max((len(w["blocks"]) for w in weeks), default=0),
         period=f"{timeline.long_date(start)} – {timeline.long_date(end)}", period_saved=period_saved,
         requests=timeline.student_open_requests(conn, row, date.today()),
@@ -1194,8 +1195,8 @@ def settings_sections(args, portflow_state: str, browser_missing, update_availab
         "notities": args.get("notities") == "ok",   # spec 058, F16
         "aanwezigheid": bool(args.get("aanwezigheid")),   # spec 071, F2
         "feedbackverzoeken": args.get("feedback") == "ok",   # spec 080, F1
-        "overzicht": args.get("overzicht") == "ok" or args.get("kolommen", "").endswith("-overzicht"),   # spec 066, F1; 068
-        "evaluaties": args.get("evaluaties") == "ok" or args.get("kolommen", "").endswith("-evaluaties"),   # spec 065, F1; 068
+        "overzicht": args.get("overzicht") == "ok" or args.get("kolommen") == "overzicht",   # spec 066, F1; 068; 082
+        "evaluaties": args.get("evaluaties") == "ok" or args.get("kolommen") == "evaluaties",   # spec 065, F1; 068; 082
         "menu": args.get("menu") == "ok",   # spec 069, F4
         "versie": bool(args.get("versie")),
         "demodata": confirm == "demodata-verwijderen",
@@ -1233,13 +1234,9 @@ def settings():
         attendance_error=request.args.get("aanwezigheid_fout", ""),
         feedback_summary=feedback_requests.settings_summary(conn), feedback_saved=request.args.get("feedback") == "ok",   # spec 080, F1
         settings_places=db.SETTINGS_PLACES, menu_saved=request.args.get("menu") == "ok",   # spec 069
-        evaluation_parts=evaluations_layout.shown(conn), evaluation_part_choices=evaluations_layout.PARTS,   # spec 065
-        evaluation_swarm=evaluations_layout.SWARM, evaluations_summary=evaluations_layout.summary(evaluations_layout.shown(conn)),
+        **_layout_settings(conn),   # specs 065, 066, 068 and 082
         evaluations_saved=request.args.get("evaluaties") == "ok",
-        overview_blocks=evaluations_layout.overview_shown(conn), overview_block_choices=evaluations_layout.OVERVIEW_PARTS,   # spec 066
-        overview_summary=evaluations_layout.overview_summary(evaluations_layout.overview_shown(conn)),
         overview_saved=request.args.get("overzicht") == "ok",
-        table_column_lists={kind: table_columns.columns(conn, kind) for kind in table_columns.KINDS},   # spec 068, F8
         columns_saved=request.args.get("kolommen", ""),
         reset_step=request.args.get("bevestig") if request.args.get("bevestig") in ("alles-verwijderen", "alles-verwijderen-2") else None,
         reset_summary=reset.summary(conn),
@@ -1277,33 +1274,62 @@ def save_semester_period():
     return redirect(url_for("pages.settings") + "#semesterperiode")
 
 
-@bp.post("/instellingen/overzicht")
-def save_overview_blocks():
-    """Spec 066, F2: which blocks Overzicht shows (the beeswarm is the same choice as in the section Evaluaties)."""
-    evaluations_layout.save_overview(get_db(), request.form.getlist("blok"))
-    return redirect(url_for("pages.settings", overzicht="ok") + "#overzicht")
+def _layout_settings(conn) -> dict:
+    """The sections Overzicht and Evaluaties: their parts in the user's order (spec 082, F1, F2), the
+    beeswarm (spec 066, F6), the summaries and the one list of columns (spec 082, F9)."""
+    parts, blocks = evaluations_layout.shown(conn), evaluations_layout.overview_shown(conn)
+    order, overview_order = evaluations_layout.order(conn), evaluations_layout.overview_order(conn)
+    return {
+        "evaluation_parts": parts, "evaluation_swarm": evaluations_layout.SWARM,
+        "evaluation_part_list": evaluations_layout.choices(evaluations_layout.PARTS, parts, order),
+        "evaluations_summary": evaluations_layout.summary(parts, order),
+        "overview_block_list": evaluations_layout.choices(evaluations_layout.OVERVIEW_PARTS, blocks, overview_order),
+        "overview_summary": evaluations_layout.overview_summary(blocks, overview_order),
+        "table_column_list": table_columns.columns(conn),
+    }
 
 
-@bp.post("/instellingen/evaluaties")
-def save_evaluation_parts():
-    """Spec 065, F2: which parts Evaluaties shows, and the beeswarm on Overzicht."""
-    evaluations_layout.save(get_db(), request.form.getlist("onderdeel"))
-    return redirect(url_for("pages.settings", evaluaties="ok") + "#evaluaties")
-
-
-@bp.post("/instellingen/kolommen/<kind>")
-def save_table_columns(kind: str):
-    """Spec 068, F8: the columns of the compact or detailed table, on or off, and one place to the
-    front or back (the arrows submit the whole list, so the ticks are kept too)."""
-    if kind not in table_columns.KINDS:
-        abort(404)
+def _ordered_form(field: str) -> tuple[list[str], list[str], bool]:
+    """Spec 068 F8 and spec 082 F1, F2: the ticked keys and the order of a list with arrows; an
+    arrow moves one key a place to the front or back (it submits the whole list, so the ticks are
+    kept too). The third value says whether an arrow was used."""
     order = request.form.getlist("volgorde")
     key, _, step = request.form.get("verplaats", "").rpartition(":")
     if key:
         order = table_columns.move(order, key, -1 if step == "-1" else 1)
-    table_columns.save(get_db(), kind, request.form.getlist("kolom"), order)
+    return request.form.getlist(field), order, bool(key)
+
+
+def _after_ordered_form(section: str, saved: dict, moved: bool):
+    """Back to the section; after an arrow, to the list itself (so it stays in view)."""
+    anchor = request.form.get("lijst", section) if moved else section
+    return redirect(url_for("pages.settings", **saved) + f"#{anchor}")
+
+
+@bp.post("/instellingen/overzicht")
+def save_overview_blocks():
+    """Spec 066, F2 and spec 082, F1: which blocks Overzicht shows and in which order (the beeswarm is
+    the same choice as in the section Evaluaties)."""
+    keys, order, moved = _ordered_form("blok")
+    evaluations_layout.save_overview(get_db(), keys, order if order else None)
+    return _after_ordered_form("overzicht", {"overzicht": "ok"}, moved)
+
+
+@bp.post("/instellingen/evaluaties")
+def save_evaluation_parts():
+    """Spec 065, F2 and spec 082, F2: which parts Evaluaties shows and in which order, and the beeswarm on Overzicht."""
+    keys, order, moved = _ordered_form("onderdeel")
+    evaluations_layout.save(get_db(), keys, order if order else None)
+    return _after_ordered_form("evaluaties", {"evaluaties": "ok"}, moved)
+
+
+@bp.post("/instellingen/kolommen")
+def save_table_columns():
+    """Spec 068, F8 and spec 082, F9: the one list of columns of the progress tables."""
+    keys, order, _ = _ordered_form("kolom")
+    table_columns.save(get_db(), keys, order)
     section = "evaluaties" if request.form.get("sectie") == "evaluaties" else "overzicht"
-    return redirect(url_for("pages.settings", kolommen=f"{kind}-{section}") + f"#kolommen-{kind}-{section}")
+    return redirect(url_for("pages.settings", kolommen=section) + f"#kolommen-{section}")
 
 
 @bp.post("/instellingen/menu")

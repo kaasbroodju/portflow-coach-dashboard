@@ -44,7 +44,7 @@ Hoort bij [spec 065](../065-evaluaties-indelen/spec.md) (hetzelfde voor de pagin
 
 ### Buiten scope
 
-- De volgorde zelf kiezen.
+- De volgorde zelf kiezen. *Vervangen 2026-12-17 door [spec 082](../082-onderdelen-volgorde-en-een-kolomrij/spec.md).*
 - De blokjesgrafiek van de studentpagina op Overzicht (gekozen 2026-12-08: de staafgrafiek).
 - De kolommen van de tabel (die staan in Beheer › Kolommen).
 

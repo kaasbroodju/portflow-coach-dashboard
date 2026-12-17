@@ -151,6 +151,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 079 | [Lege velden aanvullen uit Portflow](079-aanvullen-uit-portflow/spec.md) | `in bouw` (F1, F2 op branch `feature/076-sets-van-vaardigheden`) |
 | 080 | [Feedbackverzoeken](080-feedbackverzoeken/spec.md) | `in bouw` |
 | 081 | [Herkennen per doel](081-herkennen-per-doel/spec.md) | `uitgewerkt` (bouwen op branch `feature/076-sets-van-vaardigheden`) |
+| 082 | [Volgorde van de onderdelen kiezen, en één rijtje kolommen](082-onderdelen-volgorde-en-een-kolomrij/spec.md) | `in bouw` (branch `claude/settings-reorder-components-716af3`) |
 
 ## Kandidaten
 

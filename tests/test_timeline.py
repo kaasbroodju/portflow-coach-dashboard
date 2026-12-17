@@ -202,11 +202,11 @@ class TestCompactTable(TimelineCase):   # F7-F11
         self.add(3, "KO", "self", "2026-09-23", rid=5, status="submitted")
         table = self.table()
         head = re.findall(r'<th scope="col"[^>]*>([^<]+)</th>', table.split("</thead>")[0])
-        self.assertEqual(head, ["Student", *SKILLS, "Gilde", "Project", "Sem", "Rol", "Coach", "Gildemeester"])
+        # Spec 082, F13: the custom column, then Project and Semester (filled); no guilds or roles here.
+        self.assertEqual(head, ["Student", *SKILLS, "XQ", "Project", "Sem"])
         self.assertIn('class="level level-n1"', table)
         self.assertIn('<b class="pending">?</b>', table)
         self.assertIn("Niveau 1 · 22-09-2026 · Joost Visser", table)
-        self.assertNotIn("XQ", table)            # no custom columns
         self.assertNotIn("data-sort=", table)    # not sortable
         self.assertNotIn("<form", table)         # nothing to edit or hide
         self.assertNotIn("avatar", table)

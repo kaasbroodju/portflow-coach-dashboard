@@ -12,32 +12,32 @@
     <span class="setting-chevron" aria-hidden="true">›</span>
   </summary>
 {%- endmacro %}
-{# Spec 068, F8: the columns of one table, with a tick and arrows each; the same list in the
-   sections Overzicht and Evaluaties (one setting per table). Works without JavaScript. #}
-{% macro table_columns_form(kind, title, section) %}
-  <form method="post" action="{{ url_for('pages.save_table_columns', kind=kind) }}" class="settings-form table-columns-form" id="kolommen-{{ kind }}-{{ section }}">
-    <input type="hidden" name="sectie" value="{{ section }}">
-    <h3 class="setting-subtitle">{{ title }}</h3>
-    <p class="muted">Student staat altijd vooraan. Zet kolommen aan of uit en verplaats ze met de pijltjes. Dit geldt voor deze tabel op elke pagina.</p>
+{# Spec 068, F8 and spec 082, F1, F2, F9: a list with a tick and arrows per item; an arrow submits the
+   whole list (ticks included) and moves one item. Works without JavaScript. #}
+{% macro ordered_list(items, field) %}
     <ul class="column-order">
-      {% for col in table_column_lists[kind] %}
+      {% for item in items %}
       <li class="column-order-item">
-        <input type="hidden" name="volgorde" value="{{ col.key }}">
-        <label class="checkbox"><input type="checkbox" name="kolom" value="{{ col.key }}" {% if col.on %}checked{% endif %}{% if col.fixed %} disabled{% endif %}> {{ col.label }}{% if col.fixed %} <span class="muted">(altijd aan)</span>{% endif %}</label>
+        <input type="hidden" name="volgorde" value="{{ item.key }}">
+        <label class="checkbox"><input type="checkbox" name="{{ field }}" value="{{ item.key }}" {% if item.on %}checked{% endif %}{% if item.fixed %} disabled{% endif %}> {{ item.label }}{% if item.fixed %} <span class="muted">(altijd aan)</span>{% endif %}</label>
         <span class="column-order-buttons">
-          <button class="icon-button" type="submit" name="verplaats" value="{{ col.key }}:-1" title="Naar voren" aria-label="{{ col.label }} naar voren" {% if loop.first %}disabled{% endif %}>↑</button>
-          <button class="icon-button" type="submit" name="verplaats" value="{{ col.key }}:1" title="Naar achteren" aria-label="{{ col.label }} naar achteren" {% if loop.last %}disabled{% endif %}>↓</button>
+          <button class="icon-button" type="submit" name="verplaats" value="{{ item.key }}:-1" title="Naar voren" aria-label="{{ item.label }} naar voren" {% if loop.first %}disabled{% endif %}>↑</button>
+          <button class="icon-button" type="submit" name="verplaats" value="{{ item.key }}:1" title="Naar achteren" aria-label="{{ item.label }} naar achteren" {% if loop.last %}disabled{% endif %}>↓</button>
         </span>
       </li>
       {% endfor %}
     </ul>
-    <div><button class="button button-secondary" type="submit">Opslaan</button>
-      {% if columns_saved == kind ~ "-" ~ section %}<span class="ai-ok" role="status">✓ Opgeslagen</span>{% endif %}</div>
-  </form>
 {% endmacro %}
-{% macro table_columns_forms(section) %}
-  {{ table_columns_form("compact", "Kolommen van de compacte tabel", section) }}
-  {{ table_columns_form("detailed", "Kolommen van de gedetailleerde tabel", section) }}
+{# Spec 082, F9: one list of columns for both progress tables, the same in the sections Overzicht and Evaluaties. #}
+{% macro table_columns_form(section) %}
+  <form method="post" action="{{ url_for('pages.save_table_columns') }}" class="settings-form table-columns-form" id="kolommen-{{ section }}">
+    <input type="hidden" name="sectie" value="{{ section }}">
+    <h3 class="setting-subtitle">Kolommen van de voortgangstabellen</h3>
+    <p class="muted">Student staat altijd vooraan. Zet kolommen aan of uit en verplaats ze met de pijltjes. Dit geldt voor de compacte en de gedetailleerde tabel, op elke pagina.</p>
+    {{ ordered_list(table_column_list, "kolom") }}
+    <div><button class="button button-secondary" type="submit">Opslaan</button>
+      {% if columns_saved == section %}<span class="ai-ok" role="status">✓ Opgeslagen</span>{% endif %}</div>
+  </form>
 {% endmacro %}
 {% macro opened(key) %}{% if key in sections.open %} open{% endif %}{% endmacro %}
 {% macro attention(key) %}{% if key in sections.attention %} needs-action{% endif %}{% endmacro %}
@@ -208,15 +208,14 @@
 <details class="card setting" id="overzicht"{{ opened('overzicht') }}>
   {{ head("overzicht", "Overzicht", "home", overview_summary) }}
   <div class="setting-body">
-  <form method="post" action="{{ url_for('pages.save_overview_blocks') }}" class="settings-form evaluation-parts">
-    <p class="muted">Kies wat je ziet op de pagina Overzicht.</p>
-    {% for key, label, short, default in overview_block_choices %}
-    <label class="checkbox"><input type="checkbox" name="blok" value="{{ key }}" {% if key in overview_blocks %}checked{% endif %}> {{ label }}</label>
-    {% endfor %}
+  <form method="post" action="{{ url_for('pages.save_overview_blocks') }}" class="settings-form evaluation-parts" id="onderdelen-overzicht">
+    <input type="hidden" name="lijst" value="onderdelen-overzicht">
+    <p class="muted">Kies wat je ziet op de pagina Overzicht en in welke volgorde.</p>
+    {{ ordered_list(overview_block_list, "blok") }}
     <div><button class="button button-secondary" type="submit">Opslaan</button>
       {% if overview_saved %}<span class="ai-ok" role="status">✓ Opgeslagen</span>{% endif %}</div>
   </form>
-  {{ table_columns_forms("overzicht") }}
+  {{ table_columns_form("overzicht") }}
   </div>
 </details>
 
@@ -224,17 +223,16 @@
 <details class="card setting" id="evaluaties"{{ opened('evaluaties') }}>
   {{ head("evaluaties", "Evaluaties", "clipboard", evaluations_summary) }}
   <div class="setting-body">
-  <form method="post" action="{{ url_for('pages.save_evaluation_parts') }}" class="settings-form evaluation-parts">
-    <p class="muted">Kies wat je ziet op de pagina Evaluaties.</p>
-    {% for key, label, short, default in evaluation_part_choices %}
-    <label class="checkbox"><input type="checkbox" name="onderdeel" value="{{ key }}" {% if key in evaluation_parts %}checked{% endif %}> {{ label }}</label>
-    {% endfor %}
-    <p class="muted">Op Overzicht</p>
+  <form method="post" action="{{ url_for('pages.save_evaluation_parts') }}" class="settings-form evaluation-parts" id="onderdelen-evaluaties">
+    <input type="hidden" name="lijst" value="onderdelen-evaluaties">
+    <p class="muted">Kies wat je ziet op de pagina Evaluaties en in welke volgorde.</p>
+    {{ ordered_list(evaluation_part_list, "onderdeel") }}
+    <p class="muted">Op Overzicht (de plek kies je bij Overzicht)</p>
     <label class="checkbox"><input type="checkbox" name="onderdeel" value="{{ evaluation_swarm[0] }}" {% if evaluation_swarm[0] in evaluation_parts %}checked{% endif %}> {{ evaluation_swarm[1] }}</label>
     <div><button class="button button-secondary" type="submit">Opslaan</button>
       {% if evaluations_saved %}<span class="ai-ok" role="status">✓ Opgeslagen</span>{% endif %}</div>
   </form>
-  {{ table_columns_forms("evaluaties") }}
+  {{ table_columns_form("evaluaties") }}
   </div>
 </details>
 

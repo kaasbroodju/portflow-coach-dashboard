@@ -58,7 +58,7 @@ Vervolg op [spec 065](../065-evaluaties-indelen/spec.md) (Evaluaties indelen) en
 
 ### Kolommen
 
-- [x] **F7 – Eén instelling per tabelsoort.** Welke kolommen aan staan en hun volgorde is één instelling voor de compacte tabel en één voor de gedetailleerde, op elke pagina waar die tabel staat (Overzicht, Evaluaties en, voor compact, de studentpagina).
+- [x] **F7 – Eén instelling per tabelsoort.** *(Vervangen 2026-12-17 door [spec 082](../082-onderdelen-volgorde-en-een-kolomrij/spec.md), F8: één instelling voor beide tabellen.)* Welke kolommen aan staan en hun volgorde is één instelling voor de compacte tabel en één voor de gedetailleerde, op elke pagina waar die tabel staat (Overzicht, Evaluaties en, voor compact, de studentpagina).
 - [x] **F8 – Kolommen kiezen.** Per tabel staat een lijst met de kolommen, elk met een vinkje (aan/uit) en knoppen ↑ ↓ om de kolom een plek naar voren of naar achteren te zetten, en een knop Opslaan. De lijst staat in Instellingen › Overzicht én in Instellingen › Evaluaties; het is dezelfde instelling (zoals de beeswarm in spec 066, F6). Hij werkt zonder JavaScript.
 - [x] **F9 – Vaste kolommen.** **Student** staat altijd vooraan en staat niet in de lijst. **Behaalde niveaus** (de tien kolommen OC … RE, met hun vraagtekens) is één regel in de lijst: verplaatsbaar, maar altijd aan. In de gedetailleerde tabel staan het potlood (notitie) en het oog (verbergen) altijd achteraan.
 - [x] **F10 – Kolommen van de compacte tabel.** Behaalde niveaus, Gilde, Project, Semester, Rol, Coach, Coach (volledig), Gildemeester, Gildemeester (volledig), Invulling en de eigen kolommen (alleen lezen). Standaard aan en in deze volgorde, zoals nu: Behaalde niveaus, Gilde, Project, Semester, Rol, Coach, Gildemeester; de rest staat uit.

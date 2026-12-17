@@ -45,7 +45,7 @@ Aanvulling van de gebruiker bij het overnemen van pull request #15 van Morris. M
 
 ### Buiten scope
 
-- De volgorde zelf kiezen (gekozen 2026-12-08: vaste volgorde).
+- De volgorde zelf kiezen (gekozen 2026-12-08: vaste volgorde). *Vervangen 2026-12-17 door [spec 082](../082-onderdelen-volgorde-en-een-kolomrij/spec.md): de volgorde is nu wel te kiezen.*
 - Onderdelen op andere pagina's dan Evaluaties en de beeswarm op Overzicht.
 
 ## Schermen

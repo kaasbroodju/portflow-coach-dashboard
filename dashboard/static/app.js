@@ -660,7 +660,7 @@ const live = (() => {
       table.querySelectorAll("thead th").forEach((other) => other.removeAttribute("aria-sort"));
       th.setAttribute("aria-sort", ascending ? "ascending" : "descending");
       const key = th.dataset.sort.replace(/[-_]([a-z])/g, (_, c) => c.toUpperCase());
-      const byData = ["name", "guild", "coach", "coachFull", "guildMaster", "guildMasterFull", "track", "tribe"].includes(key);
+      const byData = ["name", "guild", "squad", "semester", "role", "coach", "coachFull", "guildMaster", "guildMasterFull", "track", "tribe"].includes(key);
       table.querySelectorAll(".table-group").forEach((group) => {
         const rows = Array.from(group.querySelectorAll(".student-row"));
         rows.sort((a, b) => {

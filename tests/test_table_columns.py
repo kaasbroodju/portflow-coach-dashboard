@@ -1,5 +1,5 @@
-"""Tests for spec 068: the compact and the detailed progress table on Overzicht and Evaluaties, with
-their own columns (on/off and order). All names are invented."""
+"""Tests for spec 068: the compact and the detailed progress table on Overzicht and Evaluaties, and
+for spec 082: one list of columns (on/off and order) for both. All names are invented."""
 
 import re
 import sqlite3
@@ -44,12 +44,12 @@ class Case(unittest.TestCase):
     def evaluation_parts(self, *keys):
         self.client.post("/instellingen/evaluaties", data={"onderdeel": list(keys)})
 
-    def save_columns(self, kind, on, order=None, move=None, section="overzicht"):
-        order = order or [c["key"] for c in table_columns.columns(self.conn, kind)]
+    def save_columns(self, on, order=None, move=None, section="overzicht"):
+        order = order or [c["key"] for c in table_columns.columns(self.conn)]
         data = {"kolom": on, "volgorde": order, "sectie": section}
         if move:
             data["verplaats"] = move
-        return self.client.post(f"/instellingen/kolommen/{kind}", data=data)
+        return self.client.post("/instellingen/kolommen", data=data)
 
     @staticmethod
     def compact_headers(html):
@@ -98,8 +98,8 @@ class TestChoosingTables(Case):
 
     def test_labels_in_settings(self):   # F1, F2
         html = self.get("/instellingen")
-        self.assertEqual(html.count("Voortgang (compacte tabel met voortgang per student)"), 2)
-        self.assertEqual(html.count("Voortgang (gedetailleerde tabel met voortgang per student, filters en groepering)"), 2)
+        self.assertEqual(html.count("> Voortgang (compacte tabel met voortgang per student)</label>"), 2)
+        self.assertEqual(html.count("> Voortgang (gedetailleerde tabel met voortgang per student, filters en groepering)</label>"), 2)
         self.assertNotIn("Tabel met behaalde niveaus", html)
 
     def test_overview_compact_only(self):   # F4, F5
@@ -152,94 +152,129 @@ class TestChoosingTables(Case):
 
 
 class TestColumns(Case):
-    def test_compact_defaults(self):   # F10
+    DEFAULT = ["levels", "custom:5", "squad", "semester"]   # spec 082, F13: no guilds or roles filled here
+
+    def test_defaults(self):   # spec 082, F13
+        self.assertEqual([c["key"] for c in table_columns.shown(self.conn)], self.DEFAULT)
+        order = [c["key"] for c in table_columns.columns(self.conn)]
+        self.assertEqual(order, ["levels", "custom:5", "guild", "squad", "semester", "role", "coach", "coach_full",
+                                 "guild_master", "guild_master_full", "track", "tribe"])
         self.evaluation_parts("progress")
-        headers = self.compact_headers(self.get("/evaluaties?wie=iedereen"))
-        self.assertEqual(headers, ["Student", "levels", "Gilde", "Project", "Sem", "Rol", "Coach", "Gildemeester"])
+        self.assertEqual(self.compact_headers(self.get("/evaluaties?wie=iedereen")), ["Student", "levels", "XQ", "Project", "Sem"])
 
-    def test_compact_on_off_and_move(self):   # F8, F10
-        response = self.save_columns("compact", ["squad", "track", "custom:5"])
-        self.assertIn("kolommen=compact-overzicht", response.headers["Location"])
-        self.assertIn("#kolommen-compact-overzicht", response.headers["Location"])
-        self.save_columns("compact", ["squad", "track", "custom:5"], move="levels:1")   # one place back, behind Gilde (off)
-        self.save_columns("compact", ["squad", "track", "custom:5"], move="levels:1")   # and behind Project
-        self.evaluation_parts("progress")
-        html = self.get("/evaluaties?wie=iedereen")
-        self.assertEqual(self.compact_headers(html), ["Student", "Project", "levels", "Invulling", "XQ"])
-        self.assertIn("70%", html)                                    # custom column, read only
+    def test_on_off_and_move(self):   # spec 068, F8; spec 082, F9
+        response = self.save_columns(["squad", "track", "custom:5"])
+        self.assertIn("kolommen=overzicht", response.headers["Location"])
+        self.assertIn("#kolommen-overzicht", response.headers["Location"])
+        self.save_columns(["squad", "track", "custom:5"], move="levels:1")   # one place back, behind XQ
+        self.save_columns(["squad", "track", "custom:5"], move="levels:1")   # and behind Gilde (off)
+        self.overview_blocks("compact", "table")
+        html = self.get("/?wie=iedereen")
+        self.assertEqual(self.compact_headers(html), ["Student", "XQ", "levels", "Project", "Invulling"])
+        self.assertEqual(self.detailed_headers(html), ["name", "custom-5", "levels", "squad", "track"])
+        compact = html[html.index("compact-table"):]
+        compact = compact[:compact.index("</table>")]
+        self.assertIn("70%", compact)                                 # custom column, read only in the compact table
+        self.assertNotIn("<form", compact)
 
-    def test_levels_always_on(self):   # F9
-        self.save_columns("compact", [])
-        self.assertEqual([c["key"] for c in table_columns.shown(self.conn, "compact")], ["levels"])
-        self.save_columns("detailed", [])
-        self.assertEqual([c["key"] for c in table_columns.shown(self.conn, "detailed")], ["levels"])
+    def test_levels_always_on(self):   # spec 068, F9
+        self.save_columns([])
+        self.assertEqual([c["key"] for c in table_columns.shown(self.conn)], ["levels"])
 
-    def test_one_setting_per_kind(self):   # F7: the same columns on Overzicht, Evaluaties and the student page
-        self.save_columns("compact", ["coach"], section="evaluaties")
-        self.overview_blocks("compact")
-        self.evaluation_parts("progress")
-        expected = ["Student", "levels", "Coach"]
-        self.assertEqual(self.compact_headers(self.get("/?wie=iedereen")), expected)
-        self.assertEqual(self.compact_headers(self.get("/evaluaties?wie=iedereen")), expected)
-        self.assertEqual(self.compact_headers(self.get("/studenten/1")), expected)   # F14
+    def test_one_setting_for_both_tables(self):   # spec 082, F8: the same columns everywhere
+        self.save_columns(["coach"], section="evaluaties")
+        self.overview_blocks("compact", "table")
+        self.evaluation_parts("progress", "progress_detailed")
+        for path in ("/?wie=iedereen", "/evaluaties?wie=iedereen"):
+            html = self.get(path)
+            self.assertEqual(self.compact_headers(html), ["Student", "levels", "Coach"])
+            self.assertEqual(self.detailed_headers(html), ["name", "levels", "coach"])
+        self.assertEqual(self.compact_headers(self.get("/studenten/1")), ["Student", "levels", "Coach"])   # spec 068, F14
 
-    def test_detailed_order(self):   # F8, F11
-        order = [c["key"] for c in table_columns.columns(self.conn, "detailed")]
-        self.assertEqual(order[:2], ["levels", "custom:5"])          # the default order of before
-        self.save_columns("detailed", ["custom:5", "coach", "guild"], move="coach:-1")
-        self.save_columns("detailed", ["custom:5", "coach", "guild"], move="coach:-1")
+    def test_project_semester_role_in_the_detailed_table(self):   # spec 082, F11
+        self.save_columns(["squad", "semester", "role"])
+        html = self.get("/?wie=iedereen")
+        self.assertEqual(self.detailed_headers(html), ["name", "levels", "squad", "semester", "role"])
+        self.assertIn('title="Semester"><button type="button">Sem</button>', html)
+        self.assertIn('data-sort-semester="3"', html)
+        row = html[html.index('data-student-id="1"'):]
+        row = row[:row.index("</tr>")]
+        self.assertEqual(len(re.findall(r'<td class="col-extra">', row)), 3)
+        self.assertIn('<td class="col-extra">–</td>', row)            # no role in the project
+        self.assertIn('name="kolom" value="role"', html)              # spec 082, F14: in the button Kolommen too
+
+    def test_detailed_order(self):   # spec 068, F8
+        self.save_columns(["custom:5", "coach", "guild"], move="coach:-1")
+        self.save_columns(["custom:5", "coach", "guild"], move="coach:-1")
         headers = self.detailed_headers(self.get("/?wie=iedereen"))
-        self.assertEqual(headers, ["name", "levels", "coach", "custom-5", "guild"])
-        self.assertLess(headers.index("coach"), headers.index("guild"))
+        self.assertEqual(headers, ["name", "levels", "custom-5", "guild", "coach"])
         # The group header spans every column: student, ten skills, three columns, pencil and eye.
-        self.save_columns("detailed", ["custom:5", "coach", "guild"])
         html = self.get("/?f=1&wie=iedereen&groep=squad")
         self.assertIn('colspan="16"', html)
 
-    def test_button_keeps_the_order(self):   # F12
-        self.save_columns("detailed", ["custom:5", "coach"], move="coach:-1")
-        before = [c["key"] for c in table_columns.columns(self.conn, "detailed")]
+    def test_button_keeps_the_order(self):   # spec 068, F12; spec 082, F14
+        self.save_columns(["custom:5", "coach"], move="coach:-1")
+        before = [c["key"] for c in table_columns.columns(self.conn)]
         self.client.post("/studenten/kolommen", data={"kolom": ["coach", "track"], "next": "/"})
-        self.assertEqual([c["key"] for c in table_columns.columns(self.conn, "detailed")], before)
-        self.assertEqual([c["key"] for c in table_columns.shown(self.conn, "detailed")], ["levels", "coach", "track"])
+        self.assertEqual([c["key"] for c in table_columns.columns(self.conn)], before)
+        self.assertEqual([c["key"] for c in table_columns.shown(self.conn)], ["levels", "coach", "track"])
         self.assertIn("Volgorde aanpassen", self.get("/?wie=iedereen"))
 
-    def test_new_custom_column_comes_last(self):   # F13
-        self.save_columns("compact", ["guild"], move="guild:-1")
-        self.save_columns("detailed", ["custom:5"], move="custom:5:1")
+    def test_new_custom_column_comes_last_and_on(self):   # spec 082, F15
+        self.save_columns(["custom:5"], move="custom:5:1")
         with self.conn:
             self.conn.execute("INSERT INTO custom_columns (id, code, name, type) VALUES (6, 'ZY', 'Nieuwe kolom', 'text')")
-        compact = table_columns.columns(self.conn, "compact")
-        detailed = table_columns.columns(self.conn, "detailed")
-        self.assertEqual((compact[-1]["key"], compact[-1]["on"]), ("custom:6", False))
-        self.assertEqual((detailed[-1]["key"], detailed[-1]["on"]), ("custom:6", True))
+        last = table_columns.columns(self.conn)[-1]
+        self.assertEqual((last["key"], last["on"]), ("custom:6", True))
 
-    def test_settings_lists_in_both_sections(self):   # F8
+    def test_one_list_in_both_sections(self):   # spec 082, F9
         html = self.get("/instellingen")
         for section in ("overzicht", "evaluaties"):
-            for kind in ("compact", "detailed"):
-                self.assertIn(f'id="kolommen-{kind}-{section}"', html)
+            self.assertIn(f'id="kolommen-{section}"', html)
+        self.assertEqual(html.count("Kolommen van de voortgangstabellen"), 2)
+        self.assertNotIn("Kolommen van de compacte tabel", html)
         self.assertIn("Behaalde niveaus (OC … RE)", html)
         self.assertIn("(altijd aan)", html)
 
-    def test_self_assessment_row_lines_up(self):   # F14
-        self.save_columns("compact", ["squad", "coach"], order=["squad", "levels"])   # Project before the levels
+    def test_self_assessment_row_lines_up(self):   # spec 068, F14
+        self.save_columns(["squad", "coach"], order=["squad", "levels"])   # Project before the levels
         html = self.get("/studenten/1")
         row = html[html.index('class="assessment-row"'):]
         row = row[:row.index("</tr>")]
         self.assertEqual(re.findall(r'<td colspan="(\d+)"', row), ["1", "10", "1"])
 
-    def test_reset(self):   # F16
-        self.save_columns("compact", ["coach"])
-        self.save_columns("detailed", ["coach"], move="coach:-1")
-        self.assertNotIn(table_columns.S_COMPACT, reset.KEPT_SETTINGS)
-        self.assertNotIn(table_columns.S_DETAILED_ORDER, reset.KEPT_SETTINGS)
+    def test_reset(self):   # spec 082, F16
+        self.save_columns(["coach"], move="coach:-1")
+        self.assertNotIn(table_columns.S_ORDER, reset.KEPT_SETTINGS)
         reset.reset_all(self.app)
         self.conn.close()
         self.conn = sqlite3.connect(self.db_path)
         self.conn.row_factory = sqlite3.Row
-        self.assertEqual([c["key"] for c in table_columns.shown(self.conn, "compact")],
-                         ["levels", "guild", "squad", "semester", "role", "coach", "guild_master"])
+        self.assertEqual([c["key"] for c in table_columns.columns(self.conn)][:3], ["levels", "guild", "squad"])
+        self.assertEqual([c["key"] for c in table_columns.shown(self.conn)], ["levels"])   # nothing filled after the reset
+
+
+class TestMerge(Case):
+    """Spec 082, F12: the old setting of the compact table is taken in once, at the start."""
+
+    def test_on_off_from_the_compact_table_and_after_guild(self):   # F12 acceptance
+        db.set_setting(self.db_path, "compact_table_columns",
+                       '{"on": ["levels", "squad", "coach"], "order": ["coach", "levels", "squad"]}')
+        db.set_setting(self.db_path, "overview_visible_columns", '{"coach": false, "track": true}')
+        db.set_setting(self.db_path, table_columns.S_ORDER,
+                       '["levels", "track", "guild", "custom:5", "coach", "coach_full", "guild_master", "guild_master_full", "tribe"]')
+        db.init_db(self.db_path)   # what happens at the start
+        self.assertIsNone(db.get_setting(self.db_path, "compact_table_columns"))
+        self.assertEqual([c["key"] for c in table_columns.columns(self.conn)][:6],
+                         ["levels", "track", "guild", "squad", "semester", "role"])
+        self.assertEqual([c["key"] for c in table_columns.shown(self.conn)], ["levels", "track", "squad", "custom:5"])
+        db.init_db(self.db_path)   # a second start changes nothing
+        self.assertEqual([c["key"] for c in table_columns.shown(self.conn)], ["levels", "track", "squad", "custom:5"])
+
+    def test_without_a_saved_order(self):
+        db.set_setting(self.db_path, "compact_table_columns", '{"on": ["levels", "role"], "order": ["levels", "role"]}')
+        db.init_db(self.db_path)
+        self.assertEqual([c["key"] for c in table_columns.shown(self.conn)], ["levels", "custom:5", "role"])
 
 
 if __name__ == "__main__":

@@ -76,7 +76,7 @@
         {% elif col.custom %}{% set c = col.custom %}
         <th scope="col" class="col-custom" data-sort="custom-{{ c.id }}" title="{{ c.name }}{% if c.description %}: {{ c.description }}{% endif %}"><button type="button">{{ c.code }} <span class="col-type">{{ {"percentage": "%", "choice": "≡"}.get(c.type, "Aa") }}</span></button></th>
         {% else %}
-        <th scope="col" data-sort="{{ col.key }}"><button type="button">{{ col.header }}</button></th>
+        <th scope="col" data-sort="{{ col.key }}"{% if col.header != col.label %} title="{{ col.label }}"{% endif %}><button type="button">{{ col.header }}</button></th>
         {% endif %}
         {% endfor %}
         {% if t.can_note %}<th scope="col" class="col-note"><span class="visually-hidden">Notitie</span></th>{% endif %}
@@ -107,7 +107,9 @@
           data-sort-name="{{ row.name|lower }}" data-sort-guild="{{ (row.guild_codes or '~')|lower }}"
           data-sort-coach="{{ (row.coach or '~')|lower }}" data-sort-guild-master="{{ (row.guild_master or '~')|lower }}"
           data-sort-coach-full="{{ (row.coach_full or '~')|lower }}" data-sort-guild-master-full="{{ (row.guild_master_full or '~')|lower }}"
-          data-sort-track="{{ (row.track or '~')|lower }}" data-sort-tribe="{{ (row.tribe or '~')|lower }}">
+          data-sort-track="{{ (row.track or '~')|lower }}" data-sort-tribe="{{ (row.tribe or '~')|lower }}"
+          data-sort-squad="{{ (row.squad or ('(stage)' if row.stage_without_project else '~'))|lower }}"
+          data-sort-semester="{{ row.semester or 9 }}" data-sort-role="{{ (row.squad_role or '~')|lower }}">{# spec 082, F11 #}
         <th scope="row" class="col-student">
           <span class="student-text">
             <span class="student-name">
@@ -129,6 +131,10 @@
         {% elif col.custom %}{% set c = col.custom %}{% include "_custom_cell.html" %}
         {% elif key == "guild" %}
         <td class="col-profile">{{ guild_badges(row.guilds) }}</td>{# spec 001, F3: an extra column since 2026-12-02 #}
+        {% elif key == "squad" %}{# spec 082, F11: as in the compact table #}
+        <td class="col-extra">{{ row.squad or ("(Stage)" if row.stage_without_project else "–") }}</td>
+        {% elif key == "role" %}
+        <td class="col-extra">{% if row.squad_role %}<span title="{{ row.squad_role_description or '' }}">{{ row.squad_role }}</span>{% else %}–{% endif %}</td>
         {% elif key in ("guild_master", "guild_master_full") and row.make_me_guild_master_title %}
         {# Spec 021, F2: in place of "–", or after the names of other guilds' guild masters #}
         <td class="col-extra{{ ' col-names' if row[key] }}">{% if row[key] %}{% for n in row[key].split(", ") %}<span class="name">{{ n }}</span>{{ ", " if not loop.last }}{% endfor %} {% endif %}<form method="post" action="{{ url_for('pages.make_me_guild_master', student_id=row.id) }}" class="make-me-form">
