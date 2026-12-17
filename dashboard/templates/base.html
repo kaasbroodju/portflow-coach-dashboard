@@ -130,19 +130,8 @@
     </div>
     {% endif %}
 
-    {% if update_available and active %}{# spec 020, U2 #}
-    <div class="update-banner" role="status">
-      {{ icon("info") }}
-      <span>Versie {{ update_available.version }} is beschikbaar (je hebt {{ app_version }}).</span>
-      <a href="{{ url_for('updates.whats_new') }}">Wat is er nieuw</a>
-      {% if can_update %}
-      <form method="post" action="{{ url_for('updates.start_update') }}"><button class="button button-primary button-compact" type="submit">Nu bijwerken</button></form>
-      {% endif %}
-      <form method="post" action="{{ url_for('updates.later') }}">
-        <input type="hidden" name="next" value="{{ request.full_path }}">
-        <button class="button button-secondary button-compact" type="submit">Later</button>
-      </form>
-    </div>
+    {% if active %}{# spec 020, U2: app.js replaces the contents when the "release" state changes #}
+    <div id="update-banner" class="update-banner-slot" data-version="{{ update_available.version if update_available else '' }}">{% with next_path = request.full_path.rstrip('?') %}{% include "_update_banner.html" %}{% endwith %}</div>
     {% endif %}
 
     {% if browser_missing %}{# spec 045, F10 #}

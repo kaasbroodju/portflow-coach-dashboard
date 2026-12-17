@@ -1,7 +1,7 @@
 // Portflow coach dashboard: small enhancements; every page also works without JavaScript.
 
 // Spec 063: live updates over Server-Sent Events (/events). The server sends the whole state of a
-// kind ("portflow", "update", "pull", "export", "advice:<id>") when it changes, and
+// kind ("portflow", "update", "release", "pull", "export", "advice:<id>") when it changes, and
 // all of them when the connection opens. One tab (the leader) keeps the connection open and passes
 // every message on to the other tabs over a BroadcastChannel; a browser allows only six open
 // connections to the dashboard, so one per tab would block the pages from about six tabs on.
@@ -771,6 +771,21 @@ const live = (() => {
   };
   display.addEventListener("input", () => { display.dataset.edited = display.value ? "1" : ""; });
   ["nummer", "naam", "opdrachtgever"].forEach((name) => form.querySelector(`[name=${name}]`).addEventListener("input", fill));
+})();
+
+(() => {
+  "use strict";
+
+  // Spec 020, U2: the bar for a new version appears (or goes, after "Later" in another tab) on a page
+  // that is already open. The "next" field gets the path of this tab, as for the Portflow bar.
+  const slot = document.getElementById("update-banner");
+  if (!slot) return;
+  live.on("release", (release) => {
+    if (slot.dataset.version === release.version) return;   // as the page already shows it
+    slot.dataset.version = release.version;
+    slot.innerHTML = release.banner_html;
+    slot.querySelectorAll("input[name=next]").forEach((input) => { input.value = location.pathname + location.search; });
+  });
 })();
 
 (() => {

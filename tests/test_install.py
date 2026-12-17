@@ -174,6 +174,32 @@ class TestChecking(UpdaterCase):   # U1, U2, U4, U5
         self.updater.set_enabled(False)
         self.assertIsNone(self.updater.available())
 
+    def test_every_hour_by_the_clock(self):   # U1
+        self.answers[updates.LATEST_URL] = json.dumps(release()).encode()
+        start = 1_000_000.0
+        self.updater.check_if_due(start)
+        self.updater.check_if_due(start + updates.CHECK_EVERY_S - 1)
+        self.assertEqual(len(self.requests), 1)
+        # A laptop that slept for half a day checks at the first look after waking up.
+        self.updater.check_if_due(start + 12 * 60 * 60)
+        self.assertEqual(len(self.requests), 2)
+
+    def test_again_after_five_minutes_when_it_failed(self):   # U1
+        start = 1_000_000.0
+        self.updater.check_if_due(start)   # no network yet
+        self.updater.check_if_due(start + updates.RETRY_AFTER_S - 1)
+        self.assertEqual(len(self.requests), 1)
+        self.answers[updates.LATEST_URL] = json.dumps(release()).encode()
+        self.updater.check_if_due(start + updates.RETRY_AFTER_S)
+        self.assertEqual(self.updater.available()["version"], "9.9.9")
+        self.updater.check_if_due(start + updates.RETRY_AFTER_S + updates.RETRY_AFTER_S)
+        self.assertEqual(len(self.requests), 2)   # after a good check: an hour
+
+    def test_the_loop_does_not_check_when_switched_off(self):   # U1, U4
+        self.updater.set_enabled(False)
+        self.updater.check_if_due(1_000_000.0)
+        self.assertEqual(self.requests, [])
+
     def test_only_an_installation_updates_itself(self):   # U5
         self.assertFalse(self.updater.can_update())
         self.answers[updates.LATEST_URL] = json.dumps(release()).encode()
@@ -527,7 +553,7 @@ class TestPages(UpdaterCase):   # R1, U2, U4, I5
         self.assertIn(f"Versie {VERSION}", self.html("/instellingen"))
 
     def test_banner_with_later_and_whats_new(self):   # U2, U5, R6
-        self.assertNotIn("update-banner", self.html("/"))
+        self.assertNotIn('class="update-banner"', self.html("/"))
         self.answers[updates.LATEST_URL] = json.dumps(release("9.9.9", notes="## Nieuw\n- Weekgrafiek")).encode()
         self.updater.check_now()
         html = self.html("/")
@@ -535,7 +561,25 @@ class TestPages(UpdaterCase):   # R1, U2, U4, I5
         self.assertNotIn("Nu bijwerken", html)   # a git checkout only gets the notice (U5)
         self.assertIn("<li>Weekgrafiek</li>", self.html("/nieuwe-versie"))
         self.client.post("/bijwerken/later", data={"next": "/"})
-        self.assertNotIn("update-banner", self.html("/"))
+        self.assertNotIn('class="update-banner"', self.html("/"))
+
+    def test_banner_on_a_page_that_is_already_open(self):   # U2
+        from dashboard import events
+        sent = {}
+        with self.app.test_request_context("/events"):
+            first = dict(events.changes(sent))["release"]
+            self.assertEqual(first["version"], "")
+            self.assertNotIn("update-banner", first["banner_html"])
+            self.answers[updates.LATEST_URL] = json.dumps(release("9.9.9")).encode()
+            self.updater.check_now()
+            found = dict(events.changes(sent))
+            self.assertEqual(list(found), ["release"])
+            self.assertEqual(found["release"]["version"], "9.9.9")
+            self.assertIn(f"Versie 9.9.9 is beschikbaar (je hebt {VERSION}).", found["release"]["banner_html"])
+            self.updater.dismiss()   # "Later" in another tab: the bar goes everywhere
+            self.assertEqual(dict(events.changes(sent))["release"]["version"], "")
+        html = self.html("/")
+        self.assertIn('id="update-banner" class="update-banner-slot" data-version=""', html)
 
     def test_update_button_for_an_installation(self):   # U2
         (self.project / ".installed").write_text("{}", encoding="utf-8")

@@ -43,7 +43,9 @@ BETA_FILE = ".beta"  # B7: in the app folder: {"commit": ..., "branch": ...}
 COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 ZIP_NAME = "portflow-coach-dashboard.zip"
 SHA_NAME = ZIP_NAME + ".sha256"
-CHECK_EVERY_S = 24 * 60 * 60
+CHECK_EVERY_S = 60 * 60   # U1: every hour
+RETRY_AFTER_S = 5 * 60    # U1: after a failed check (no network yet right after waking up)
+LOOK_EVERY_S = 60         # U1: how often the loop looks whether a check is due (by the clock, see due)
 FIRST_CHECK_AFTER_S = 5
 TIMEOUT_S = 10
 
@@ -172,6 +174,7 @@ class Updater:
         self.spawn = spawn or (lambda work: threading.Thread(target=work, daemon=True).start())
         self.state = {"busy": False, "step": "", "error": "", "attempt": ""}
         self._lock = threading.Lock()
+        self._next_check: float = 0.0   # U1: wall-clock time of the next check by the loop
 
     # Checking (U1, U2, U4) ------------------------------------------------------------------
 
@@ -192,13 +195,21 @@ class Updater:
             db.set_setting(self.database, S_LATEST, json.dumps(dict(release, checked_at=_now())))
         return release
 
+    def check_if_due(self, now: float | None = None) -> None:
+        """U1: check every hour, or 5 minutes after a failed check. By the wall clock, not by a long
+        sleep: a sleep stands still while a laptop sleeps, the clock does not."""
+        now = time.time() if now is None else now
+        if not self.enabled() or now < self._next_check:
+            return
+        ok = self.check_now() is not None
+        self._next_check = now + (CHECK_EVERY_S if ok else RETRY_AFTER_S)
+
     def start_checking(self) -> None:
         def loop():
             time.sleep(FIRST_CHECK_AFTER_S)
             while True:
-                if self.enabled():
-                    self.check_now()
-                time.sleep(CHECK_EVERY_S)
+                self.check_if_due()
+                time.sleep(LOOK_EVERY_S)
         threading.Thread(target=loop, daemon=True).start()
 
     def latest(self) -> dict | None:

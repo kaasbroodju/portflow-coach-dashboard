@@ -1018,6 +1018,7 @@ html.js .noscript-hint { display: none; }
 .update-banner > a { font-weight: 600; }
 .update-banner form { margin: 0; }
 .update-banner form:first-of-type { margin-left: auto; }
+.update-banner-slot { display: contents; }   /* spec 020, U2: only holds the bar for app.js */
 /* Spec 060: the user menu behind the avatar in the top bar (before: bottom of the sidebar). */
 .user-menu { position: relative; }
 .user-menu > summary { display: flex; list-style: none; cursor: pointer; border-radius: 50%; }

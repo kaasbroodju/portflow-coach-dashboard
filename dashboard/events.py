@@ -83,6 +83,11 @@ def _sources() -> dict[str, tuple[object, callable]]:
     update = {"version": VERSION, "update": dict(updater.state), "result": updater.result()}
     sources["update"] = (update, lambda: update)
 
+    # Spec 020, U2: the bar for a new version, also on pages that are already open.
+    available = updater.available()
+    release = {"version": available["version"] if available else "", "can_update": updater.can_update()}
+    sources["release"] = (release, lambda: _release_message(release))
+
     pull = ext["ollama_pull"].status()
     sources["pull"] = (pull, lambda: pull)
 
@@ -98,6 +103,12 @@ def _sources() -> dict[str, tuple[object, callable]]:
         sources[f"advice:{request_id}"] = (raw_job, lambda request_id=request_id, running=running:
                                            _advice_message(request_id, running))
     return sources
+
+
+def _release_message(release: dict) -> dict:
+    banner = render_template("_update_banner.html", update_available=release if release["version"] else None,
+                             can_update=release["can_update"], app_version=VERSION, next_path="/")
+    return dict(release, banner_html=banner)
 
 
 def _export_message(status: dict) -> dict:

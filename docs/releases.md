@@ -13,7 +13,7 @@ Een tag `vX.Y.Z` pushen start de workflow [`.github/workflows/release.yml`](../.
 
 Faalt een stap, dan komt er geen release. Herstel de fout, verwijder de tag (`git tag -d vX.Y.Z` en `git push origin :refs/tags/vX.Y.Z`) en begin opnieuw.
 
-Gebruikers installeren altijd de nieuwste release via de vaste adressen `https://github.com/petersnoek-hu/portflow-coach-dashboard/releases/latest/download/<bestand>` (R3). Het dashboard controleert bij het starten en dagelijks op een nieuwe versie (U1).
+Gebruikers installeren altijd de nieuwste release via de vaste adressen `https://github.com/petersnoek-hu/portflow-coach-dashboard/releases/latest/download/<bestand>` (R3). Het dashboard controleert bij het starten en daarna elk uur op een nieuwe versie (U1), en toont de melding ook op een pagina die al openstaat (U2).
 
 ## Stappenplan
 

@@ -46,7 +46,7 @@ class AppTestCase(unittest.TestCase):
 class TestMessages(AppTestCase):
     def test_snapshot_has_every_kind(self):   # F2, F3, F6
         found = self.changes({})
-        self.assertEqual(set(found), {"portflow", "update", "pull", "export"})
+        self.assertEqual(set(found), {"portflow", "update", "release", "pull", "export"})
         portflow = found["portflow"]
         self.assertIn('id="portflow-status"', portflow["status_html"])
         self.assertIn("refresh_html", portflow)
@@ -65,7 +65,7 @@ class TestMessages(AppTestCase):
 
     def test_a_new_connection_gets_everything_again(self):   # F6
         self.changes({})
-        self.assertEqual(len(self.changes({})), 4)
+        self.assertEqual(len(self.changes({})), 5)
 
     def test_advice_card_of_a_job(self):   # F3
         jobs = self.app.extensions["ai_jobs"]
@@ -96,11 +96,11 @@ class TestStream(AppTestCase):
             chunks = iter(response.response)
             self.assertEqual(next(chunks), b"retry: 2000\n\n")
             keys = set()
-            for _ in range(4):
+            for _ in range(5):
                 chunk = next(chunks).decode()
                 self.assertTrue(chunk.startswith("data: ") and chunk.endswith("\n\n"))
                 keys.add(json.loads(chunk[6:])["key"])
-            self.assertEqual(keys, {"portflow", "update", "pull", "export"})
+            self.assertEqual(keys, {"portflow", "update", "release", "pull", "export"})
         finally:
             response.close()
 

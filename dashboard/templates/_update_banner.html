@@ -1,0 +1,17 @@
+{# Spec 020, U2: the bar for a new version. Also sent over /events (events.py, kind "release"), then
+   app.js fills the "next" field with the path of its own tab. #}
+{% from "_icons.html" import icon %}
+{% if update_available %}
+<div class="update-banner" role="status">
+  {{ icon("info") }}
+  <span>Versie {{ update_available.version }} is beschikbaar (je hebt {{ app_version }}).</span>
+  <a href="{{ url_for('updates.whats_new') }}">Wat is er nieuw</a>
+  {% if can_update %}
+  <form method="post" action="{{ url_for('updates.start_update') }}"><button class="button button-primary button-compact" type="submit">Nu bijwerken</button></form>
+  {% endif %}
+  <form method="post" action="{{ url_for('updates.later') }}">
+    <input type="hidden" name="next" value="{{ next_path }}">
+    <button class="button button-secondary button-compact" type="submit">Later</button>
+  </form>
+</div>
+{% endif %}

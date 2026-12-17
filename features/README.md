@@ -89,7 +89,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 017 | [Student handmatig toevoegen](017-student-handmatig-toevoegen/spec.md) | `klaar` |
 | 018 | [Beroepsrol als onderdeel van het gilde](018-beroepsrol-in-gilde/spec.md) | `klaar` |
 | 019 | [Eenvoudige start: alle gedeelde studenten](019-eenvoudige-start/spec.md) | `klaar` (eerste ronde alleen met nep-Portflow getest; één keuze ter controle) |
-| 020 | [Installatie, releases en bijwerken](020-installatie/spec.md) | `klaar` (U9 handmatig bijwerken gebouwd 2026-12-07; U8 op Windows faalde door de codering van de uitvoer, hersteld 2026-12-07; een echte beta-installatie nog niet geprobeerd) |
+| 020 | [Installatie, releases en bijwerken](020-installatie/spec.md) | `klaar` (U1/U2 elk uur controleren en de balk live tonen, 2026-12-16; U9 handmatig bijwerken gebouwd 2026-12-07; U8 op Windows faalde door de codering van de uitvoer, hersteld 2026-12-07; een echte beta-installatie nog niet geprobeerd) |
 | 021 | [Mezelf als coach of gildemeester instellen](021-mezelf-toewijzen/spec.md) | `klaar` |
 | 022 | [Studentenlijst: inline wijzigen en naar beheer](022-studentenlijst-inline/spec.md) | `klaar` |
 | 023 | [Filters onthouden](023-filters-onthouden/spec.md) | `klaar` |
