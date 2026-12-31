@@ -17,6 +17,24 @@ pub fn name_key(name: &str) -> String {
         .collect()
 }
 
+/// "Anna van der Berg" becomes "AB": the first and the last name, without "van der".
+pub fn initials(name: &str) -> String {
+    const SKIP: [&str; 8] = ["van", "de", "der", "den", "ten", "ter", "te", "het"];
+    let parts = name.split(|c: char| c == '-' || c.is_whitespace());
+    let letters: Vec<char> = parts
+        .filter(|part| !SKIP.contains(&part.to_lowercase().as_str()))
+        .filter_map(|part| part.chars().next())
+        .filter(|letter| letter.is_alphabetic())
+        .collect();
+    let last = letters.iter().skip(1).last();
+    letters
+        .first()
+        .into_iter()
+        .chain(last)
+        .flat_map(|letter| letter.to_uppercase())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -26,5 +44,12 @@ mod tests {
         assert_eq!(normalize_name("  Kevin   BRANDSMA "), "kevin brandsma");
         assert_ne!(normalize_name("André"), normalize_name("Andre"));
         assert_eq!(name_key("André  de Wit"), name_key("andre de wit"));
+    }
+
+    #[test]
+    fn first_and_last_letter() {
+        assert_eq!(initials("Anna van der Berg"), "AB");
+        assert_eq!(initials("Anna"), "A");
+        assert_eq!(initials(""), "");
     }
 }

@@ -10,6 +10,7 @@ use rusqlite::{Connection, Row, params};
 use serde_json::Value;
 
 use crate::Database;
+use crate::database::all;
 
 const FILTERS: &str = "filters_overview";
 const COLUMNS: &str = "overview_visible_columns";
@@ -138,14 +139,6 @@ impl Database {
     fn json(&self, key: &str) -> Option<Value> {
         serde_json::from_str(&self.setting(key)?).ok()
     }
-}
-
-fn all<T>(
-    db: &Connection,
-    sql: &str,
-    read: impl FnMut(&Row) -> rusqlite::Result<T>,
-) -> rusqlite::Result<Vec<T>> {
-    db.prepare(sql)?.query_map([], read)?.collect()
 }
 
 /// The rows of a query, by the student in their first column.

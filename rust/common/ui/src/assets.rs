@@ -28,17 +28,25 @@ pub fn monospace(cx: &App) -> &'static str {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
+    Calendar,
     Eye,
     EyeOff,
+    Flag,
+    Folder,
+    Grid,
     Home,
     Refresh,
     Sliders,
 }
 
 impl Icon {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 9] = [
+        Self::Calendar,
         Self::Eye,
         Self::EyeOff,
+        Self::Flag,
+        Self::Folder,
+        Self::Grid,
         Self::Home,
         Self::Refresh,
         Self::Sliders,
@@ -46,8 +54,12 @@ impl Icon {
 
     fn path(self) -> &'static str {
         match self {
+            Self::Calendar => "icons/calendar.svg",
             Self::Eye => "icons/eye.svg",
             Self::EyeOff => "icons/eye-off.svg",
+            Self::Flag => "icons/flag.svg",
+            Self::Folder => "icons/folder.svg",
+            Self::Grid => "icons/grid.svg",
             Self::Home => "icons/home.svg",
             Self::Refresh => "icons/refresh.svg",
             Self::Sliders => "icons/sliders.svg",
@@ -56,8 +68,12 @@ impl Icon {
 
     fn drawing(self) -> &'static [u8] {
         match self {
+            Self::Calendar => include_bytes!("../assets/icons/calendar.svg"),
             Self::Eye => include_bytes!("../assets/icons/eye.svg"),
             Self::EyeOff => include_bytes!("../assets/icons/eye-off.svg"),
+            Self::Flag => include_bytes!("../assets/icons/flag.svg"),
+            Self::Folder => include_bytes!("../assets/icons/folder.svg"),
+            Self::Grid => include_bytes!("../assets/icons/grid.svg"),
             Self::Home => include_bytes!("../assets/icons/home.svg"),
             Self::Refresh => include_bytes!("../assets/icons/refresh.svg"),
             Self::Sliders => include_bytes!("../assets/icons/sliders.svg"),

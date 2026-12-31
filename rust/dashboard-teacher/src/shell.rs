@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_channel::Receiver;
-use domain::OverviewStore;
+use domain::{ListKind, ManagementStore, OverviewStore};
 use gpui::prelude::*;
 use gpui::{
     App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyBinding, SharedString,
@@ -15,6 +15,7 @@ use sync::{Fetcher, Scope};
 use ui::{FONT, Icon, Popover, icon, monospace, theme, tooltip};
 
 use crate::connection_panel::{ConnectionPanel, TASKBAR, dot_colour};
+use crate::management_page::{self, ListChanged, ManagementPage};
 use crate::overview_page::{OverviewPage, automatic_scope};
 use crate::settings_page::{PeriodChanged, SettingsPage};
 
@@ -34,16 +35,22 @@ pub fn bind_keys(cx: &mut App) {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     Overview,
+    Management(ListKind),
     Settings,
 }
 
 impl Page {
-    /// In the order of the sidebar.
-    const ALL: [Self; 2] = [Self::Overview, Self::Settings];
+    /// Under "Beheer", in this order.
+    const MANAGEMENT: [Self; 3] = [
+        Self::Management(ListKind::Semesters),
+        Self::Management(ListKind::Guilds),
+        Self::Management(ListKind::Squads),
+    ];
 
     fn title(self) -> &'static str {
         match self {
             Self::Overview => "Overzicht",
+            Self::Management(kind) => management_page::title(kind),
             Self::Settings => "Instellingen",
         }
     }
@@ -51,6 +58,9 @@ impl Page {
     fn icon(self) -> Icon {
         match self {
             Self::Overview => Icon::Home,
+            Self::Management(ListKind::Semesters) => Icon::Calendar,
+            Self::Management(ListKind::Guilds) => Icon::Flag,
+            Self::Management(ListKind::Squads) => Icon::Folder,
             Self::Settings => Icon::Sliders,
         }
     }
@@ -64,6 +74,9 @@ pub struct Shell {
     page: Page,
     panel: Entity<ConnectionPanel>,
     overview: Entity<OverviewPage>,
+    management: Entity<ManagementPage>,
+    /// The pages under "Beheer" are in sight.
+    is_management_open: bool,
     settings: Entity<SettingsPage>,
     focus: FocusHandle,
     monospace: &'static str,
@@ -71,7 +84,7 @@ pub struct Shell {
 
 impl Shell {
     pub fn new(
-        store: Arc<dyn OverviewStore>,
+        store: Arc<impl OverviewStore + ManagementStore + 'static>,
         connection: Connection,
         fetcher: Fetcher,
         changes: Receiver<()>,
@@ -108,6 +121,13 @@ impl Shell {
             this.overview.update(cx, OverviewPage::reload);
         })
         .detach();
+        let management = cx.new(|cx| ManagementPage::new(store.clone(), cx));
+        cx.subscribe(&management, |this, _, _: &ListChanged, cx| {
+            this.overview.update(cx, OverviewPage::reload);
+        })
+        .detach();
+        // The top bar shows which part of the page is open.
+        cx.observe(&management, |_, _, cx| cx.notify()).detach();
         // Shortcuts only work on the way to what has the focus.
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
@@ -117,6 +137,8 @@ impl Shell {
             page: Page::Overview,
             panel: cx.new(|cx| ConnectionPanel::new(connection.clone(), cx)),
             overview: cx.new(|cx| OverviewPage::new(store, cx)),
+            management,
+            is_management_open: false,
             settings,
             connection,
             fetcher,
@@ -128,6 +150,7 @@ impl Shell {
     fn reload(&mut self, cx: &mut Context<Self>) {
         self.reload_status(cx);
         self.overview.update(cx, OverviewPage::reload);
+        self.management.update(cx, ManagementPage::reload);
     }
 
     fn reload_status(&mut self, cx: &mut Context<Self>) {
@@ -140,6 +163,11 @@ impl Shell {
 
     fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
+        if let Page::Management(kind) = page {
+            self.is_management_open = true;
+            self.management
+                .update(cx, |management, cx| management.open(kind, cx));
+        }
         cx.notify();
     }
 
@@ -153,7 +181,7 @@ impl Shell {
     fn refresh(&mut self, full: bool, cx: &mut Context<Self>) {
         let on_screen = match self.page {
             Page::Overview => self.overview.read(cx).students_on_screen(),
-            Page::Settings => None,
+            Page::Management(_) | Page::Settings => None,
         };
         let scope = on_screen.map_or(Scope::Everyone, Scope::Screen);
         self.fetcher.start(scope, full);
@@ -180,32 +208,28 @@ impl Shell {
                     .text_color(theme::sidebar_muted())
                     .child("coach dashboard"),
             );
-        let items = Page::ALL.map(|page| {
-            let is_active = page == self.page;
-            let colour = if is_active {
-                theme::sidebar_text_strong()
-            } else {
-                theme::sidebar_text()
-            };
-            div()
-                .id(page.title())
-                .debug_selector(|| page.title().into())
-                .mb(px(4.))
-                .px(px(12.))
-                .py(px(10.))
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .rounded(px(8.))
-                .text_size(px(16.))
-                .text_color(colour)
-                .cursor_pointer()
-                .when(is_active, |item| item.bg(theme::sidebar_active()))
-                .hover(|style| style.bg(theme::sidebar_active()))
-                .child(icon(page.icon(), px(20.)).text_color(colour))
-                .child(page.title())
+        let item = |page: Page, cx: &mut Context<Self>| {
+            menu_item(page.title(), page.icon(), page == self.page)
                 .on_click(cx.listener(move |this, _, _, cx| this.open(page, cx)))
+        };
+        let arrow = if self.is_management_open {
+            "▾"
+        } else {
+            "▸"
+        };
+        let management = menu_item("Beheer", Icon::Grid, false)
+            .child(div().flex_1())
+            .child(arrow)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.is_management_open = !this.is_management_open;
+                cx.notify();
+            }));
+        let pages = self.is_management_open.then(|| {
+            let pages = Page::MANAGEMENT.map(|page| item(page, cx));
+            div().pl(px(16.)).children(pages)
         });
+        let overview = item(Page::Overview, cx);
+        let settings = item(Page::Settings, cx);
         div()
             .w(px(260.))
             .h_full()
@@ -214,7 +238,10 @@ impl Shell {
             .pt(px(28.))
             .bg(theme::sidebar())
             .child(wordmark)
-            .children(items)
+            .child(overview)
+            .child(management)
+            .children(pages)
+            .child(settings)
     }
 
     fn top_bar(&self, width: gpui::Pixels, cx: &mut Context<Self>) -> Div {
@@ -224,7 +251,7 @@ impl Shell {
             .truncate()
             .text_size(px(22.))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(self.page.title());
+            .child(self.title(cx));
         let avatar = div()
             .size(px(40.))
             .flex_none()
@@ -253,6 +280,17 @@ impl Shell {
             .when(!self.status.user_initials.is_empty(), |bar| {
                 bar.child(avatar)
             })
+    }
+
+    /// "Beheer › Gildes › Gilde bewerken" (spec 002, F8).
+    fn title(&self, cx: &Context<Self>) -> SharedString {
+        let title = self.page.title();
+        let Page::Management(_) = self.page else {
+            return title.into();
+        };
+        let path = ["Beheer", title].into_iter();
+        let path: Vec<_> = path.chain(self.management.read(cx).subpage()).collect();
+        path.join(" › ").into()
     }
 
     fn portflow_button(&self, width: gpui::Pixels) -> Popover {
@@ -316,6 +354,31 @@ impl Shell {
     }
 }
 
+fn menu_item(name: &'static str, picture: Icon, is_active: bool) -> Stateful<Div> {
+    let colour = if is_active {
+        theme::sidebar_text_strong()
+    } else {
+        theme::sidebar_text()
+    };
+    div()
+        .id(name)
+        .debug_selector(|| name.into())
+        .mb(px(4.))
+        .px(px(12.))
+        .py(px(10.))
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .rounded(px(8.))
+        .text_size(px(16.))
+        .text_color(colour)
+        .cursor_pointer()
+        .when(is_active, |item| item.bg(theme::sidebar_active()))
+        .hover(|style| style.bg(theme::sidebar_active()))
+        .child(icon(picture, px(20.)).text_color(colour))
+        .child(name)
+}
+
 /// The two buttons in the top bar have the same size (spec 002, F23).
 fn top_button(name: &'static str, width: gpui::Pixels) -> Stateful<Div> {
     div()
@@ -370,6 +433,7 @@ impl Render for Shell {
         let button_width = if is_wide { px(260.) } else { px(200.) };
         let page = match self.page {
             Page::Overview => self.overview.clone().into_any_element(),
+            Page::Management(_) => self.management.clone().into_any_element(),
             Page::Settings => self.settings.clone().into_any_element(),
         };
         let main = div()

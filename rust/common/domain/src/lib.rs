@@ -2,6 +2,7 @@
 
 mod connection;
 mod fetch;
+mod management;
 mod names;
 mod overview;
 mod period;
@@ -16,7 +17,11 @@ pub use fetch::{
     PortflowStudents, ReceivedRequest, RequestResults, Review, ReviewRequest, SharedStudent,
     StudentStore, TrackedStudent, is_behind, moment,
 };
-pub use names::{name_key, normalize_name};
+pub use management::{
+    Count, DEFAULT_GUILD_COLOUR, GuildDetails, ListItem, ListKind, ListedStudent, Lists,
+    ManagementStore, Phase, Semester, SquadDetails, Stored, default_display_name, open_ict,
+};
+pub use names::{initials, name_key, normalize_name};
 pub use overview::{
     Choice, Column, CustomColumn, Filters, Group, Grouping, Guild, Overview, OverviewStore, Person,
     Sort, SortKey, Squad, StudentGuild, StudentRow, Who,

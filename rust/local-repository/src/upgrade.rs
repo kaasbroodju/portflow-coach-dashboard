@@ -3,12 +3,10 @@
 //! There are no numbered migrations: it looks at what is missing. `schema.sql` is the one of
 //! `dashboard/db.py`, as long as both apps exist.
 
-use domain::StoreError;
+use domain::{DEFAULT_GUILD_COLOUR, ListItem, ListKind, StoreError, open_ict};
 use rusqlite::{Connection, Transaction, params};
 
 const SCHEMA: &str = include_str!("schema.sql");
-const GUILDS: &str = include_str!("../../../docs/gildes-openict.md");
-const DEFAULT_GUILD_COLOUR: &str = "#909DB9";
 
 /// Columns that came after their table was first released.
 const ADDED_COLUMNS: &[(&str, &str, &str)] = &[
@@ -154,21 +152,14 @@ fn add_duaal(db: &Transaction) -> rusqlite::Result<()> {
 
 /// Spec 048, F2: guilds that still have the standard colour get the one of LEF.
 fn colour_guilds(db: &Transaction) -> rusqlite::Result<()> {
-    for (code, colour) in guild_colours() {
+    for item in open_ict(ListKind::Guilds) {
+        let ListItem::Guild(guild) = item else {
+            continue;
+        };
         db.execute(
             "UPDATE guilds SET color = ?1 WHERE upper(code) = ?2 AND upper(color) = ?3",
-            params![colour, code, DEFAULT_GUILD_COLOUR],
+            params![guild.colour, guild.code, DEFAULT_GUILD_COLOUR],
         )?;
     }
     Ok(())
-}
-
-/// Code and colour from the table in docs/gildes-openict.md, the one source.
-fn guild_colours() -> impl Iterator<Item = (&'static str, &'static str)> {
-    GUILDS.lines().filter_map(|line| {
-        let mut cells = line.strip_prefix('|')?.split('|').map(str::trim);
-        let code = cells.next()?.strip_prefix("**")?.strip_suffix("**")?;
-        let colour = cells.nth(2)?.trim_matches('`');
-        colour.starts_with('#').then_some((code, colour))
-    })
 }

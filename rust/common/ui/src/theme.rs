@@ -102,6 +102,48 @@ pub fn stored(colour: &str) -> Option<Rgba> {
     u32::from_str_radix(number, 16).ok().map(rgb)
 }
 
+/// White or dark text on a colour that the user chose, whichever is easier to read (spec 048, F4).
+pub fn readable_on(background: Rgba) -> Rgba {
+    fn luminance(colour: Rgba) -> f32 {
+        let part = |c: f32| {
+            if c <= 0.03928 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * part(colour.r) + 0.7152 * part(colour.g) + 0.0722 * part(colour.b)
+    }
+    let dark = rgb(0x1f1f1f);
+    let luminance_behind = luminance(background) + 0.05;
+    let on_white = 1.05 / luminance_behind;
+    let on_dark = luminance_behind / (luminance(dark) + 0.05);
+    if on_white >= on_dark {
+        rgb(0xffffff)
+    } else {
+        dark
+    }
+}
+
+/// The number of a semester.
+pub fn phase(phase: domain::Phase) -> Rgba {
+    match phase {
+        domain::Phase::Propaedeutic => rgb(0x5b76a8),
+        domain::Phase::Main => rgb(0x4f6f62),
+        domain::Phase::Graduation => rgb(0x7d6ba8),
+    }
+}
+
+/// Behind the first letters of a squad or a person.
+pub fn initials() -> Label {
+    label(0xe4e7e2, 0x3d4a45)
+}
+
+/// A count that the user may want to do something about.
+pub fn attention() -> Rgba {
+    rgb(0xb56a1f)
+}
+
 /// The LEF categories, above the columns of the skills.
 pub fn category(category: domain::Category) -> Rgba {
     match category {
@@ -172,4 +214,23 @@ pub fn assessment() -> Label {
 /// A cell of which the user turned the colour off (spec 001, F23).
 pub fn plain() -> Label {
     label(0xffffff, 0x000000)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_on_a_guild_colour() {
+        let on = |colour| readable_on(stored(colour).unwrap());
+        let (white, dark) = (rgb(0xffffff), rgb(0x1f1f1f));
+        // CI and the standard colour.
+        assert_eq!((on("#59C759"), on("#909DB9")), (dark, dark));
+        let others = [
+            "#880E4F", "#9A7300", "#085308", "#D35400", "#B71C1C", "#4B0082", "#8950C7", "#001F3F",
+        ];
+        for colour in others {
+            assert_eq!(on(colour), white, "{colour}");
+        }
+    }
 }

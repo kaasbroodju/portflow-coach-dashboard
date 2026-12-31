@@ -5,11 +5,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use domain::{
-    ConnectionStore, FeedbackItem, FetchError, Fetched, Goal, Kind, OverviewStore, Ownership,
-    Period, PortflowAccount, PortflowStudents, ReceivedRequest, RequestResults, Review,
-    ReviewRequest, Settings, SharedStudent, StudentStore, Token, TokenCheck,
+    ConnectionStore, FeedbackItem, FetchError, Fetched, Goal, Kind, Lists, ManagementStore,
+    OverviewStore, Ownership, Period, PortflowAccount, PortflowStudents, ReceivedRequest,
+    RequestResults, Review, ReviewRequest, Settings, SharedStudent, StudentStore, Token,
+    TokenCheck,
 };
-use gpui::{ClipboardItem, Modifiers, TestAppContext, VisualTestContext};
+use gpui::{
+    ClipboardItem, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
+    px,
+};
 use jiff::Timestamp;
 use local_repository::Database;
 use login::{Browser, CaptureRequest, Captured, LoginBrowser, LoginError, LoginErrorKind};
@@ -466,4 +470,133 @@ fn refreshing_by_itself_follows_the_filters(cx: &mut TestAppContext) {
         "Evaluaties automatisch verversen zolang het dashboard open is",
     );
     assert!(!AutoRefresh::load(&own).on);
+}
+
+fn lists(data: &Path) -> Lists {
+    own_database(data).lists().unwrap()
+}
+
+#[gpui::test]
+fn adds_the_open_ict_lists(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    assert!(cx.debug_bounds("Gildes").is_none(), "Beheer is closed");
+    click(cx, "Beheer");
+    for (page, add, preset) in [
+        (
+            "Semesters",
+            "+ Semester toevoegen",
+            "Open-ICT-semesters toevoegen",
+        ),
+        ("Gildes", "+ Gilde toevoegen", "Open-ICT-gildes toevoegen"),
+        (
+            "Projecten",
+            "+ Project toevoegen",
+            "Open-ICT-projecten (sept 2026) toevoegen",
+        ),
+    ] {
+        click(cx, page);
+        assert!(cx.debug_bounds("nothing").is_some(), "{page}");
+        click(cx, add);
+        click(cx, preset);
+        assert!(cx.debug_bounds("note").is_some(), "{page}");
+        assert!(cx.debug_bounds("nothing").is_none(), "{page}");
+    }
+    let lists = lists(data.path());
+    let counts = [
+        lists.semesters.len(),
+        lists.guilds.len(),
+        lists.squads.len(),
+    ];
+    assert_eq!(counts, [8, 9, 19]);
+}
+
+#[gpui::test]
+fn makes_changes_and_deletes_a_guild(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    click(cx, "Beheer");
+    click(cx, "Gildes");
+    click(cx, "+ Gilde toevoegen");
+    click(cx, "Gilde aanmaken");
+    click(cx, "bijvoorbeeld FE of BIT");
+    cx.simulate_input("fe");
+    click(cx, "bijvoorbeeld Front-end gilde");
+    cx.simulate_input("Front-end gilde");
+    click(cx, "Opslaan");
+    assert!(cx.debug_bounds("problem").is_some(), "the role is missing");
+    assert!(lists(data.path()).guilds.is_empty());
+    click(cx, "bijvoorbeeld Front-end developer");
+    cx.simulate_input("Front-end developer");
+    click(cx, "#D35400");
+    click(cx, "Opslaan");
+    let guild = lists(data.path()).guilds[0].item.clone();
+    let shown = (&*guild.code, &*guild.name, &*guild.colour);
+    assert_eq!(shown, ("FE", "Front-end gilde", "#D35400"));
+
+    click(cx, "Bewerken FE");
+    click(cx, "bijvoorbeeld Front-end gilde");
+    cx.simulate_keystrokes("secondary-a");
+    cx.simulate_input("Gilde front-end");
+    click(cx, "Opslaan");
+    assert_eq!(lists(data.path()).guilds[0].item.name, "Gilde front-end");
+
+    click(cx, "Verwijderen FE");
+    assert!(cx.debug_bounds("confirmation").is_some());
+    click(cx, "Annuleren");
+    assert!(cx.debug_bounds("confirmation").is_none());
+    assert_eq!(lists(data.path()).guilds.len(), 1);
+    click(cx, "Verwijderen FE");
+    click(cx, "Definitief verwijderen");
+    assert!(lists(data.path()).guilds.is_empty());
+}
+
+#[gpui::test]
+fn the_display_name_follows_until_the_user_changes_it(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    click(cx, "Beheer");
+    click(cx, "Projecten");
+    let display_name = "Opdrachtgever - Projectnaam (nummer)";
+    let ways = ["+ Project toevoegen", "one-more"];
+    for (add, own_name) in ways.into_iter().zip([None, Some("Eigen naam")]) {
+        click(cx, add);
+        click(cx, "Project aanmaken");
+        click(cx, "naam van het project");
+        cx.simulate_input("Spel");
+        if let Some(name) = own_name {
+            click(cx, display_name);
+            cx.simulate_keystrokes("secondary-a");
+            cx.simulate_input(name);
+        }
+        click(cx, "naam van de opdrachtgever");
+        cx.simulate_input("Acme");
+        cx.run_until_parked();
+        click(cx, "Opslaan");
+    }
+    let squads = lists(data.path()).squads;
+    let names: Vec<_> = squads.iter().map(|s| &*s.item.display_name).collect();
+    assert_eq!(names, ["Acme - Spel", "Eigen naam"]);
+}
+
+#[gpui::test]
+fn the_question_before_deleting_is_in_sight(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    click(cx, "Beheer");
+    click(cx, "Semesters");
+    click(cx, "+ Semester toevoegen");
+    click(cx, "Open-ICT-semesters toevoegen");
+    let place = cx.debug_bounds("Bewerken Semester 1").unwrap().center();
+    cx.simulate_event(ScrollEvent {
+        position: place,
+        delta: ScrollDelta::Pixels(point(px(0.), px(-5000.))),
+        ..ScrollEvent::default()
+    });
+    cx.run_until_parked();
+    let scrolled = cx.debug_bounds("Bewerken Semester 1").unwrap().center();
+    assert!(scrolled.y < place.y, "{scrolled:?}");
+    click(cx, "Verwijderen Semester 8");
+    let question = cx.debug_bounds("confirmation").unwrap();
+    assert!(question.top() > px(76.), "below the top bar: {question:?}");
 }

@@ -11,13 +11,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use domain::{ConnectionStore, Ownership, PortflowAccount, Session, StoreError, Token, TokenCheck};
+use domain::{
+    ConnectionStore, Ownership, PortflowAccount, Session, StoreError, Token, TokenCheck, initials,
+};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::browser::{self, Browser, CaptureRequest, Captured, LoginBrowser};
 use crate::browser::{LoginError, LoginErrorKind, Window};
-use crate::text::{initials, local_time, remaining};
+use crate::text::{local_time, remaining};
 use crate::token::{expires_at, looks_like_token};
 
 const REFRESH_BEFORE: SignedDuration = SignedDuration::from_hours(1); // F7
