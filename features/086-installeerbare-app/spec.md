@@ -65,3 +65,4 @@ Geen.
 - 2026-12-22 – omvang akkoord (F1–F4); gebruik op een telefoon is niet gevraagd. In bouw
 - 2026-12-22 – gebouwd (`dashboard/pwa.py`, `tests/test_pwa.py`). F3 en F4 gecontroleerd in headless Chrome, die ook geen installatiefouten meldt. F1 en F2 nog met de hand controleren: echt installeren in Chrome of Edge en in Safari
 - 2026-12-31 – hernummerd van 083 naar 086: upstream gebruikt 083 voor "Eigen periode per student"
+- 2026-12-31 – de gebruiker laat de PWA vervallen: het eigen venster van de Rust-app komt ervoor in de plaats ([spec 085](../085-rust-gpui/spec.md)). De code blijft in de Python-app tot die in zijn geheel weggaat

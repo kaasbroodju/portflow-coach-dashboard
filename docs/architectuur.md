@@ -24,6 +24,15 @@ Een dashboard voor coaches en gildemeesters dat de Portflow-voortgang van groepe
 | AI-overzicht met Claude | **anthropic** (officiële SDK van Anthropic), model `claude-opus-5-5` | Gekozen door de gebruiker: foutafhandeling, stoppen en nieuwe API-versies zitten erin; alleen gebruikt als de gebruiker Claude instelt ([spec 040](../features/040-ai-advies-niveau/spec.md), F13–F17) |
 | Draaien | **Lokaal op de laptop** van de gebruiker, te openen via localhost | Elke coach heeft eigen gegevens; geen gedeelde server nodig |
 
+### Rust-versie (in opbouw)
+
+De app wordt per spec vertaald naar Rust met een eigen venster ([spec 085](../features/085-rust-gpui/spec.md)). De code staat in `rust/`; starten en testen gaat met `make`. Tot alles over is, geldt voor gebruikers de tabel hierboven. Modules en geplande dependencies staan in die spec; nu in gebruik:
+
+| Onderdeel | Keuze | Reden |
+|---|---|---|
+| Venster en tekenen | **gpui**, **gpui_platform** | Gekozen door de gebruiker; tests draaien zonder scherm |
+| JSON | **serde_json** | De standaardbibliotheek van Rust kan geen JSON lezen |
+
 ## Afspraken voor de code
 
 - **Zo weinig mogelijk dependencies.** Een nieuwe dependency alleen als de standaardbibliotheek het redelijkerwijs niet kan; leg de reden vast in de tabel hierboven.

@@ -1,0 +1,162 @@
+# 085 – Dashboard in Rust met GPUI
+
+**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
+**Laatst bijgewerkt:** 2026-12-31
+
+## Doel
+
+Als **beheerder** van het dashboard wil ik de Python-webapp vertalen naar een Rust-programma met een eigen venster (GPUI), opgedeeld in modules, zodat er naast de editie voor coaches en gildemeesters ook een **studenteneditie** kan komen op dezelfde basis.
+
+Voor coaches en gildemeesters blijft de werking gelijk: de bestaande specs blijven gelden. Deze spec beschrijft alleen de ombouw zelf: modules, volgorde, gegevens en wat er tijdens de overgang gebeurt.
+
+## Gebruikers
+
+- [x] Coach
+- [x] Gildemeester
+- [x] Student (alleen een startpunt, F9)
+
+## Betrokken begrippen
+
+Alle begrippen uit [begrippen.md](../../docs/begrippen.md); er komen geen domeinregels bij. "Docent" (*teacher*) in de modulenaam staat voor coach en gildemeester samen.
+
+## Al besloten door de gebruiker
+
+| Onderwerp | Keuze |
+|---|---|
+| Techniek | GPUI voor het venster, reqwest voor de Portflow API |
+| Modules | Dashboard-teacher (met een Ollama-agent als submodule), Dashboard-student, Local-repository, Remote-repository, Common |
+| Database | SQLite blijft; geen MySQL |
+| Overgang | De Python-app blijft werken tot alles over is; weghalen is een aparte stap |
+| Volgorde | Per spec, van belangrijk naar minder belangrijk; per spec eerst de tests, dan de functie |
+| Inloggen | Via een browser, met dezelfde stappen als nu |
+| Vaardigheden | Voor nu de vaste tien uit LEF. Afstuderen heeft andere; `domain` krijgt daarom overal de lijst mee in plaats van hem vast in te bouwen |
+| PWA (spec 086) | Vervalt; het eigen venster komt ervoor in de plaats |
+| Plek van de code | In deze repository, naast `dashboard/` |
+| Ontwikkelomgeving | Een `Makefile` en een `shell.nix` (NixOS) |
+
+
+## Functionele eisen
+
+- [x] **F1 – Modules met vaste grenzen.** De code staat in de modules uit *Technische eisen*. Alleen de dashboards en `common/ui` kennen GPUI, alleen `local-repository` kent SQL, en alleen `remote-repository` roept de Portflow API aan.
+  - *Acceptatie:* een test leest de afhankelijkheden van alle modules en faalt als een module iets gebruikt wat niet mag.
+- [ ] **F2 – Eén opdracht per taak.** `make` toont de beschikbare taken; er zijn in elk geval taken om de docenteneditie te starten, de studenteneditie te starten, te testen en alles te controleren (opmaak, clippy, tests).
+  - *Acceptatie:* op NixOS werken de taken binnen `nix-shell`, zonder dat er iets anders geïnstalleerd is. Op Ubuntu noemt de `Makefile` de benodigde systeempakketten.
+- [x] **F3 – Tests zonder scherm.** Alle automatische tests draaien zonder beeldscherm, zonder internet en zonder echte gegevens.
+  - *Acceptatie:* `make test` slaagt met `DISPLAY` en `WAYLAND_DISPLAY` leeg.
+- [ ] **F4 – Bestaande gegevens.** De Rust-app opent een database van de Python-app en brengt oudere versies bij, zonder gegevensverlies. Tijdens de overgang werkt hij op een **eigen kopie**: de database van de Python-app wordt alleen gelezen.
+  - *Acceptatie:* elke database in `tests/old_databases/` is te openen en heeft daarna dezelfde tabellen, kolommen, indexen en triggers als een nieuwe database.
+  - *Acceptatie:* na gebruik van de Rust-app is het databasebestand van de Python-app byte voor byte gelijk.
+- [ ] **F5 – Inloggen zoals nu.** Inloggen, verversen, de inlogbrowser die open blijft en een token plakken werken zoals in [spec 003](../003-portflow-verbinden/spec.md), [spec 045](../045-browserkeuze/spec.md) en [spec 074](../074-naar-portflow/spec.md), met Chrome, Edge en Firefox.
+  - *Acceptatie:* alle toestanden en overgangen uit spec 003 zijn getest met een nagemaakte browser; de gebruiker controleert het echte inloggen per browser met de hand.
+- [ ] **F6 – Token beschermd.** De regels voor het token uit [architectuur.md](../../docs/architectuur.md#privacy) gelden onverkort.
+  - *Acceptatie:* tests tonen aan dat een verzoek met token geen doorverwijzing volgt, alleen naar `portfolio.drieam.app` gaat, en dat het token niet in logregels, foutmeldingen of reservekopieën staat.
+- [ ] **F7 – Schrijven naar Portflow blijft begrensd.** De Rust-app schrijft alleen wat de Python-app ook mag schrijven, met dezelfde bevestigingen ([architectuur.md](../../docs/architectuur.md#portflow-api)).
+  - *Acceptatie:* `remote-repository` heeft geen algemene functie om te schrijven, alleen een aparte functie per toegestane actie.
+- [ ] **F8 – Spec voor spec over.** Een spec is over als de bestaande tests ervan zijn vertaald, de Rust-versie eraan voldoet en de gebruiker hem heeft bekeken. De stand staat in de tabel *Volgorde*.
+  - *Acceptatie:* bij elke overgezette spec staat welke Python-tests zijn vertaald en welke bewust niet, met de reden.
+- [ ] **F9 – Startpunt studenteneditie.** De studenteneditie is een eigen programma dat start, een leeg beginscherm toont en `common`, `local-repository` en `remote-repository` gebruikt.
+  - *Acceptatie:* het programma bouwt zonder code uit `dashboard-teacher`.
+- [ ] **F10 – De Python-app blijft werken.** De ombouw verandert niets aan de Python-app, zijn tests en zijn releases.
+  - *Acceptatie:* `python -m unittest` slaagt na elke stap, en de installatiescripts installeren nog steeds de Python-app.
+
+### Buiten scope
+
+- De functies van de studenteneditie. De gebruiker werkt de lijst nog uit; richting: eigen voortgang bekijken, evaluaties voorbereiden, schrijven naar Portflow. Die krijgen eigen specs.
+- De Python-app verwijderen: aparte stap, na akkoord van de gebruiker.
+- MySQL of een gedeelde server.
+- Nieuwe functies voor coaches en gildemeesters.
+
+## Volgorde
+
+Elke fase levert een bruikbaar programma op. Binnen een fase geldt de volgorde in de tabel.
+
+| Fase | Specs | Daarna kan de gebruiker |
+|---|---|---|
+| 0. Basis | F1–F3 van deze spec | een leeg venster openen op NixOS |
+| 1. Verbinden en Overzicht | 002, 003, 045, 005, 041, 047, 019, 001, 063 | inloggen, ophalen en de voortgang zien |
+| 2. Beheer | 009, 018, 008, 012, 006, 007, 021, 016, 010, 022, 011, 083, 017, 004, 015, 013, 024, 025, 026, 049, 072, 027 | studenten en lijsten beheren |
+| 3. Beoordelen | 030, 046, 052, 039, 037, 059, 032, 034, 035, 043, 036, 038, 055, 078, 073, 074, 080 | evaluaties lezen, invullen en versturen |
+| 4. AI | 040, 067, 064, 075, 042, 050, 070 | een AI-overzicht maken |
+| 5. Weergave | 029, 056, 057, 051, 084, 023, 028, 065, 066, 068, 082, 044, 048, 062, 033, 060, 061, 069, 053 | alles tonen en indelen zoals nu |
+| 6. Overig | 058, 071, 054, 031, 014, 077, 020 | overstappen van de Python-app |
+| Later | 076, 079, 081 (sets van vaardigheden) | – |
+| Vervalt | 086 (PWA) | – |
+
+Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van de ene app niet in de andere.
+
+## Schermen
+
+De bestaande ontwerpen en [design-system.md](../../docs/design-system.md) blijven gelden; er is geen nieuw ontwerp. Wat in een eigen venster anders moet dan in een browser, komt in de spec van die functie, vóór de bouw.
+
+## Data
+
+- **Bron:** dezelfde als nu: de Portflow API en de lokale database ([gegevensmodel.md](../../docs/gegevensmodel.md)).
+- **Verversen:** ongewijzigd ([architectuur.md](../../docs/architectuur.md#verversen)).
+- **Privacy:** ongewijzigd. De kopie van de database (F4) bevat dezelfde studentgegevens: hij staat buiten de repository, met rechten `600` en zonder token, dus de gebruiker logt in de Rust-app één keer opnieuw in.
+
+## Technische eisen
+
+### Modules
+
+De Rust-code staat in deze repository in een eigen map `rust/`, met daarin een eigen `Cargo.toml`, zodat de hoofdmap overzichtelijk blijft zolang beide versies bestaan.
+
+| Map | Inhoud | Mag gebruiken |
+|---|---|---|
+| `common/domain` | Begrippen, vaardigheden, voortgangsregels; geen venster, SQL of HTTP | – |
+| `common/login` | Browsers vinden en besturen, token opvangen, toestanden van de verbinding | `domain` |
+| `common/sync` | Ophaalronde: wat ophalen, overslaan en opnieuw proberen | `domain` |
+| `common/ui` | Kleuren, lettertype en gedeelde onderdelen in GPUI | `domain` |
+| `local-repository` | SQLite: tabellen, bijwerken van oude versies, alle queries | `domain` |
+| `remote-repository` | Portflow API met reqwest | `domain` |
+| `dashboard-teacher` | Programma voor coach en gildemeester | alles hierboven, `ollama-agent` |
+| `dashboard-teacher/ollama-agent` | AI-overzicht via Ollama; geen venster | `domain` |
+| `dashboard-student` | Programma voor de student | alles hierboven, behalve `dashboard-teacher` en `ollama-agent` |
+
+- `domain` beschrijft in traits wat de opslag en Portflow moeten kunnen; `local-repository` en `remote-repository` vullen die in. Zo zijn `login` en `sync` te testen zonder database of internet, en kan er later een andere database achter.
+- De voortgangsregels staan op één plek, in `domain`.
+- Netwerk en database draaien buiten de tekendraad, zodat het venster blijft reageren.
+
+### Dependencies
+
+| Crate | Waarvoor |
+|---|---|
+| `gpui`, `gpui_platform` | Venster en tekenen |
+| `reqwest` | HTTP naar Portflow en Ollama |
+| `rusqlite` (met meegeleverde SQLite) | Database |
+| `tungstenite` | Browsers besturen: Chrome en Edge via het Chrome DevTools Protocol (vervangt Playwright), Firefox via WebDriver BiDi zoals nu |
+| `serde_json` | JSON |
+| `hayro` (fase 3) | Pdf-pagina's als afbeelding tekenen, in het venster; zuiver Rust. `gpui-pdf` past niet: die bouwt op `gpui-pre`, een andere versie van GPUI |
+
+Elke volgende dependency komt met reden in [architectuur.md](../../docs/architectuur.md#techstack). Die tabel wordt pas aangepast als deze spec is goedgekeurd.
+
+### Bouwproef (2026-12-31)
+
+Op Ubuntu 26.04 met Rust 1.101 bouwen gpui 0.3.0, reqwest 0.13.6, rusqlite 0.44.0 en tungstenite 0.30.0 samen. Een GPUI-test en een HTTP-test slaagden zonder scherm. Zonder `libfontconfig-dev` lukte dat alleen met `RUST_FONTCONFIG_DLOPEN=1`. **Nog niet bewezen:** een venster openen, bouwen op NixOS, macOS en Windows, en een browser besturen vanuit Rust.
+
+### Grootste risico's
+
+- **Inloggen zonder Playwright.** Portflow draait in een frame binnen Canvas; het token moet uit de verzoeken van dat frame komen. Daarom komt dit meteen in fase 1.
+- **HTML uit Portflow.** Teksten van evaluaties en bewijsstukken zijn HTML; GPUI toont geen HTML. Er is een eigen weergave nodig voor de eenvoudige opmaak die het dashboard nu al overhoudt na het opschonen.
+- **Verspreide SQL.** De queries staan nu in vrijwel alle Python-modules en verhuizen naar één module.
+
+## Open vragen
+
+Te beantwoorden vóór de fase waarin ze spelen:
+
+- [ ] **1. Dashboardbrowser (fase 1, spec 045).** Voorstel: de keuze in welke browser het dashboard opent, vervalt; de keuze van de inlogbrowser blijft. Akkoord?
+- [ ] **2. Lettertype (fase 1, spec 002).** DM Sans staat hier als `woff2`, een formaat voor browsers. Voor GPUI is waarschijnlijk hetzelfde lettertype als `ttf` nodig.
+- [x] **3. Video (fase 3, spec 038).** Eerst openen in het standaardprogramma van de computer (akkoord 2026-12-31). `gpui-mpv` past bij deze GPUI-versie, maar is heel nieuw (0.1.1) en heeft mpv nodig op elke computer.
+- [ ] **4. Claude (fase 4, spec 040).** De Python-app gebruikt de SDK van Anthropic. Voorstel: in Rust rechtstreeks de API aanroepen met `reqwest`. Of vervalt Claude en blijft alleen Ollama?
+- [ ] **5. Installeren en bijwerken (fase 6, spec 020).** Hoe krijgen gebruikers op macOS en Windows het programma, en hoe voorkomen we de waarschuwing voor niet-ondertekende programma's?
+- [x] **6. Aantal vermogens bij afstuderen.** Vijf (LU1–LU5), zoals in [leeruitkomsten-afstuderen.md](../../docs/leeruitkomsten-afstuderen.md#overzicht).
+
+Beantwoord op 2026-12-31: vaste tien vaardigheden, eerst samenvoegen met upstream, fasen en modules (Beheer naar fase 2), pdf in het venster.
+
+## Logboek
+
+- 2026-12-31 – spec aangemaakt op verzoek van de gebruiker; bouwproef toegevoegd
+- 2026-12-31 – plek van de code vastgelegd; open vragen 1 en 2 ingevuld na vergelijking met upstream
+- 2026-12-31 – vragen beantwoord door de gebruiker; Beheer naar fase 2, PWA vervalt, pdf in het venster met een crate
+- 2026-12-31 – upstream main samengevoegd (spec 002 F19–F24 en spec 083); in bouw, fase 0
+- 2026-12-31 – fase 0 gebouwd: `rust/`, `Makefile`, `shell.nix`. F1 en F3 gecontroleerd op Ubuntu (`make check`, met `RUST_FONTCONFIG_DLOPEN=1`). F2 nog open: `nix-shell` en het echte venster zijn niet geprobeerd; op de bouwcomputer ontbreken `libxcb`, `libxkbcommon` en `libxkbcommon-x11` om te linken
+- 2026-12-31 – fase 0 akkoord; vragen 3 en 6 beantwoord

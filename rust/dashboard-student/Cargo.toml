@@ -1,0 +1,20 @@
+[package]
+name = "dashboard-student"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Without a test of its own, so the tests need no libraries for a real window.
+[[bin]]
+name = "dashboard-student"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+gpui.workspace = true
+gpui_platform.workspace = true
+ui.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
