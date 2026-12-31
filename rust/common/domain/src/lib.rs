@@ -4,6 +4,7 @@ mod assessment;
 mod connection;
 mod conversation;
 mod evidence;
+mod feedback_request;
 mod fetch;
 mod lef;
 mod linking;
@@ -36,6 +37,12 @@ pub use evidence::{
     EvidenceKind, EvidenceRow, EvidenceStore, EvidenceTalks, EvidenceTimeline, Feedback,
     FeedbackRole, FeedbackSummary, FileDisplay, FileLinks, FoundComment, KeptFiles, Mark,
     PortflowEvidence, StudentEvidence, Talk, TalkMessage, local_day, skills_of_goals,
+};
+pub use feedback_request::{
+    AskedComment, AskedGoal, FeedbackAnswer, FeedbackComment, FeedbackDetails, FeedbackInvitation,
+    FeedbackLine, FeedbackOn, FeedbackPage, FeedbackRequest, FeedbackRequests, FeedbackStore,
+    GENERAL, GoalAnswer, Invitee, InviteeStatus, PortflowFeedback, RECENT_DAYS, ShownFeedback,
+    ShownGoal, ShownInvitee, is_recent, use_feedback_requests, uses_feedback_requests,
 };
 pub use fetch::{
     FeedbackItem, FetchError, Fetched, Goal, InvitationCounts, NewEvaluation, Outcome,

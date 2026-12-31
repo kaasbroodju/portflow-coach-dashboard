@@ -2,6 +2,7 @@
 
 mod automatic;
 mod evidence;
+mod feedback;
 mod fetcher;
 mod round;
 mod sender;
@@ -12,5 +13,6 @@ mod text;
 
 pub use automatic::{AutoRefresh, INTERVALS};
 pub use evidence::EvidenceReader;
-pub use fetcher::{Fetcher, Parts, Scope, Status, Work};
+pub use feedback::FeedbackDesk;
+pub use fetcher::{FetchMore, Fetcher, Parts, Scope, Status, Work};
 pub use sender::{ReviewSender, SendResult, Sent};

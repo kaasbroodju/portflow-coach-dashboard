@@ -158,7 +158,7 @@ fn collected(entry: &Value) -> Option<CollectedEvidence> {
 }
 
 /// None for a hidden comment. A reply without a version has the one of its parent (spec 043, F1).
-fn comment(
+pub(crate) fn comment(
     raw: &Value,
     evidence: i64,
     parent: Option<&EvidenceComment>,
@@ -242,7 +242,7 @@ fn file_links(answer: &Value) -> FileLinks {
 impl Portflow {
     /// For lists that ignore the number of the page: goes on until a page is the same as the
     /// one before it.
-    fn fetch_until_repeated(&self, path: &str, token: &Token) -> Fetched<Vec<Value>> {
+    pub(crate) fn fetch_until_repeated(&self, path: &str, token: &Token) -> Fetched<Vec<Value>> {
         let mut items: Vec<Value> = Vec::new();
         let mut before = 0;
         for page in 1..=MOST_PAGES {

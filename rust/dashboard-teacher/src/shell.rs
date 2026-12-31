@@ -13,18 +13,21 @@ use sync::{Fetcher, Scope};
 use ui::{FONT, Icon, Popover, icon, monospace, theme, tooltip};
 
 use crate::Dashboard;
+use crate::answer_form::DeskParts;
 use crate::choice_lists_page::ChoiceListsPage;
 use crate::columns_page::ColumnsPage;
 use crate::connection_panel::{ConnectionPanel, TASKBAR, dot_colour};
 use crate::evaluation_page::{EvaluationPage, OpenEvaluation};
 use crate::evaluations_page::EvaluationsPage;
 use crate::evidence_view::{EvidenceParts, LargeFile};
+use crate::feedback_page::{FeedbackListPage, OpenFeedback};
+use crate::feedback_request_page::{FeedbackRequestPage, FeedbackSent, ReadEvidence};
 use crate::management_page::{self, ManagementPage};
 use crate::overview_page::{OverviewPage, TableEvent, automatic_scope};
-use crate::parts::{ListChanged, OpenStudent};
+use crate::parts::{ListChanged, OpenStudent, counted};
 use crate::reading_panel::{Read, ReadingPanel};
 use crate::review_sending::SendParts;
-use crate::settings_page::{PeriodChanged, SettingsPage};
+use crate::settings_page::{FeedbackSwitched, PeriodChanged, SettingsPage};
 use crate::staff_page::{self, StaffPage};
 use crate::student_page::{EditStudent, StudentPage};
 use crate::students_page::StudentsPage;
@@ -50,6 +53,9 @@ enum Page {
     Student,
     /// One review request, opened from the evaluations or from the page of a student.
     Evaluation,
+    Feedback,
+    /// One feedback request to the user.
+    FeedbackRequest,
     Students,
     Management(ListKind),
     Staff(Role),
@@ -61,7 +67,10 @@ enum Page {
 impl Page {
     /// Not in the menu: the top bar has the way back.
     fn is_opened_from_another(self) -> bool {
-        matches!(self, Self::Student | Self::Evaluation)
+        matches!(
+            self,
+            Self::Student | Self::Evaluation | Self::FeedbackRequest
+        )
     }
 
     /// Under "Beheer", in this order.
@@ -82,6 +91,8 @@ impl Page {
             Self::Evaluations => "Evaluaties",
             Self::Student => "Student",
             Self::Evaluation => "Evaluatie",
+            Self::Feedback => "Feedback",
+            Self::FeedbackRequest => "Feedbackverzoek",
             Self::Students => "Studenten",
             Self::Management(kind) => management_page::title(kind),
             Self::Staff(role) => staff_page::title(role),
@@ -96,6 +107,7 @@ impl Page {
             Self::Overview => Icon::Home,
             Self::Evaluations => Icon::Clipboard,
             Self::Evaluation => Icon::Clipboard,
+            Self::Feedback | Self::FeedbackRequest => Icon::Message,
             Self::Student | Self::Students => Icon::Users,
             Self::Management(ListKind::Semesters) => Icon::Calendar,
             Self::Management(ListKind::Guilds) => Icon::Flag,
@@ -122,6 +134,8 @@ pub struct Shell {
     reading: Entity<ReadingPanel>,
     large: Entity<LargeFile>,
     evaluation: Entity<EvaluationPage>,
+    feedback: Entity<FeedbackListPage>,
+    feedback_request: Entity<FeedbackRequestPage>,
     /// The page from which the student or the request was opened.
     came_from: Page,
     /// The form was opened from the page of the student, and goes back to it.
@@ -145,6 +159,7 @@ impl Shell {
             portflow,
             connection,
             reviews,
+            feedback: desk,
             fetcher,
             reader,
             changes,
@@ -177,6 +192,10 @@ impl Shell {
         let settings = cx.new(|cx| SettingsPage::new(store.clone(), connection.clone(), cx));
         cx.subscribe(&settings, |this, _, _: &PeriodChanged, cx| {
             this.reload_students(cx);
+        })
+        .detach();
+        cx.subscribe(&settings, |this, _, _: &FeedbackSwitched, cx| {
+            this.feedback.update(cx, FeedbackListPage::reload);
         })
         .detach();
         let overview = cx.new(|cx| OverviewPage::new(StudentTable::Overview, store.clone(), cx));
@@ -294,6 +313,29 @@ impl Shell {
         );
         let evaluation = cx.new(|_| EvaluationPage::new(evidence.clone(), sending));
         cx.observe(&evaluation, |_, _, cx| cx.notify()).detach();
+        let feedback = cx.new(|cx| FeedbackListPage::new(store.clone(), cx));
+        cx.subscribe(&feedback, |this, _, event: &OpenFeedback, cx| {
+            this.open_feedback(event.0, cx);
+        })
+        .detach();
+        // The menu has their number.
+        cx.observe(&feedback, |_, _, cx| cx.notify()).detach();
+        let answering = DeskParts {
+            desk,
+            connection: connection.clone(),
+        };
+        let feedback_request = cx.new(|_| FeedbackRequestPage::new(evidence.clone(), answering));
+        cx.subscribe(&feedback_request, |this, _, _: &FeedbackSent, cx| {
+            this.feedback.update(cx, FeedbackListPage::reload);
+        })
+        .detach();
+        cx.subscribe(&feedback_request, |this, _, event: &ReadEvidence, cx| {
+            this.reading
+                .update(cx, |panel, cx| panel.open_evidence(event.0, cx));
+        })
+        .detach();
+        cx.observe(&feedback_request, |_, _, cx| cx.notify())
+            .detach();
         // The top bar shows which part of the page is open.
         cx.observe(&management, |_, _, cx| cx.notify()).detach();
         cx.observe(&staff, |_, _, cx| cx.notify()).detach();
@@ -313,6 +355,8 @@ impl Shell {
             reading: cx.new(|_| ReadingPanel::new(evidence)),
             large,
             evaluation,
+            feedback,
+            feedback_request,
             came_from: Page::Overview,
             edits_shown_student: false,
             students,
@@ -332,6 +376,11 @@ impl Shell {
     fn reload(&mut self, cx: &mut Context<Self>) {
         self.reload_status(cx);
         self.reload_students(cx);
+        self.feedback.update(cx, FeedbackListPage::reload);
+        if self.page == Page::FeedbackRequest {
+            self.feedback_request
+                .update(cx, FeedbackRequestPage::reload);
+        }
         self.management.update(cx, ManagementPage::reload);
         if let Page::Staff(_) = self.page {
             self.staff.update(cx, StaffPage::reload);
@@ -366,6 +415,9 @@ impl Shell {
         if self.page == Page::Evaluation {
             self.evaluation.update(cx, EvaluationPage::leave);
         }
+        if self.page == Page::FeedbackRequest {
+            self.feedback_request.update(cx, FeedbackRequestPage::leave);
+        }
         self.page = page;
         self.edits_shown_student = false;
         self.reading.update(cx, ReadingPanel::close);
@@ -381,7 +433,12 @@ impl Shell {
                 self.choice_lists
                     .update(cx, |lists, cx| lists.open(None, cx));
             }
-            Page::Overview | Page::Evaluations | Page::Evaluation | Page::Settings => {}
+            Page::Overview
+            | Page::Evaluations
+            | Page::Evaluation
+            | Page::Feedback
+            | Page::FeedbackRequest
+            | Page::Settings => {}
         }
         self.is_management_open |= Page::MANAGEMENT.contains(&page);
         cx.notify();
@@ -393,9 +450,14 @@ impl Shell {
 
     /// What is on top of the page, one thing at a time.
     fn close_top(&mut self, cx: &mut Context<Self>) {
-        if self.page == Page::Evaluation
-            && self.evaluation.update(cx, EvaluationPage::close_question)
-        {
+        let had_question = match self.page {
+            Page::Evaluation => self.evaluation.update(cx, EvaluationPage::close_question),
+            Page::FeedbackRequest => self
+                .feedback_request
+                .update(cx, FeedbackRequestPage::close_question),
+            _ => false,
+        };
+        if had_question {
             return;
         }
         if !self.large.update(cx, LargeFile::close) {
@@ -413,6 +475,13 @@ impl Shell {
         self.remember_page();
         self.open(Page::Evaluation, cx);
         self.evaluation
+            .update(cx, |page, cx| page.open(request, cx));
+    }
+
+    fn open_feedback(&mut self, request: i64, cx: &mut Context<Self>) {
+        self.remember_page();
+        self.open(Page::FeedbackRequest, cx);
+        self.feedback_request
             .update(cx, |page, cx| page.open(request, cx));
     }
 
@@ -462,6 +531,8 @@ impl Shell {
             | Page::Staff(_)
             | Page::Columns
             | Page::ChoiceLists
+            | Page::Feedback
+            | Page::FeedbackRequest
             | Page::Settings => None,
         };
         let scope = on_screen.map_or(Scope::Everyone, Scope::Screen);
@@ -521,7 +592,21 @@ impl Shell {
         let settings = item(Page::Settings, cx);
         let count = self.evaluations.read(cx).count();
         let evaluations = item(Page::Evaluations, cx).when(count > 0, |item| {
-            item.child(div().flex_1()).child(counter(count))
+            let number = counter(count).debug_selector(|| format!("{count} te beoordelen"));
+            item.child(div().flex_1()).child(number)
+        });
+        let feedback = self.feedback.read(cx);
+        let count = feedback.count();
+        let feedback = feedback.is_on().then(|| {
+            item(Page::Feedback, cx).when(count > 0, |item| {
+                let verb = if count == 1 { "wacht" } else { "wachten" };
+                let requests = counted(count, "feedbackverzoek", "feedbackverzoeken");
+                let hint = format!("{requests} {verb} op jouw antwoord");
+                let number = counter(count).debug_selector(|| requests);
+                item.child(div().flex_1())
+                    .child(number)
+                    .tooltip(tooltip([hint]))
+            })
         });
         div()
             .w(px(260.))
@@ -533,6 +618,7 @@ impl Shell {
             .child(wordmark)
             .child(overview)
             .child(evaluations)
+            .children(feedback)
             .child(management)
             .children(pages)
             .child(settings)
@@ -566,7 +652,7 @@ impl Shell {
                     .hover(|style| style.underline())
                     .child(back.title())
                     .on_click(cx.listener(move |this, _, _, cx| this.open(back, cx)));
-                let student = (self.page == Page::Evaluation).then(|| self.student_link(cx));
+                let student = self.path(cx).map(|path| self.student_link(path, cx));
                 bar.flex()
                     .gap(px(8.))
                     .child(link)
@@ -604,9 +690,21 @@ impl Shell {
             })
     }
 
+    /// The student and the title of the request that is open.
+    fn path(&self, cx: &Context<Self>) -> Option<(Option<i64>, SharedString, SharedString)> {
+        match self.page {
+            Page::Evaluation => Some(self.evaluation.read(cx).path()),
+            Page::FeedbackRequest => Some(self.feedback_request.read(cx).path()),
+            _ => None,
+        }
+    }
+
     /// The student of the request in the top bar (spec 039, F1).
-    fn student_link(&self, cx: &Context<Self>) -> [gpui::AnyElement; 2] {
-        let (student, name, _) = self.evaluation.read(cx).path();
+    fn student_link(
+        &self,
+        (student, name, _): (Option<i64>, SharedString, SharedString),
+        cx: &Context<Self>,
+    ) -> [gpui::AnyElement; 2] {
         let link = div()
             .id("student")
             .debug_selector(|| "naar student".into())
@@ -623,6 +721,9 @@ impl Shell {
 
     /// "Beheer › Gildes › Gilde bewerken" (spec 002, F8).
     fn title(&self, cx: &Context<Self>) -> SharedString {
+        if let Some((_, _, title)) = self.path(cx) {
+            return title;
+        }
         let title = self.page.title();
         let subpage = match self.page {
             Page::Students => self.students.read(cx).subpage(),
@@ -631,8 +732,12 @@ impl Shell {
             Page::Columns => self.columns.read(cx).subpage(),
             Page::ChoiceLists => self.choice_lists.read(cx).subpage(),
             Page::Student => return self.student.read(cx).title(),
-            Page::Evaluation => return self.evaluation.read(cx).path().2,
-            Page::Overview | Page::Evaluations | Page::Settings => return title.into(),
+            Page::Feedback => return "Feedbackverzoeken".into(),
+            Page::Overview
+            | Page::Evaluations
+            | Page::Evaluation
+            | Page::FeedbackRequest
+            | Page::Settings => return title.into(),
         };
         let path = ["Beheer", title].into_iter();
         let path: Vec<_> = path.chain(subpage).collect();
@@ -702,9 +807,7 @@ impl Shell {
 
 /// The number behind a menu item.
 fn counter(count: usize) -> Div {
-    let selector = format!("{count} te beoordelen");
     div()
-        .debug_selector(|| selector)
         .min_w(px(22.))
         .px(px(7.))
         .flex()
@@ -799,6 +902,8 @@ impl Render for Shell {
             Page::Evaluations => self.evaluations.clone().into_any_element(),
             Page::Student => self.student.clone().into_any_element(),
             Page::Evaluation => self.evaluation.clone().into_any_element(),
+            Page::Feedback => self.feedback.clone().into_any_element(),
+            Page::FeedbackRequest => self.feedback_request.clone().into_any_element(),
             Page::Students => self.students.clone().into_any_element(),
             Page::Management(_) => self.management.clone().into_any_element(),
             Page::Staff(_) => self.staff.clone().into_any_element(),

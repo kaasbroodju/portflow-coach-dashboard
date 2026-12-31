@@ -7,8 +7,8 @@ use std::sync::Arc;
 use domain::{EvaluationPage, Field, InPortflow, LEF, PortflowReviews, SendSummary, SummaryRow};
 use gpui::prelude::*;
 use gpui::{
-    Context, Div, Entity, EventEmitter, FontWeight, Point, SharedString, Stateful, Task, Window,
-    anchored, deferred, div, px,
+    Context, Deferred, Div, Entity, EventEmitter, FontWeight, SharedString, Stateful, Task, Window,
+    div, px,
 };
 use login::Connection;
 use sync::{EvidenceReader, Fetcher, ReviewSender, Scope, SendResult, Sent};
@@ -16,7 +16,7 @@ use ui::{Emphasis, button, checkbox, theme, tooltip};
 
 use crate::assessment_form::AssessmentForm;
 use crate::evaluation_parts::skill_code;
-use crate::parts::{heading, muted};
+use crate::parts::{muted, question_window};
 
 /// The database changed: the page has to load again.
 pub struct ReviewSent;
@@ -345,7 +345,7 @@ impl ReviewSending {
             .child(open)
     }
 
-    fn question(&self, question: &Question, window: &Window, cx: &Context<Self>) -> Div {
+    fn question(&self, question: &Question, window: &Window, cx: &Context<Self>) -> Deferred {
         let Question {
             action,
             summary,
@@ -396,11 +396,6 @@ impl ReviewSending {
             this.close(cx);
         }));
         let body = div()
-            .id("summary")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .px(px(24.))
             .flex()
             .flex_col()
             .gap(px(12.))
@@ -410,46 +405,17 @@ impl ReviewSending {
             .children(conflicts)
             .children(nothing);
         let foot = div()
-            .px(px(24.))
-            .pt(px(16.))
             .flex()
             .flex_col()
             .gap(px(6.))
-            .border_t_1()
-            .border_color(theme::border())
             .child(format!("Weet je het zeker? {}", action.about()))
             .children(consequences)
             .child(div().pt(px(8.)).flex().gap(px(10.)).child(send).child(back));
-        let size = window.viewport_size();
-        let dialog = div()
-            .debug_selector(|| "samenvatting".into())
-            .w(px(760.))
-            .max_w(size.width - px(40.))
-            .max_h(size.height - px(40.))
-            .py(px(20.))
-            .flex()
-            .flex_col()
-            .gap(px(14.))
-            .rounded(px(12.))
-            .bg(theme::card())
-            .text_size(px(14.))
-            .shadow_lg()
-            .child(heading(action.label()).px(px(24.)))
-            .child(body)
-            .child(foot);
-        div()
-            .occlude()
-            .w(size.width)
-            .h(size.height)
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(theme::shade())
-            .child(dialog)
+        question_window("samenvatting", action.label(), 760., body, foot, window)
     }
 }
 
-fn warning(text: impl Into<SharedString>) -> Div {
+pub fn warning(text: impl Into<SharedString>) -> Div {
     div()
         .text_color(theme::attention())
         .font_weight(FontWeight::SEMIBOLD)
@@ -621,11 +587,8 @@ impl Render for ReviewSending {
                 .when(is_problem, |shown| shown.text_color(theme::accent()))
                 .child(line.clone())
         });
-        // Over the whole window, also when this part is scrolled.
-        let question = self.question.as_ref().map(|question| {
-            let shown = self.question(question, window, cx);
-            deferred(anchored().position(Point::default()).child(shown)).with_priority(2)
-        });
+        let question = self.question.as_ref();
+        let question = question.map(|question| self.question(question, window, cx));
         div()
             .flex()
             .flex_col()

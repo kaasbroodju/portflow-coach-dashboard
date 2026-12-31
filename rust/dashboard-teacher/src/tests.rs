@@ -7,14 +7,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use domain::{
-    AssessmentStore, ChoiceListKind, CollectedEvidence, ColumnStore, ConnectionStore, Criterion,
-    CriterionEvaluation, DownloadError, EvidenceComment, EvidenceDetail, EvidenceFile,
-    FeedbackItem, FetchError, Fetched, FileLinks, FoundComment, Goal, Kind, LEF, LevelId, Lists,
+    AskedComment, AskedGoal, AssessmentStore, ChoiceListKind, CollectedEvidence, ColumnStore,
+    ConnectionStore, Criterion, CriterionEvaluation, DownloadError, EvidenceComment,
+    EvidenceDetail, EvidenceFile, FeedbackAnswer, FeedbackInvitation, FeedbackItem, FeedbackStore,
+    FetchError, Fetched, FileLinks, FoundComment, Goal, Invitee, Kind, LEF, LevelId, Lists,
     ManagementStore, NewEvaluation, Outcome, OverviewStore, OwnReview, Ownership, Period,
-    PortflowAccount, PortflowEvidence, PortflowIds, PortflowReviews, PortflowStudents,
-    ReceivedRequest, RequestResults, Review, ReviewError, ReviewRequest, Role, Settings,
-    SharedStudent, Staff, StaffStore, StudentDetailsStore, StudentStore, StudentTable, SubmitRole,
-    Token, TokenCheck,
+    PortflowAccount, PortflowEvidence, PortflowFeedback, PortflowIds, PortflowReviews,
+    PortflowStudents, ReceivedRequest, RequestResults, Review, ReviewError, ReviewRequest, Role,
+    Settings, SharedStudent, Staff, StaffStore, StudentDetailsStore, StudentStore, StudentTable,
+    SubmitRole, Token, TokenCheck,
 };
 use gpui::{
     ClipboardItem, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
@@ -41,6 +42,10 @@ struct FakePortflow {
     others: Mutex<Vec<(i64, &'static str)>>,
     /// The requests to the user.
     received: Mutex<Vec<ReceivedRequest>>,
+    /// The feedback requests to the user.
+    feedback: Mutex<Vec<FeedbackInvitation>>,
+    /// Portflow refuses answers.
+    refuses: AtomicBool,
     /// What went to Portflow: "start", "save <p>…</p>", "submit beoordelaar".
     sent: Mutex<Vec<String>>,
 }
@@ -142,6 +147,66 @@ impl PortflowReviews for FakePortflow {
     ) -> Result<(), ReviewError> {
         let submitted = format!("submit {}", role.text());
         self.sent.lock().unwrap().push(submitted);
+        Ok(())
+    }
+}
+
+/// The questions are about evidence 501; a colleague answered the first one.
+impl PortflowFeedback for FakePortflow {
+    fn feedback_invitations(&self, _: &Token, done: bool) -> Fetched<Vec<FeedbackInvitation>> {
+        let mut feedback = self.feedback.lock().unwrap().clone();
+        feedback.retain(|invitation| invitation.is_completed == done);
+        Ok(feedback)
+    }
+    fn evidence_of_comment(&self, _: &Token, _: i64, _: i64) -> Fetched<Option<i64>> {
+        Ok(Some(501))
+    }
+    fn comments_on_evidence(&self, _: &Token, _: i64, _: i64) -> Fetched<Vec<AskedComment>> {
+        let invitee = |id, name: &str| Invitee {
+            id,
+            name: name.into(),
+            role: "coach".into(),
+            is_completed: false,
+        };
+        let question = |id| AskedComment {
+            found: FoundComment {
+                comment: EvidenceComment {
+                    id,
+                    evidence_id: 501,
+                    kind: "feedback_request".into(),
+                    text: "<p><span data-type=\"mention\" data-id=\"503\" \
+                           data-label=\"Verslag\" data-mention-type=\"evidence\">@Verslag\
+                           </span> Is dit helder?</p>"
+                        .into(),
+                    created_at: "2026-10-08T09:00:00Z".into(),
+                    ..EvidenceComment::default()
+                },
+                has_replies: id == 710,
+            },
+            goals: vec![AskedGoal {
+                id: 5,
+                name: "Boodschap delen".into(),
+                sub_goals: vec![],
+            }],
+            invitees: vec![invitee(500, "Anna Bakker"), invitee(50, "Joost Visser")],
+        };
+        Ok(vec![question(710), question(720), question(730)])
+    }
+    fn comments_on_collection(&self, _: &Token, _: i64, _: i64) -> Fetched<Vec<AskedComment>> {
+        Err(FetchError::Forbidden)
+    }
+    fn answer_feedback(&self, _: &Token, answer: &FeedbackAnswer) -> Result<(), ReviewError> {
+        if self.refuses.load(Ordering::Relaxed) {
+            return Err(ReviewError::Refused(500));
+        }
+        let role = answer.role.text();
+        let sent = format!("answer {} {} {role}", answer.text, answer.goals[0].text);
+        self.sent.lock().unwrap().push(sent);
+        Ok(())
+    }
+    fn complete_feedback(&self, _: &Token, invitation: i64) -> Result<(), ReviewError> {
+        let sent = format!("complete {invitation}");
+        self.sent.lock().unwrap().push(sent);
         Ok(())
     }
 }
@@ -580,6 +645,7 @@ fn remembers_the_choices_in_the_overview(cx: &mut TestAppContext) {
 fn the_semester_period_decides_what_counts(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
     let (_, cx) = open(data.path(), true, cx);
+    heighten(cx);
     click(cx, "Instellingen");
     let fill = |cx: &mut VisualTestContext, start: &str, end: &str| {
         click(cx, "begindatum");
@@ -2002,4 +2068,167 @@ fn submits_only_once(cx: &mut TestAppContext) {
     assert_eq!(sent(&portflow), ["start", "start", "submit beoordelaar"]);
     click(cx, SUBMIT);
     assert!(!is_there(cx, "samenvatting") && sent(&portflow).is_empty());
+}
+
+fn feedback_request(id: i64, name: &str, is_completed: bool) -> FeedbackInvitation {
+    FeedbackInvitation {
+        id,
+        request: 70 + id,
+        comment: Some((70 + id) * 10),
+        portfolio: 900,
+        recipient: Some(500),
+        student_portflow_id: Some(900),
+        student_name: "Vera Elders".into(),
+        resource_type: "EvidenceVersion".into(),
+        resource_name: name.into(),
+        is_completed,
+        created_at: (Timestamp::now() - jiff::SignedDuration::from_hours(24 * id)).to_string(),
+        ..FeedbackInvitation::default()
+    }
+}
+
+/// Two open requests and a completed one, of a student who is not in the dashboard.
+fn with_feedback() -> Arc<FakePortflow> {
+    let portflow = FakePortflow::default();
+    *portflow.feedback.lock().unwrap() = vec![
+        feedback_request(1, "Pitch", false),
+        feedback_request(2, "Retro", false),
+        feedback_request(3, "Klaar", true),
+    ];
+    Arc::new(portflow)
+}
+
+#[gpui::test]
+fn the_feedback_requests_are_in_the_menu_unless_turned_off(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open_with(data.path(), true, with_feedback(), cx);
+    heighten(cx);
+    all_there(cx, &["2 feedbackverzoeken"]);
+    click(cx, "Feedback");
+    all_there(
+        cx,
+        &[
+            "Open · 2",
+            "feedbackverzoek Pitch",
+            "ook aan Joost Visser (beantwoord) · 1 reactie",
+            "ook aan Joost Visser (open)",
+        ],
+    );
+    assert!(!is_there(cx, "feedbackverzoek Klaar"), "folded at first");
+    click(cx, "Afgerond");
+    click(cx, "feedbackverzoek Klaar");
+    let read_only = "Dit verzoek is afgerond. Er staat geen antwoord van jou bij.";
+    all_there(cx, &[read_only]);
+    assert!(!is_there(cx, "Versturen naar Portflow…"));
+
+    click(cx, "Instellingen");
+    click(cx, "Feedbackverzoeken gebruiken");
+    assert!(!is_there(cx, "Feedback"));
+    click(cx, "Feedbackverzoeken gebruiken");
+    assert!(is_there(cx, "Feedback"));
+}
+
+#[gpui::test]
+fn reads_a_feedback_request(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open_with(data.path(), true, with_feedback(), cx);
+    heighten(cx);
+    click(cx, "Feedback");
+    click(cx, "feedbackverzoek Pitch");
+    all_there(
+        cx,
+        &[
+            "jij open",
+            "Joost Visser beantwoord",
+            "Joost Visser · coach · 9-10-2026",
+            "Bewijsstuk (tekst)",
+        ],
+    );
+    // The student is not in the dashboard, so it comes from the portfolio of the request.
+    let named = cx.debug_bounds("feedbackvraag").unwrap().origin + point(px(30.), px(20.));
+    cx.simulate_click(named, Modifiers::none());
+    cx.run_until_parked();
+    all_there(cx, &["zijpaneel", "bewijsstuk Oud verslag"]);
+    click(cx, "paneel sluiten");
+
+    assert!(!is_there(cx, "LEF BD 1"));
+    click(cx, "LEF-niveaus BD");
+    all_there(cx, &["LEF BD 1", "LEF BD 4"]);
+    assert!(!is_there(cx, "‹ Vorige"));
+    click(cx, "Volgende ›");
+    all_there(cx, &["Nog niemand heeft geantwoord.", "‹ Vorige"]);
+    click(cx, "terug");
+    assert!(is_there(cx, "feedbackverzoek Pitch"));
+}
+
+#[gpui::test]
+fn answers_a_feedback_request_after_a_question(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let portflow = with_feedback();
+    let (_, cx) = open_with(data.path(), true, portflow.clone(), cx);
+    heighten(cx);
+    click(cx, "Feedback");
+    click(cx, "feedbackverzoek Pitch");
+    click(cx, "Versturen naar Portflow…");
+    assert!(!is_there(cx, "feedback bevestigen"), "nothing is written");
+
+    write_in_field_above(cx, "Kopiëren algemeen", "Goed verhaal");
+    write_in_field_above(cx, "Kopiëren 5", "Helder");
+    click(cx, "Volgende ›");
+    let own = own_database(data.path());
+    let draft = own.feedback_requests().unwrap().requests[0].draft.clone();
+    assert_eq!(draft["algemeen"], "Goed verhaal", "also without waiting");
+    click(cx, "‹ Vorige");
+
+    click(cx, "Versturen naar Portflow…");
+    all_there(cx, &["feedback bevestigen"]);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(!is_there(cx, "feedback bevestigen"));
+    assert!(portflow.sent.lock().unwrap().is_empty(), "it asks first");
+
+    portflow.refuses.store(true, Ordering::Relaxed);
+    click(cx, "Versturen naar Portflow…");
+    click(cx, "Versturen");
+    all_there(cx, &["niet gelukt", "Versturen naar Portflow…"]);
+    let stored = own.feedback_requests().unwrap();
+    assert_eq!(stored.requests[0].draft, draft);
+
+    portflow.refuses.store(false, Ordering::Relaxed);
+    click(cx, "Versturen naar Portflow…");
+    click(cx, "Versturen");
+    all_there(cx, &["Je antwoord staat in Portflow.", "1 feedbackverzoek"]);
+    assert!(!is_there(cx, "Versturen naar Portflow…"));
+    let sent = portflow.sent.lock().unwrap().clone();
+    assert_eq!(
+        sent,
+        ["answer <p>Goed verhaal</p> <p>Helder</p> beoordelaar"]
+    );
+    let stored = own.feedback_requests().unwrap();
+    assert!(stored.requests[0].draft.is_empty());
+}
+
+#[gpui::test]
+fn completes_a_feedback_request_without_an_answer(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let portflow = with_feedback();
+    let (_, cx) = open_with(data.path(), true, portflow.clone(), cx);
+    heighten(cx);
+    click(cx, "Feedback");
+    click(cx, "feedbackverzoek Retro");
+    click(cx, "Afronden zonder antwoord…");
+    click(cx, "Terug");
+    assert!(portflow.sent.lock().unwrap().is_empty());
+    click(cx, "Afronden zonder antwoord…");
+    click(cx, "Afronden");
+    all_there(cx, &["Het verzoek is afgerond.", "1 feedbackverzoek"]);
+    assert_eq!(*portflow.sent.lock().unwrap(), ["complete 2"]);
+}
+
+fn write_in_field_above(cx: &mut VisualTestContext, button: &'static str, text: &str) {
+    let button = cx.debug_bounds(button).unwrap();
+    let place = button.origin + point(px(20.), px(-30.));
+    cx.simulate_click(place, Modifiers::none());
+    cx.simulate_input(text);
+    cx.run_until_parked();
 }

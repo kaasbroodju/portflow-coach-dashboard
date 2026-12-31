@@ -3,7 +3,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use domain::{PortflowStudents, Session, Skill, StudentStore, moment};
+use domain::{Fetched, PortflowStudents, Session, Skill, StudentStore, Token, moment};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
@@ -34,11 +34,15 @@ pub enum Scope {
 
 pub type Work = Box<dyn FnOnce() + Send>;
 
+/// The feedback requests to the user, in every round. Only an expired token stops the round.
+pub type FetchMore = dyn Fn(&Token, Timestamp) -> Fetched<()> + Send + Sync;
+
 /// What a fetcher works with; the tests put in parts of their own.
 pub struct Parts {
     pub store: Arc<dyn StudentStore>,
     pub portflow: Arc<dyn PortflowStudents>,
     pub session: Arc<dyn Session>,
+    pub feedback: Box<FetchMore>,
     pub skills: &'static [Skill],
     pub now: Box<dyn Fn() -> Timestamp + Send + Sync>,
     /// Runs work in the background.

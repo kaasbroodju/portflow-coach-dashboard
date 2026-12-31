@@ -113,6 +113,16 @@ pub enum SubmitRole {
 }
 
 impl SubmitRole {
+    /// Coach for a student whom the user coaches, and assessor for others.
+    pub fn of(coach: Option<&str>, user: Option<&str>) -> Self {
+        match (coach, user) {
+            (Some(coach), Some(user)) if !user.is_empty() && name_key(coach) == name_key(user) => {
+                Self::Coach
+            }
+            _ => Self::Assessor,
+        }
+    }
+
     pub fn text(self) -> &'static str {
         match self {
             Self::Coach => "coach",
@@ -245,7 +255,7 @@ impl StoredRequest {
                     portfolio: received.portfolio_id?,
                 })
             }),
-            role: self.role(),
+            role: SubmitRole::of(self.coach.as_deref(), self.user.as_deref()),
             draft: if is_to_fill_in {
                 self.draft.clone()
             } else {
@@ -273,16 +283,6 @@ impl StoredRequest {
         let texts = self.note.as_deref().into_iter();
         let texts = texts.chain(general.map(|comment| &*comment.text));
         mentions(texts.chain(per_skill.map(|written| &*written.text)))
-    }
-
-    /// Coach for a student whom the user coaches, and assessor for others.
-    fn role(&self) -> SubmitRole {
-        match (&self.coach, &self.user) {
-            (Some(coach), Some(user)) if !user.is_empty() && name_key(coach) == name_key(user) => {
-                SubmitRole::Coach
-            }
-            _ => SubmitRole::Assessor,
-        }
     }
 }
 

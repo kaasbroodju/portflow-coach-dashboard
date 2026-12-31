@@ -64,9 +64,26 @@ struct Item {
     detail: Detail,
 }
 
+/// Evidence that a feedback request is about, or that a text in it names (spec 080, F5, F11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RequestEvidence {
+    /// None when the student is not in the dashboard: then only the portfolio is known.
+    pub student: Option<i64>,
+    pub portfolio: i64,
+    pub evidence: i64,
+}
+
+#[derive(Clone, Copy)]
+enum Owner {
+    Student(i64),
+    Portfolio(i64),
+}
+
 pub struct EvidenceView {
     parts: EvidenceParts,
-    student: i64,
+    owner: Owner,
+    /// Also what was said about it.
+    has_talks: bool,
     items: Vec<Item>,
     problem: Option<SharedString>,
     tasks: Vec<Task<()>>,
@@ -76,7 +93,8 @@ impl EvidenceView {
     pub fn new(parts: EvidenceParts, student: i64, chosen: Chosen, cx: &mut Context<Self>) -> Self {
         let mut view = Self {
             parts,
-            student,
+            owner: Owner::Student(student),
+            has_talks: true,
             items: Vec::new(),
             problem: None,
             tasks: Vec::new(),
@@ -110,10 +128,39 @@ impl EvidenceView {
         view
     }
 
+    /// Only the evidence, without what was said about it.
+    pub fn of_request(
+        parts: EvidenceParts,
+        asked: RequestEvidence,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let nothing = StudentEvidence::default().read(&[asked.evidence], &TimeZone::system());
+        let items = nothing.into_iter().map(|talks| Item {
+            talks,
+            detail: Detail::Loading,
+        });
+        let portfolio = Owner::Portfolio(asked.portfolio);
+        let mut view = Self {
+            parts,
+            owner: asked.student.map_or(portfolio, Owner::Student),
+            has_talks: false,
+            items: items.collect(),
+            problem: None,
+            tasks: Vec::new(),
+        };
+        view.load(0, cx);
+        view
+    }
+
     fn load(&mut self, place: usize, cx: &mut Context<Self>) {
         let reader = self.parts.reader.clone();
-        let (student, evidence) = (self.student, self.items[place].talks.evidence_id);
-        let loading = cx.background_spawn(async move { reader.detail(student, evidence) });
+        let (owner, evidence) = (self.owner, self.items[place].talks.evidence_id);
+        let loading = cx.background_spawn(async move {
+            match owner {
+                Owner::Student(student) => reader.detail(student, evidence),
+                Owner::Portfolio(portfolio) => reader.detail_in(portfolio, evidence),
+            }
+        });
         self.tasks.push(cx.spawn(async move |this, cx| {
             let detail = loading.await;
             let _ = this.update(cx, |this, cx| {
@@ -138,9 +185,13 @@ impl EvidenceView {
         }));
     }
 
+    /// The dashboard only fetches files of students who are in it.
     fn files(&self, detail: &EvidenceDetail, cx: &mut Context<Self>) -> Vec<Entity<FileView>> {
+        let Owner::Student(student) = self.owner else {
+            return Vec::new();
+        };
         let files = detail.files.iter().map(|file| {
-            let (parts, student) = (self.parts.clone(), self.student);
+            let parts = self.parts.clone();
             let (portfolio, file) = (detail.portfolio, file.clone());
             cx.new(|cx| FileView::new(parts, student, portfolio, file, cx))
         });
@@ -211,9 +262,16 @@ fn detail(detail: &Detail) -> Div {
                     .child(url)
                     .on_click(move |_, _, cx| cx.open_url(&address))
             });
+            let names = detail.files.iter().filter(|_| files.is_empty());
+            let names = names.map(|file| {
+                let selector = format!("alleen de naam {}", file.name);
+                let name = format!("{} · te openen in Portflow", file.name);
+                muted(name).debug_selector(|| selector)
+            });
             shown
                 .children(text)
                 .children(url)
+                .children(names)
                 .children(files.iter().cloned())
         }
     }
@@ -283,7 +341,7 @@ impl Render for EvidenceView {
                     )
                     .children(remarks.map(|(place, remark)| talk(place, remark)))
             });
-            let nothing = talks.is_empty().then(|| {
+            let nothing = (self.has_talks && talks.is_empty()).then(|| {
                 let nothing = "Nog geen feedback bij dit bewijsstuk.";
                 muted(nothing).debug_selector(|| nothing.into())
             });

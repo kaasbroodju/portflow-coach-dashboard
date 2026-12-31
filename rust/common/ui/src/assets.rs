@@ -42,6 +42,7 @@ pub enum Icon {
     Home,
     Columns,
     List,
+    Message,
     Pencil,
     Refresh,
     Sliders,
@@ -50,12 +51,13 @@ pub enum Icon {
 }
 
 impl Icon {
-    const ALL: [Self; 19] = [
+    const ALL: [Self; 20] = [
         Self::Diamond,
         Self::DiamondOpen,
         Self::Clipboard,
         Self::Columns,
         Self::List,
+        Self::Message,
         Self::Pencil,
         Self::UserPlus,
         Self::Users,
@@ -76,6 +78,7 @@ impl Icon {
         match self {
             Self::Calendar => "icons/calendar.svg",
             Self::Clipboard => "icons/clipboard.svg",
+            Self::Message => "icons/message.svg",
             Self::Coach => "icons/coach.svg",
             Self::Diamond => "icons/diamond.svg",
             Self::DiamondOpen => "icons/diamond-open.svg",
@@ -100,6 +103,7 @@ impl Icon {
         match self {
             Self::Calendar => include_bytes!("../assets/icons/calendar.svg"),
             Self::Clipboard => include_bytes!("../assets/icons/clipboard.svg"),
+            Self::Message => include_bytes!("../assets/icons/message.svg"),
             Self::Coach => include_bytes!("../assets/icons/coach.svg"),
             Self::Diamond => include_bytes!("../assets/icons/diamond.svg"),
             Self::DiamondOpen => include_bytes!("../assets/icons/diamond-open.svg"),

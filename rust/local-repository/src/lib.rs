@@ -4,6 +4,7 @@ mod assessment;
 mod connection;
 mod database;
 mod evidence;
+mod feedback;
 mod files;
 mod management;
 mod overview;

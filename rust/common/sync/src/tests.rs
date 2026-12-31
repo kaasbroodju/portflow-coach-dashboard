@@ -247,6 +247,7 @@ impl Case {
             store: store.clone(),
             portflow: portflow.clone(),
             session: session.clone(),
+            feedback: Box::new(|_, _| Ok(())),
             skills: &LEF,
             now: Box::new(move || *clock.lock().unwrap()),
             spawn: Box::new(move |work| {

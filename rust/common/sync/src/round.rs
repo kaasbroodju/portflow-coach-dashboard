@@ -71,6 +71,8 @@ impl Round<'_> {
         added.sort();
         // Before choosing the students: whoever just sent a request comes along (spec 041, F9).
         let statuses = self.received_requests()?;
+        // Something wrong with the feedback requests does not stop the round (spec 080, F2).
+        let _ = unless_unauthorized((self.parts.feedback)(self.token, self.now()))?;
         let students = self.students(scope, is_first, added)?;
 
         let (mut skipped, mut failed) = (0, Vec::new());

@@ -9,27 +9,19 @@ use domain::{
 };
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, Div, DragMoveEvent, Empty, Entity, EventEmitter, FontWeight,
-    ScrollHandle, SharedString, Stateful, Task, Window, div, px, relative,
+    AnyElement, App, Context, Div, Entity, EventEmitter, FontWeight, SharedString, Stateful, Task,
+    Window, div, px,
 };
 use jiff::tz::TimeZone;
 use ui::{OnEvidence, rich_text_with_evidence, theme, tooltip};
 
 use crate::assessment_form::AssessmentForm;
+use crate::columns::Columns;
 use crate::evaluation_parts::{assessor_text, bubble, claimed_text, skill_code};
 use crate::evidence_view::{Chosen, EvidenceParts, EvidenceView};
 use crate::parts::{Loading, OpenStudent, card, heading, muted, problem_line};
 use crate::review_sending::{ReviewSending, ReviewSent, SendParts};
 use crate::student_page::fetch_evidence;
-
-/// The share of the left part, in percent.
-const SPLIT: &str = "evaluation_split";
-const DEFAULT_SPLIT: f32 = 70.;
-const LEAST_LEFT: f32 = 400.;
-const LEAST_RIGHT: f32 = 320.;
-/// In a narrower window the parts are below each other.
-const TWO_COLUMNS: f32 = 1100.;
-const DIVIDER: f32 = 12.;
 
 /// Opens the page of this request.
 pub struct OpenEvaluation(pub i64);
@@ -46,9 +38,6 @@ enum Shown {
     There(Box<Request>),
 }
 
-/// What is dragged, for GPUI.
-struct Divider;
-
 pub struct EvaluationPage {
     parts: EvidenceParts,
     sending: SendParts,
@@ -58,28 +47,18 @@ pub struct EvaluationPage {
     /// Fetched when their tab opens for the first time.
     evidence: HashMap<i64, Entity<EvidenceView>>,
     form: Option<(Entity<AssessmentForm>, Entity<ReviewSending>)>,
-    split: f32,
-    is_split_saved: bool,
+    columns: Columns,
     loading: Loading,
     fetching: Option<Task<()>>,
     problem: Option<SharedString>,
-    left: ScrollHandle,
-    right: ScrollHandle,
 }
 
 impl EventEmitter<OpenStudent> for EvaluationPage {}
 
-fn saved_split(saved: Option<String>) -> f32 {
-    let split = saved.and_then(|split| split.parse().ok());
-    split
-        .filter(|split| (10.0..=90.0).contains(split))
-        .unwrap_or(DEFAULT_SPLIT)
-}
-
 impl EvaluationPage {
     pub fn new(parts: EvidenceParts, sending: SendParts) -> Self {
         Self {
-            split: saved_split(parts.store.setting(SPLIT)),
+            columns: Columns::new(parts.store.clone()),
             parts,
             sending,
             id: None,
@@ -87,13 +66,14 @@ impl EvaluationPage {
             tab: Tab::Explanation,
             evidence: HashMap::new(),
             form: None,
-            is_split_saved: true,
             loading: Loading::default(),
             fetching: None,
             problem: None,
-            left: ScrollHandle::new(),
-            right: ScrollHandle::new(),
         }
+    }
+
+    fn columns(&mut self) -> &mut Columns {
+        &mut self.columns
     }
 
     pub fn open(&mut self, request: i64, cx: &mut Context<Self>) {
@@ -103,8 +83,7 @@ impl EvaluationPage {
         self.tab = Tab::Explanation;
         self.evidence.clear();
         self.form = None;
-        self.left = ScrollHandle::new();
-        self.right = ScrollHandle::new();
+        self.columns.scroll_to_top();
         self.reload(cx);
     }
 
@@ -220,7 +199,7 @@ impl EvaluationPage {
 
     fn open_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
-        self.left.set_offset(gpui::Point::default());
+        self.columns.scroll_left_to_top();
         if let (Tab::Evidence(evidence), Some(student)) = (tab, self.student())
             && !self.evidence.contains_key(&evidence)
         {
@@ -378,52 +357,9 @@ impl EvaluationPage {
             None => assessed(request).into_any_element(),
         }
     }
-
-    fn divider(&self) -> Stateful<Div> {
-        let grip = div()
-            .w(px(4.))
-            .h(px(36.))
-            .rounded_full()
-            .bg(theme::dot_grey());
-        div()
-            .id("divider")
-            .debug_selector(|| "scheiding".into())
-            .w(px(DIVIDER))
-            .h_full()
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(4.))
-            .cursor_col_resize()
-            .hover(|style| style.bg(theme::chosen()))
-            .child(grip)
-            .on_drag(Divider, |_, _, _, cx| cx.new(|_| Empty))
-    }
-
-    fn drag(&mut self, event: &DragMoveEvent<Divider>, _: &mut Window, cx: &mut Context<Self>) {
-        let width = event.bounds.size.width;
-        let most = width - px(LEAST_RIGHT + DIVIDER);
-        let left = event.event.position.x - event.bounds.left() - px(DIVIDER / 2.);
-        let left = left.min(most).max(px(LEAST_LEFT));
-        self.split = left / width * 100.;
-        self.is_split_saved = false;
-        cx.notify();
-    }
-
-    fn save_split(&mut self) {
-        self.is_split_saved = true;
-        let saved = self
-            .parts
-            .store
-            .set_setting(SPLIT, &format!("{:.1}", self.split));
-        if saved.is_err() {
-            self.problem = Some("De verdeling kon niet worden bewaard.".into());
-        }
-    }
 }
 
-fn said(text: &'static str) -> AnyElement {
+pub fn said(text: &'static str) -> AnyElement {
     let shown = muted(text).debug_selector(|| text.into());
     shown.into_any_element()
 }
@@ -494,8 +430,8 @@ fn assessed(request: &Request) -> Div {
 
 impl Render for EvaluationPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if !self.is_split_saved && !cx.has_active_drag() {
-            self.save_split();
+        if let Err(problem) = self.columns.save_if_dropped(cx) {
+            self.problem = Some(problem.into());
         }
         let page = div()
             .id("evaluation")
@@ -525,50 +461,9 @@ impl Render for EvaluationPage {
         let page = page.children(unknown);
         let (tabs, content) = self.left(request, cx);
         let right = self.right(request);
-        let left = card().flex().flex_col().child(tabs);
-        if window.viewport_size().width < px(TWO_COLUMNS) {
-            return page
-                .overflow_y_scroll()
-                .track_scroll(&self.left)
-                .child(left.flex_none().child(div().p(px(20.)).child(content)))
-                .child(card().flex_none().p(px(20.)).child(right));
-        }
-        let content = div()
-            .id("left")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.left)
-            .p(px(20.))
-            .child(content);
-        let left = left
-            .debug_selector(|| "links".into())
-            .h_full()
-            .flex_basis(relative(self.split / 100.))
-            .flex_grow(0.)
-            .flex_shrink_1()
-            .min_w(px(LEAST_LEFT))
-            .child(content);
-        let right = card()
-            .debug_selector(|| "rechts".into())
-            .id("right")
-            .h_full()
-            .flex_1()
-            .flex_basis(px(0.))
-            .min_w(px(LEAST_RIGHT))
-            .overflow_y_scroll()
-            .track_scroll(&self.right)
-            .p(px(20.))
-            .child(right);
-        let columns = div()
-            .id("columns")
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .on_drag_move(cx.listener(Self::drag))
-            .child(left)
-            .child(self.divider())
-            .child(right);
-        page.child(columns)
+        let shown = self
+            .columns
+            .show(Some(tabs), content, right, Self::columns, window, cx);
+        page.child(shown)
     }
 }

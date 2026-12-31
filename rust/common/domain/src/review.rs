@@ -83,17 +83,20 @@ pub struct Plan {
     pub remarks: Vec<String>,
 }
 
+pub(crate) fn escaped(text: &str) -> String {
+    let text = text.replace('&', "&amp;");
+    text.replace('<', "&lt;").replace('>', "&gt;")
+}
+
 /// Every line becomes a paragraph; "<" and "&" stay text (spec 073, F3).
 pub fn to_html(text: &str) -> String {
     let text = text.trim();
     if text.is_empty() {
         return String::new();
     }
-    let paragraphs = text.lines().map(|line| {
-        let line = line.trim().replace('&', "&amp;");
-        let line = line.replace('<', "&lt;").replace('>', "&gt;");
-        format!("<p>{line}</p>")
-    });
+    let paragraphs = text
+        .lines()
+        .map(|line| format!("<p>{}</p>", escaped(line.trim())));
     paragraphs.collect()
 }
 

@@ -7,7 +7,7 @@ use jiff::tz::TimeZone;
 
 use super::timeline::{Mark, Marks, is_in};
 use super::{EvidenceComment, StudentEvidence, local_day};
-use crate::{Period, TextBlock, date_text, name_key, rich_text};
+use crate::{Period, Roles, TextBlock, date_text, name_key, rich_text};
 
 const REQUEST: &str = "feedback_request";
 const REMARK: &str = "comment";
@@ -124,25 +124,34 @@ pub struct Feedback {
     pub replies: Vec<Mark<FeedbackRole>>,
 }
 
+/// `own_id` is the student that the comment is about.
+pub(crate) fn role_of(
+    staff: &[Roles],
+    own_id: Option<i64>,
+    comment: &EvidenceComment,
+) -> FeedbackRole {
+    if own_id.is_some() && comment.author_id == own_id {
+        return FeedbackRole::Student;
+    }
+    let key = name_key(&comment.author_name);
+    let mut staff = staff.iter();
+    if let Some(person) = staff.find(|person| name_key(&person.name) == key) {
+        return match (person.is_guild_master, person.is_coach) {
+            (true, _) => FeedbackRole::GuildMaster,
+            (_, true) => FeedbackRole::Coach,
+            _ => FeedbackRole::Other,
+        };
+    }
+    match &*comment.author_role.to_lowercase() {
+        "student" => FeedbackRole::FellowStudent,
+        "coach" | "teacher" | "assessor" => FeedbackRole::Coach,
+        _ => FeedbackRole::Other,
+    }
+}
+
 impl StudentEvidence {
     pub(super) fn role(&self, comment: &EvidenceComment) -> FeedbackRole {
-        if self.own_id.is_some() && comment.author_id == self.own_id {
-            return FeedbackRole::Student;
-        }
-        let key = name_key(&comment.author_name);
-        let mut staff = self.staff.iter();
-        if let Some(person) = staff.find(|person| name_key(&person.name) == key) {
-            return match (person.is_guild_master, person.is_coach) {
-                (true, _) => FeedbackRole::GuildMaster,
-                (_, true) => FeedbackRole::Coach,
-                _ => FeedbackRole::Other,
-            };
-        }
-        match &*comment.author_role.to_lowercase() {
-            "student" => FeedbackRole::FellowStudent,
-            "coach" | "teacher" | "assessor" => FeedbackRole::Coach,
-            _ => FeedbackRole::Other,
-        }
+        role_of(&self.staff, self.own_id, comment)
     }
 
     fn message(&self, comment: &EvidenceComment, zone: &TimeZone) -> TalkMessage {

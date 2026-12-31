@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use domain::{OverviewStore, Period, StoreError};
+use domain::{OverviewStore, Period, StoreError, use_feedback_requests, uses_feedback_requests};
 use gpui::prelude::*;
 use gpui::{Context, Div, Entity, EventEmitter, FontWeight, SharedString, Window, div, px};
 use jiff::civil::Date;
@@ -15,10 +15,14 @@ use crate::connection_panel::TASKBAR;
 use crate::overview_page::current_period;
 
 const KEEP_OPEN: &str = "Inlogbrowser openhouden om evaluaties direct in Portflow te openen";
+const FEEDBACK: &str = "Feedbackverzoeken gebruiken";
 const AUTO_REFRESH: &str = "Evaluaties automatisch verversen zolang het dashboard open is";
 
 /// Other evaluations count now.
 pub struct PeriodChanged;
+
+/// The menu item for feedback requests comes or goes.
+pub struct FeedbackSwitched;
 
 pub struct SettingsPage {
     store: Arc<dyn OverviewStore>,
@@ -29,6 +33,7 @@ pub struct SettingsPage {
     used: &'static str,
     keep_open: bool,
     auto_refresh: AutoRefresh,
+    uses_feedback: bool,
     start: Entity<TextField>,
     end: Entity<TextField>,
     is_period_saved: bool,
@@ -38,6 +43,7 @@ pub struct SettingsPage {
 }
 
 impl EventEmitter<PeriodChanged> for SettingsPage {}
+impl EventEmitter<FeedbackSwitched> for SettingsPage {}
 
 impl SettingsPage {
     pub fn new(
@@ -59,6 +65,7 @@ impl SettingsPage {
             used: connection.status().browser,
             keep_open: connection.keep_open(),
             auto_refresh: AutoRefresh::load(&*store),
+            uses_feedback: uses_feedback_requests(&*store),
             start: field(period.start, "begindatum", cx),
             end: field(period.end, "einddatum", cx),
             is_period_saved: Period::saved(&*store).is_some(),
@@ -75,6 +82,7 @@ impl SettingsPage {
         self.used = self.connection.status().browser;
         self.keep_open = self.connection.keep_open();
         self.auto_refresh = AutoRefresh::load(&*self.store);
+        self.uses_feedback = uses_feedback_requests(&*self.store);
         cx.notify();
     }
 
@@ -199,6 +207,20 @@ impl SettingsPage {
             })
     }
 
+    /// Spec 080, F1.
+    fn feedback(&self, cx: &mut Context<Self>) -> Div {
+        let choice = checkbox(FEEDBACK, self.uses_feedback);
+        let hint = "Uitgezet verdwijnt het menu-item en haalt het dashboard geen \
+                    feedbackverzoeken meer op. Concepten blijven bewaard.";
+        section("Feedbackverzoeken")
+            .child(choice.on_click(cx.listener(|this, _, _, cx| {
+                let result = use_feedback_requests(&*this.store, !this.uses_feedback);
+                this.saved(result, cx);
+                cx.emit(FeedbackSwitched);
+            })))
+            .child(muted(hint).pl(px(28.)))
+    }
+
     /// Spec 001, F22.
     fn period(&self, cx: &mut Context<Self>) -> Div {
         let field = |label: &'static str, field: &Entity<TextField>| {
@@ -281,6 +303,7 @@ impl Render for SettingsPage {
             .children(problem.map(|problem| div().text_color(theme::accent()).child(problem)))
             .child(self.login(cx))
             .child(self.refreshing(cx))
+            .child(self.feedback(cx))
             .child(self.period(cx));
         div()
             .id("settings")

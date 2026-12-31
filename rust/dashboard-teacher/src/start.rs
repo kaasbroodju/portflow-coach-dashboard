@@ -6,14 +6,15 @@ use std::time::{Duration, SystemTime};
 
 use async_channel::Receiver;
 use domain::{
-    LEF, PortflowAccount, PortflowEvidence, PortflowReviews, PortflowStudents, StoreError,
+    LEF, PortflowAccount, PortflowEvidence, PortflowFeedback, PortflowReviews, PortflowStudents,
+    StoreError,
 };
 use gpui::App;
 use jiff::Timestamp;
 use local_repository::{Database, FileFolder};
 use login::{Connection, InstalledBrowsers, LoginBrowser, Parts, Work};
 use remote_repository::Portflow;
-use sync::{EvidenceReader, Fetcher};
+use sync::{EvidenceReader, FeedbackDesk, Fetcher};
 use ui::open_main_window;
 
 use crate::shell::{self, Shell};
@@ -34,12 +35,12 @@ pub fn data_folder() -> PathBuf {
 
 /// Everything that the dashboard asks from Portflow.
 pub(crate) trait PortflowParts:
-    PortflowAccount + PortflowEvidence + PortflowReviews + PortflowStudents
+    PortflowAccount + PortflowEvidence + PortflowFeedback + PortflowReviews + PortflowStudents
 {
 }
 
-impl<T: PortflowAccount + PortflowEvidence + PortflowReviews + PortflowStudents> PortflowParts
-    for T
+impl<T: PortflowAccount + PortflowEvidence + PortflowFeedback + PortflowReviews + PortflowStudents>
+    PortflowParts for T
 {
 }
 
@@ -47,6 +48,7 @@ pub struct Dashboard {
     pub(crate) store: Arc<Database>,
     pub(crate) portflow: Arc<dyn PortflowStudents>,
     pub(crate) reviews: Arc<dyn PortflowReviews>,
+    pub(crate) feedback: FeedbackDesk,
     pub(crate) connection: Connection,
     pub(crate) fetcher: Fetcher,
     pub(crate) reader: EvidenceReader,
@@ -93,10 +95,17 @@ impl Dashboard {
             spawn: Box::new(spawn.clone()),
             on_change: Box::new(on_change.clone()),
         });
+        let feedback = FeedbackDesk {
+            store: store.clone(),
+            portflow: portflow.clone(),
+            session: Arc::new(connection.clone()),
+        };
+        let desk = feedback.clone();
         let fetcher = Fetcher::new(sync::Parts {
             store: store.clone(),
             portflow: portflow.clone(),
             session: Arc::new(connection.clone()),
+            feedback: Box::new(move |token, now| desk.fetch(token, now)),
             skills: &LEF,
             now: Box::new(Timestamp::now),
             spawn: Box::new(spawn),
@@ -121,6 +130,7 @@ impl Dashboard {
             store,
             reviews: portflow.clone(),
             portflow,
+            feedback,
             connection,
             fetcher,
             reader,

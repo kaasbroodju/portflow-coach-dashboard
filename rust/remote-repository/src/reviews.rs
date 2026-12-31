@@ -61,7 +61,7 @@ impl PortflowReviews for Portflow {
     }
 }
 
-fn accepted(status: Option<u16>, good: &[u16]) -> Result<(), ReviewError> {
+pub(crate) fn accepted(status: Option<u16>, good: &[u16]) -> Result<(), ReviewError> {
     match status {
         Some(status) if good.contains(&status) => Ok(()),
         Some(401) => Err(ReviewError::Unauthorized),

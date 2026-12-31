@@ -1,7 +1,9 @@
 //! The dashboard for coaches and guild masters.
 
+mod answer_form;
 mod assessment_form;
 mod choice_lists_page;
+mod columns;
 mod columns_page;
 mod connection_panel;
 mod evaluation_page;
@@ -9,6 +11,8 @@ mod evaluation_parts;
 mod evaluations_page;
 mod evidence_timeline;
 mod evidence_view;
+mod feedback_page;
+mod feedback_request_page;
 mod management_page;
 mod overview_page;
 mod parts;

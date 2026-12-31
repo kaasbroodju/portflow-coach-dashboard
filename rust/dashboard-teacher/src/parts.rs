@@ -2,7 +2,9 @@
 
 use domain::{Count, Direction};
 use gpui::prelude::*;
-use gpui::{Div, FontWeight, SharedString, Stateful, div, px};
+use gpui::{
+    Deferred, Div, FontWeight, Point, SharedString, Stateful, Window, anchored, deferred, div, px,
+};
 use ui::theme::Label;
 use ui::{Emphasis, button, theme, tooltip};
 
@@ -289,4 +291,55 @@ pub fn labelled(label: impl Into<SharedString>, field: impl IntoElement) -> Div 
         .gap(px(4.))
         .child(div().font_weight(FontWeight::SEMIBOLD).child(label.into()))
         .child(field)
+}
+
+/// A question over the whole window, also when the part that asks it is scrolled.
+pub fn question_window(
+    selector: &'static str,
+    title: &'static str,
+    width: f32,
+    body: Div,
+    foot: Div,
+    window: &Window,
+) -> Deferred {
+    let size = window.viewport_size();
+    let body = div()
+        .id("question")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .px(px(24.))
+        .child(body);
+    let foot = div()
+        .px(px(24.))
+        .pt(px(16.))
+        .border_t_1()
+        .border_color(theme::border())
+        .child(foot);
+    let dialog = div()
+        .debug_selector(|| selector.into())
+        .w(px(width))
+        .max_w(size.width - px(40.))
+        .max_h(size.height - px(40.))
+        .py(px(20.))
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .rounded(px(12.))
+        .bg(theme::card())
+        .text_size(px(14.))
+        .shadow_lg()
+        .child(heading(title).px(px(24.)))
+        .child(body)
+        .child(foot);
+    let shown = div()
+        .occlude()
+        .w(size.width)
+        .h(size.height)
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(theme::shade())
+        .child(dialog);
+    deferred(anchored().position(Point::default()).child(shown)).with_priority(2)
 }

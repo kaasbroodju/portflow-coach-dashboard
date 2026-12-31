@@ -10,7 +10,7 @@ use gpui::{
 use ui::theme;
 
 use crate::evaluation_parts::{bubble, skill_code};
-use crate::evidence_view::{Chosen, EvidenceParts, EvidenceView};
+use crate::evidence_view::{Chosen, EvidenceParts, EvidenceView, RequestEvidence};
 use crate::parts::{heading, muted, problem_line};
 
 const WIDTH: f32 = 480.;
@@ -96,6 +96,14 @@ impl ReadingPanel {
                 this.show(content, cx);
             });
         }));
+    }
+
+    pub fn open_evidence(&mut self, asked: RequestEvidence, cx: &mut Context<Self>) {
+        let parts = self.parts.clone();
+        let view = cx.new(|cx| EvidenceView::of_request(parts, asked, cx));
+        self.loading = None;
+        self.problem = None;
+        self.show(Content::Evidence("Bewijsstuk", view), cx);
     }
 
     fn show(&mut self, content: Content, cx: &mut Context<Self>) {

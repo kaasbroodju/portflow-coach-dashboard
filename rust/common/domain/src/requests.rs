@@ -67,16 +67,20 @@ pub struct RequestLine {
     moment: String,
 }
 
+/// "vandaag", "1 dag", "5 dagen"; empty when it is not known.
+pub(crate) fn waiting_text(since: Option<Date>, today: Date) -> String {
+    match since.map(|day| (today - day).get_days()) {
+        None => String::new(),
+        Some(..=0) => "vandaag".into(),
+        Some(1) => "1 dag".into(),
+        Some(days) => format!("{days} dagen"),
+    }
+}
+
 impl RequestLine {
     /// "vandaag", "1 dag", "5 dagen"; empty when it is not known.
     pub fn waiting(&self, today: Date) -> String {
-        let days = self.submitted.map(|day| (today - day).get_days());
-        match days {
-            None => String::new(),
-            Some(..=0) => "vandaag".into(),
-            Some(1) => "1 dag".into(),
-            Some(days) => format!("{days} dagen"),
-        }
+        waiting_text(self.submitted, today)
     }
 
     pub fn submitted_text(&self) -> String {

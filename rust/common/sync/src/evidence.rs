@@ -19,6 +19,7 @@ use jiff::tz::TimeZone;
 const AT_ONCE: usize = 6;
 
 const REFUSED: &str = "Portflow accepteert de verbinding niet meer; verbind opnieuw.";
+const GONE: &str = "Dit bewijsstuk is niet (meer) te openen; misschien is het niet meer gedeeld.";
 const NOT_SHOWN: &str = "Dit bestand kan niet in het dashboard worden getoond.";
 
 /// Every error is a text for the user.
@@ -182,8 +183,17 @@ impl EvidenceReader {
                 Err(_) => {}
             }
         }
-        let gone = "Dit bewijsstuk is niet (meer) te openen; misschien is het niet meer gedeeld.";
-        Err(gone.into())
+        Err(GONE.into())
+    }
+
+    /// Of a student who is not in the dashboard (spec 080, F11).
+    pub fn detail_in(&self, portfolio: i64, evidence: i64) -> Result<EvidenceDetail, String> {
+        let token = self.token("het bewijsstuk kan niet worden opgehaald")?;
+        let detail = self.portflow.evidence_detail(&token, portfolio, evidence);
+        detail.map_err(|error| match error {
+            FetchError::Unauthorized => self.problem(error),
+            _ => GONE.into(),
+        })
     }
 
     /// The file as it can be shown; fetched only the first time (spec 038).
