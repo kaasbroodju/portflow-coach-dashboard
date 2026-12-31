@@ -7,9 +7,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use domain::{
-    FeedbackItem, FetchError, Fetched, Goal, InvitationCounts, Kind, LEF, NewEvaluation, Outcome,
-    PortflowStudents, ReceivedRequest, RequestResults, Review, ReviewRequest, Session, Settings,
-    SharedStudent, Skill, StoreError, StudentStore, Token, TrackedStudent,
+    Denial, FeedbackItem, FetchError, Fetched, Goal, InvitationCounts, Kind, LEF, NewEvaluation,
+    Outcome, PortflowStudents, ReceivedRequest, RequestResults, Review, ReviewRequest, Session,
+    Settings, SharedStudent, Skill, StoreError, StudentStore, Token, TrackedStudent,
 };
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -100,6 +100,8 @@ struct FakeStore {
     behind: Mutex<Vec<i64>>,
     /// The portfolio, and whether there were requests and reviews.
     texts: Mutex<Vec<(i64, bool, bool)>>,
+    /// The denied request, how often, whether by the user, and the skills.
+    denials: Mutex<Vec<(i64, i64, bool, String)>>,
     broken: Mutex<bool>,
 }
 
@@ -185,6 +187,21 @@ impl StudentStore for FakeStore {
         self.texts.lock().unwrap().push(saved);
         Ok(())
     }
+    fn known_denials(&self) -> Result<HashMap<i64, i64>, StoreError> {
+        let denials = self.denials.lock().unwrap();
+        Ok(denials.iter().map(|denial| (denial.0, denial.1)).collect())
+    }
+    fn save_denial(
+        &self,
+        _: i64,
+        denial: &Denial,
+        count: i64,
+        by_user: bool,
+    ) -> Result<(), StoreError> {
+        let saved = (denial.request, count, by_user, denial.skills.join(" "));
+        self.denials.lock().unwrap().push(saved);
+        Ok(())
+    }
     fn mark_checked(&self, student: i64, _: Timestamp) -> Result<(), StoreError> {
         self.checked.lock().unwrap().push(student);
         Ok(())
@@ -211,7 +228,7 @@ impl Session for FakeSession {
         *self.busy.lock().unwrap()
     }
     fn user_name(&self) -> Option<String> {
-        None
+        Some("Marieke Ploeg".into())
     }
     fn mark_unauthorized(&self) {
         *self.token.lock().unwrap() = None;
@@ -455,6 +472,7 @@ fn results(goals: &[&str], open_reviewers: &[&str]) -> RequestResults {
         created: "2026-11-20".into(),
         goals: goals.iter().map(|goal| goal.to_string()).collect(),
         open_reviewers: open_reviewers.iter().map(|name| name.to_string()).collect(),
+        denied_by: Vec::new(),
     }
 }
 
@@ -1064,4 +1082,34 @@ fn the_choice_of_the_user() {
     );
     case.last_round_next_day(120);
     assert!(case.is_due());
+}
+
+/// Spec 084: only who denied decides, and it is looked up once.
+#[test]
+fn looks_up_who_denied_a_request() {
+    let case = Case::new();
+    case.add(tracked(1, "Lotte Bakker", 101));
+    let denied = RequestResults {
+        denied_by: vec!["Ander Persoon".into(), "marieke  ploeg".into()],
+        ..results(&["Plannen", "Iets anders"], &[])
+    };
+    set(&case.portflow.results, 7, Ok(denied));
+    let by_colleague = RequestResults {
+        denied_by: vec!["Ander Persoon".into()],
+        ..results(&["Reflecteren"], &[])
+    };
+    set(&case.portflow.results, 8, Ok(by_colleague));
+    set(&case.portflow.results, 9, Err(FetchError::Failed));
+    let requests = [(7, 2), (8, 1), (9, 1), (10, 0)].map(|(id, count)| request(id, 0, 0, count));
+    set(&case.portflow.requests, 101, Ok(requests.to_vec()));
+    case.refresh(false);
+    let expected = [
+        (7, 2, true, "PL".to_string()),
+        (8, 1, false, "RE".to_string()),
+    ];
+    assert_eq!(*case.store.denials.lock().unwrap(), expected);
+
+    case.portflow.calls.lock().unwrap().clear();
+    case.refresh(false);
+    assert_eq!(case.calls("results"), [9], "only the one that failed");
 }

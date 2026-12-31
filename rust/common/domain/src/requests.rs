@@ -10,9 +10,9 @@ use jiff::tz::TimeZone;
 
 use crate::period::{date_text, day};
 use crate::{
-    AssessedRequest, AssessmentStore, Conversation, EvidenceStore, OverviewStore,
-    PendingEvaluation, Period, RequestHistory, Selection, SelfAssessment, Skill, StoreError,
-    StudentRow, moment,
+    AssessedRequest, AssessmentHistory, AssessmentStore, Conversation, EvidenceStore,
+    OverviewStore, PendingEvaluation, Period, RequestHistory, Selection, SelfAssessment, Skill,
+    StoreError, StudentRow, moment,
 };
 
 pub(crate) const NO_TITLE: &str = "Evaluatieverzoek";
@@ -253,6 +253,8 @@ pub trait EvaluationStore: OverviewStore + EvidenceStore + AssessmentStore {
     fn requests_to_me(&self) -> Result<RequestsToMe, StoreError>;
     /// Every request to the user, also the finished ones (spec 057, F2).
     fn request_histories(&self) -> Result<Vec<RequestHistory>, StoreError>;
+    /// What students asked of the user and what the user gave (spec 084).
+    fn assessment_history(&self) -> Result<AssessmentHistory, StoreError>;
     /// None when the student is not there (any more).
     fn student_page(
         &self,

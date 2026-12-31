@@ -277,7 +277,11 @@ fn request_results(results: &Value) -> RequestResults {
             open_reviewers.push(name);
         }
     }
+    let denied_by = list(&results["reviewers"])
+        .filter(|entry| entry["status"] == "denied")
+        .filter_map(|entry| name(&entry["reviewer"]["name"]));
     RequestResults {
+        denied_by: denied_by.collect(),
         title: results["title"].as_str().map(String::from),
         created: results["created_at"]
             .as_str()

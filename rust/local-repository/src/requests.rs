@@ -3,16 +3,16 @@
 use std::collections::{BTreeSet, HashMap};
 
 use domain::{
-    Conversation, EvaluationStore, GeneralComment, OpenRequest, Period, RequestHistory, Requester,
-    RequestsToMe, Selection, Settings, Skill, StoreError, StoredTexts, Student, StudentPage,
-    WrittenEvaluation, is_behind,
+    AssessedStudent, AssessmentHistory, Conversation, Denial, EvaluationStore, GeneralComment,
+    OpenRequest, Period, RequestHistory, Requester, RequestsToMe, Selection, SentRequest, Settings,
+    Skill, StoreError, StoredTexts, Student, StudentPage, WrittenEvaluation, is_behind,
 };
 use rusqlite::{Connection, OptionalExtension, Params, params};
 
 use crate::Database;
 use crate::database::all;
 use crate::evidence::staff_roles;
-use crate::overview::{RulesInput, USER_NAME, evaluation, students};
+use crate::overview::{EVALUATIONS, RulesInput, USER_NAME, evaluation, per_student, students};
 
 impl EvaluationStore for Database {
     fn requests_to_me(&self) -> Result<RequestsToMe, StoreError> {
@@ -99,6 +99,59 @@ impl EvaluationStore for Database {
                 })
             },
         )?)
+    }
+
+    fn assessment_history(&self) -> Result<AssessmentHistory, StoreError> {
+        let mut connection = self.connection();
+        let db = connection.transaction()?;
+        let mut evaluations = per_student(&db, EVALUATIONS, evaluation)?;
+        let students = all(
+            &db,
+            "SELECT id, portflow_user_id, start_date FROM students ORDER BY id",
+            |row| {
+                let id = row.get(0)?;
+                Ok(AssessedStudent {
+                    id,
+                    portflow_id: row.get(1)?,
+                    start_date: row.get(2)?,
+                    evaluations: evaluations.remove(&id).unwrap_or_default(),
+                })
+            },
+        )?;
+        let received = all(
+            &db,
+            "SELECT review_request_id, student_portflow_id, status, created_at
+             FROM received_requests",
+            |row| {
+                let created_at: Option<String> = row.get(3)?;
+                Ok(SentRequest {
+                    request: row.get(0)?,
+                    student_portflow_id: row.get(1)?,
+                    status: row.get(2)?,
+                    created_at: created_at.unwrap_or_default(),
+                })
+            },
+        )?;
+        let denials = all(
+            &db,
+            "SELECT review_request_id, student_id, created_at, skills
+             FROM denied_requests WHERE mine = 1",
+            |row| {
+                let (created, skills): (String, String) = (row.get(2)?, row.get(3)?);
+                Ok(Denial {
+                    request: row.get(0)?,
+                    student: row.get(1)?,
+                    // The Python app stored the whole moment.
+                    created: created.get(..10).unwrap_or(&created).into(),
+                    skills: serde_json::from_str(&skills).unwrap_or_default(),
+                })
+            },
+        )?;
+        Ok(AssessmentHistory {
+            students,
+            received,
+            denials,
+        })
     }
 
     fn student_page(

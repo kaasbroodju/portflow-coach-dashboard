@@ -29,6 +29,12 @@ pub(crate) const USER_NAME: &str = "portflow_user_name";
 /// These were not in the list of columns yet when the whole list was stored at once.
 const NOT_IN_OLD_LISTS: [&str; 4] = ["guild", "squad", "semester", "role"];
 
+/// Per student, for `evaluation`.
+pub(crate) const EVALUATIONS: &str =
+    "SELECT student_id, id, skill, kind, level, date, assessor, review_request_id,
+            review_request_title, review_request_status, open_reviewers
+     FROM evaluations ORDER BY id";
+
 impl OverviewStore for Database {
     fn overview(&self, skills: &[Skill], period: Period) -> Result<Overview, StoreError> {
         let user = self.setting(USER_NAME);
@@ -270,7 +276,7 @@ impl Database {
 }
 
 /// The rows of a query, by the student in their first column.
-fn per_student<T>(
+pub(crate) fn per_student<T>(
     db: &Connection,
     sql: &str,
     mut read: impl FnMut(&Row) -> rusqlite::Result<T>,
@@ -325,13 +331,7 @@ fn own_guilds(db: &Connection, user: Option<&str>) -> rusqlite::Result<Vec<Guild
 }
 
 pub(crate) fn students(db: &Connection, rules: &Rules) -> rusqlite::Result<Vec<StudentRow>> {
-    let mut evaluations = per_student(
-        db,
-        "SELECT student_id, id, skill, kind, level, date, assessor, review_request_id,
-                review_request_title, review_request_status, open_reviewers
-         FROM evaluations ORDER BY id",
-        evaluation,
-    )?;
+    let mut evaluations = per_student(db, EVALUATIONS, evaluation)?;
     let mut guilds = per_student(
         db,
         "SELECT sg.student_id, g.id, g.code, g.name, g.color, s.id, s.name, s.first_name

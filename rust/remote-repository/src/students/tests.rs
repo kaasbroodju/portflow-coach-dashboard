@@ -207,7 +207,7 @@ fn only_open_reviewers_without_the_student() {
         "requester": {"id": 11, "name": "Sem Bakker"},
         "reviewers": [
             reviewer(30, "Ruben de Haan", "not_started"), reviewer(31, "Fleur Dijk", "submitted"),
-            reviewer(32, "Joost  Visser", "in_progress"), reviewer(11, "Sem Bakker", "not_started"),
+            reviewer(32, "Joost  Visser", "in_progress"), reviewer(33, "Noor Smit", "denied"), reviewer(11, "Sem Bakker", "not_started"),
         ],
         "criteria": [
             {"name": "Samenwerken", "type": "goal", "excluded": false}, {"name": "Overzicht creëren"},
@@ -215,6 +215,7 @@ fn only_open_reviewers_without_the_student() {
         ],
     }));
     assert_eq!(results.open_reviewers, ["Ruben de Haan", "Joost Visser"]);
+    assert_eq!(results.denied_by, ["Noor Smit"]);
     assert_eq!(results.goals, ["Samenwerken", "Overzicht creëren"]);
     assert_eq!(results.created, "2026-11-20");
     assert_eq!(request_results(&Value::Null), RequestResults::default());

@@ -7,6 +7,7 @@ use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 
 use crate::connection::{Settings, StoreError, Token};
+use crate::my_assessments::Denial;
 use crate::progress::Kind;
 use crate::skills::Skill;
 
@@ -114,6 +115,7 @@ pub struct RequestResults {
     pub goals: Vec<String>,
     /// Who did not submit yet, without the student (spec 046, F11).
     pub open_reviewers: Vec<String>,
+    pub denied_by: Vec<String>,
 }
 
 /// A review request that was sent to the user (spec 030).
@@ -221,6 +223,15 @@ pub trait StudentStore: Settings {
         portfolio: i64,
         requests: Option<&[ReviewRequest]>,
         reviews: Option<&[Review]>,
+    ) -> Result<(), StoreError>;
+    /// The number of denials of each request of which it was looked up who denied it (spec 084).
+    fn known_denials(&self) -> Result<HashMap<i64, i64>, StoreError>;
+    fn save_denial(
+        &self,
+        portfolio: i64,
+        denial: &Denial,
+        count: i64,
+        by_user: bool,
     ) -> Result<(), StoreError>;
     /// Nothing changed for this student, so what is stored is up to date (spec 047, F5).
     fn mark_checked(&self, student: i64, now: Timestamp) -> Result<(), StoreError>;

@@ -26,6 +26,7 @@ use crate::evidence_view::{EvidenceParts, LargeFile};
 use crate::feedback_page::{FeedbackListPage, OpenFeedback};
 use crate::feedback_request_page::{FeedbackRequestPage, FeedbackSent, ReadEvidence};
 use crate::management_page::{self, ManagementPage};
+use crate::my_assessments_page::{ChangePeriod, MyAssessmentsPage};
 use crate::overview_page::OverviewPage;
 use crate::parts::{ListChanged, OpenStudent, counted};
 use crate::reading_panel::{Read, ReadingPanel};
@@ -53,6 +54,7 @@ pub fn bind_keys(cx: &mut App) {
 enum Page {
     Overview,
     Evaluations,
+    MyAssessments,
     /// One student, opened from the overview or from the evaluations.
     Student,
     /// One review request, opened from the evaluations or from the page of a student.
@@ -95,6 +97,7 @@ impl Page {
         match self {
             Self::Overview => "Overzicht",
             Self::Evaluations => "Evaluaties",
+            Self::MyAssessments => "Mijn beoordelingen",
             Self::Student => "Student",
             Self::Evaluation => "Evaluatie",
             Self::Feedback => "Feedback",
@@ -113,6 +116,7 @@ impl Page {
         match self {
             Self::Overview => Icon::Home,
             Self::Evaluations => Icon::Clipboard,
+            Self::MyAssessments => Icon::Sankey,
             Self::Evaluation => Icon::Clipboard,
             Self::Feedback | Self::FeedbackRequest => Icon::Message,
             Self::Student | Self::Students => Icon::Users,
@@ -137,6 +141,7 @@ pub struct Shell {
     panel: Entity<ConnectionPanel>,
     overview: Entity<OverviewPage>,
     evaluations: Entity<EvaluationsPage>,
+    my_assessments: Entity<MyAssessmentsPage>,
     student: Entity<StudentPage>,
     reading: Entity<ReadingPanel>,
     large: Entity<LargeFile>,
@@ -249,6 +254,11 @@ impl Shell {
         .detach();
         // The menu has their number.
         cx.observe(&evaluations, |_, _, cx| cx.notify()).detach();
+        let my_assessments = cx.new(|_| MyAssessmentsPage::new(store.clone()));
+        cx.subscribe(&my_assessments, |this, _, event: &ChangePeriod, cx| {
+            this.open_settings(event.0, cx);
+        })
+        .detach();
         let student = cx.new(|_| StudentPage::new(store.clone(), reader.clone()));
         cx.subscribe(&student, |this, _, event: &EditStudent, cx| {
             this.open(Page::Students, cx);
@@ -380,6 +390,7 @@ impl Shell {
             panel: cx.new(|cx| ConnectionPanel::new(connection.clone(), cx)),
             overview,
             evaluations,
+            my_assessments,
             student,
             reading: cx.new(|_| ReadingPanel::new(evidence)),
             large,
@@ -480,6 +491,9 @@ impl Shell {
 
     fn reload_evaluations(&mut self, cx: &mut Context<Self>) {
         self.evaluations.update(cx, EvaluationsPage::reload);
+        if self.page == Page::MyAssessments {
+            self.my_assessments.update(cx, MyAssessmentsPage::reload);
+        }
         if self.page == Page::Student {
             self.student.update(cx, StudentPage::reload);
         }
@@ -520,6 +534,7 @@ impl Shell {
             }
             Page::Overview => self.overview.update(cx, OverviewPage::open),
             Page::Evaluations => self.evaluations.update(cx, EvaluationsPage::open),
+            Page::MyAssessments => self.my_assessments.update(cx, MyAssessmentsPage::reload),
             Page::Evaluation | Page::Feedback | Page::FeedbackRequest => {}
             Page::Settings => {
                 self.settings.update(cx, SettingsPage::open);
@@ -619,7 +634,8 @@ impl Shell {
                 let table = self.students.read(cx).table();
                 table.read(cx).students_on_screen()
             }
-            Page::Management(_)
+            Page::MyAssessments
+            | Page::Management(_)
             | Page::Staff(_)
             | Page::Columns
             | Page::ChoiceLists
@@ -711,6 +727,7 @@ impl Shell {
             .child(wordmark)
             .child(overview)
             .child(evaluations)
+            .child(item(Page::MyAssessments, cx))
             .children(feedback)
             .child(management)
             .children(pages)
@@ -828,6 +845,7 @@ impl Shell {
             Page::Feedback => return "Feedbackverzoeken".into(),
             Page::Overview
             | Page::Evaluations
+            | Page::MyAssessments
             | Page::Evaluation
             | Page::FeedbackRequest
             | Page::Settings
@@ -994,6 +1012,7 @@ impl Render for Shell {
         let page = match self.page {
             Page::Overview => self.overview.clone().into_any_element(),
             Page::Evaluations => self.evaluations.clone().into_any_element(),
+            Page::MyAssessments => self.my_assessments.clone().into_any_element(),
             Page::Student => self.student.clone().into_any_element(),
             Page::Evaluation => self.evaluation.clone().into_any_element(),
             Page::Feedback => self.feedback.clone().into_any_element(),

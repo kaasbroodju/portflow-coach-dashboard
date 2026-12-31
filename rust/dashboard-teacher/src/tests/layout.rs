@@ -260,3 +260,39 @@ fn the_colours_of_the_tables_are_chosen(cx: &mut TestAppContext) {
     click(cx, "Overzicht");
     assert!(!is_there(cx, "ingediend bij mij"), "no legend");
 }
+
+/// Translated from tests/test_my_assessments.py.
+#[gpui::test]
+fn what_the_user_gave(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (database, _, sem) = with_requests(data.path());
+    {
+        let (_, cx) = open(data.path(), false, cx);
+        tall(cx);
+        click(cx, "Mijn beoordelingen");
+        all_there(cx, &["totaal 1", "geweigerd 0", "blok OC · 1"]);
+        // The mouse on the flow from the skill to the asked level.
+        let chart = cx.debug_bounds("diagram").unwrap();
+        let node = cx.debug_bounds("blok OC · 1").unwrap();
+        let on_flow = point(chart.left() + chart.size.width * 0.3, node.center().y);
+        cx.simulate_mouse_move(on_flow, None, Modifiers::none());
+        assert!(is_there(cx, "OC · gevraagd 2: 1"));
+        click(cx, "naar semesterperiode");
+        assert!(is_there(cx, "begindatum"));
+    }
+    // Of an earlier semester.
+    let evaluation = evaluation(
+        "BD",
+        "2020-03-01",
+        3,
+        "Lang geleden",
+        Some(("1", "Marieke Ploeg")),
+    );
+    fetched(&database, sem, vec![evaluation]);
+    let (_, cx) = open(data.path(), false, cx);
+    click(cx, "Mijn beoordelingen");
+    assert!(is_there(cx, "totaal 1"));
+    click(cx, "Alles");
+    assert!(is_there(cx, "totaal 2"));
+    assert!(domain::shows_all_assessments(&database), "remembered");
+}

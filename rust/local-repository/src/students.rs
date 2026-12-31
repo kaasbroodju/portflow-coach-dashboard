@@ -3,13 +3,15 @@
 use std::collections::{HashMap, HashSet};
 
 use domain::{
-    Category, Kind, NewEvaluation, Outcome, ReceivedRequest, Review, ReviewRequest, SharedStudent,
-    Skill, StoreError, StudentStore, TrackedStudent, has_text, is_behind, name_key, normalize_name,
+    Category, Denial, Kind, NewEvaluation, Outcome, ReceivedRequest, Review, ReviewRequest,
+    SharedStudent, Skill, StoreError, StudentStore, TrackedStudent, has_text, is_behind, name_key,
+    normalize_name,
 };
 use jiff::Timestamp;
 use rusqlite::{Connection, Transaction, params};
 
 use crate::Database;
+use crate::database::all;
 
 impl StudentStore for Database {
     fn link_shared(&self, shared: &[SharedStudent]) -> Result<Vec<i64>, StoreError> {
@@ -213,6 +215,38 @@ impl StudentStore for Database {
             }
         }
         Ok(db.commit()?)
+    }
+
+    fn known_denials(&self) -> Result<HashMap<i64, i64>, StoreError> {
+        let sql = "SELECT review_request_id, denied_count FROM denied_requests";
+        let known = all(&self.connection(), sql, |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?;
+        Ok(known.into_iter().collect())
+    }
+
+    fn save_denial(
+        &self,
+        portfolio: i64,
+        denial: &Denial,
+        count: i64,
+        by_user: bool,
+    ) -> Result<(), StoreError> {
+        self.connection().execute(
+            "INSERT OR REPLACE INTO denied_requests (review_request_id, student_id, portfolio_id,
+                    denied_count, mine, created_at, skills)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                denial.request,
+                denial.student,
+                portfolio,
+                count,
+                by_user,
+                denial.created,
+                serde_json::to_string(&denial.skills)?,
+            ],
+        )?;
+        Ok(())
     }
 
     fn mark_checked(&self, student: i64, now: Timestamp) -> Result<(), StoreError> {

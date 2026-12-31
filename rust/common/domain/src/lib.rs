@@ -15,6 +15,7 @@ mod level_colours;
 mod linking;
 mod management;
 mod markdown;
+mod my_assessments;
 mod names;
 mod overview;
 mod own_columns;
@@ -80,6 +81,10 @@ pub use management::{
     default_display_name, open_ict, open_ict_guild_masters,
 };
 pub use markdown::markdown;
+pub use my_assessments::{
+    Answer, AnswerCounts, AskedAndGiven, AssessedStudent, AssessmentHistory, Denial, Ribbon,
+    Sankey, SankeyNode, SentRequest, sankey, show_all_assessments, shows_all_assessments,
+};
 pub use names::{initials, name_key, normalize_name};
 pub use overview::{
     Choice, Column, Filters, Group, Grouping, Guild, GuildMasterOffer, Overview, OverviewStore,

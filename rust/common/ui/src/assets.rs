@@ -30,6 +30,7 @@ pub fn monospace(cx: &App) -> &'static str {
 pub enum Icon {
     Calendar,
     Clipboard,
+    Sankey,
     Coach,
     Diamond,
     DiamondOpen,
@@ -51,10 +52,11 @@ pub enum Icon {
 }
 
 impl Icon {
-    const ALL: [Self; 20] = [
+    const ALL: [Self; 21] = [
         Self::Diamond,
         Self::DiamondOpen,
         Self::Clipboard,
+        Self::Sankey,
         Self::Columns,
         Self::List,
         Self::Message,
@@ -78,6 +80,7 @@ impl Icon {
         match self {
             Self::Calendar => "icons/calendar.svg",
             Self::Clipboard => "icons/clipboard.svg",
+            Self::Sankey => "icons/sankey.svg",
             Self::Message => "icons/message.svg",
             Self::Coach => "icons/coach.svg",
             Self::Diamond => "icons/diamond.svg",
@@ -103,6 +106,7 @@ impl Icon {
         match self {
             Self::Calendar => include_bytes!("../assets/icons/calendar.svg"),
             Self::Clipboard => include_bytes!("../assets/icons/clipboard.svg"),
+            Self::Sankey => include_bytes!("../assets/icons/sankey.svg"),
             Self::Message => include_bytes!("../assets/icons/message.svg"),
             Self::Coach => include_bytes!("../assets/icons/coach.svg"),
             Self::Diamond => include_bytes!("../assets/icons/diamond.svg"),

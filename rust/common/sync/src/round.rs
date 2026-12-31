@@ -6,8 +6,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use domain::{
-    FeedbackItem, FetchError, Fetched, Kind, NewEvaluation, Outcome, RequestResults, Review,
-    ReviewRequest, StoreError, Token, TrackedStudent, moment, skill_of_goal,
+    Denial, FeedbackItem, FetchError, Fetched, Kind, NewEvaluation, Outcome, RequestResults,
+    Review, ReviewRequest, StoreError, Token, TrackedStudent, moment, normalize_name,
+    skill_of_goal,
 };
 use jiff::Timestamp;
 
@@ -80,6 +81,7 @@ impl Round<'_> {
         let mut checked = self.check(&students)?;
         for (index, student) in students.iter().enumerate() {
             self.save_general_texts(student, &checked)?;
+            self.save_denials(student, &checked)?;
             if !self.full && is_unchanged(student, &checked) {
                 store.mark_checked(student.id, self.now())?;
                 skipped += 1;
@@ -120,6 +122,55 @@ impl Round<'_> {
             let (requests, reviews) = (checked.requests.as_deref(), checked.reviews.as_deref());
             let store = &self.parts.store;
             store.save_general_texts(student.id, *portfolio, requests, reviews)?;
+        }
+        Ok(())
+    }
+
+    /// Which requests the user denied (spec 084). Only new denials are looked up; after an error the
+    /// next round tries again.
+    fn save_denials(
+        &self,
+        student: &TrackedStudent,
+        checked: &HashMap<i64, Checked>,
+    ) -> Result<(), Stop> {
+        let user = self.parts.session.user_name();
+        let user = user.map(|user| normalize_name(&user)).unwrap_or_default();
+        if user.is_empty() {
+            return Ok(());
+        }
+        let store = &self.parts.store;
+        for (portfolio, _) in &student.portfolios {
+            let requests = checked.get(portfolio).and_then(|it| it.requests.as_deref());
+            let denied = requests.unwrap_or_default().iter().filter_map(|request| {
+                let count = request.invitations?.denied;
+                (count > 0).then_some((request.id, count))
+            });
+            let denied: Vec<(i64, i64)> = denied.collect();
+            if denied.is_empty() {
+                continue;
+            }
+            let known = store.known_denials()?;
+            let is_new = |(id, count): &(i64, i64)| known.get(id) != Some(count);
+            let new: Vec<(i64, i64)> = denied.into_iter().filter(is_new).collect();
+            let portflow = &self.parts.portflow;
+            let found = parallel(&new, |(id, _)| {
+                unless_unauthorized(portflow.request_results(self.token, *portfolio, *id))
+            });
+            for ((id, count), results) in new.iter().zip(found) {
+                let Ok(results) = results? else {
+                    continue;
+                };
+                let skills = results.goals.iter().filter_map(|goal| self.skill(goal));
+                let denial = Denial {
+                    request: *id,
+                    student: student.id,
+                    created: results.created.clone(),
+                    skills: skills.map(Into::into).collect(),
+                };
+                let mut denied_by = results.denied_by.iter();
+                let by_user = denied_by.any(|name| normalize_name(name) == user);
+                store.save_denial(*portfolio, &denial, *count, by_user)?;
+            }
         }
         Ok(())
     }

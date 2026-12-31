@@ -22,6 +22,7 @@ mod feedback_request_page;
 mod layout_settings;
 mod level_colours;
 mod management_page;
+mod my_assessments_page;
 mod overview_page;
 mod parts;
 mod reading_panel;
