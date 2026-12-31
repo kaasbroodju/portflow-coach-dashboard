@@ -124,7 +124,12 @@ fn all<T>(items: &[Value], parse: impl Fn(&Value) -> Option<T>) -> Fetched<Vec<T
     items.ok_or(FetchError::Failed)
 }
 
-fn text(value: &Value) -> String {
+/// Nothing when it is not a list.
+pub(crate) fn list(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
+pub(crate) fn text(value: &Value) -> String {
     value.as_str().unwrap_or_default().into()
 }
 
@@ -255,14 +260,13 @@ fn review_request(request: &Value) -> Option<ReviewRequest> {
 }
 
 fn request_results(results: &Value) -> RequestResults {
-    let list = |key| results[key].as_array().into_iter().flatten();
     // The goals are also known when the student chose no level, or is not ready yet.
     let is_goal = |criterion: &&Value| {
         criterion["excluded"] != true
             && (criterion["type"].is_null() || criterion["type"] == "goal")
     };
     let mut open_reviewers: Vec<String> = Vec::new();
-    for entry in list("reviewers") {
+    for entry in list(&results["reviewers"]) {
         let reviewer = &entry["reviewer"];
         let is_open = entry["status"] == "not_started" || entry["status"] == "in_progress";
         if is_open
@@ -279,7 +283,7 @@ fn request_results(results: &Value) -> RequestResults {
             .as_str()
             .and_then(day)
             .unwrap_or_default(),
-        goals: list("criteria")
+        goals: list(&results["criteria"])
             .filter(is_goal)
             .map(|goal| text(&goal["name"]))
             .collect(),

@@ -40,6 +40,7 @@ De app wordt per spec vertaald naar Rust met een eigen venster ([spec 085](../fe
 | Inlogbrowser: open profiel herkennen | **rustix** (niet op Windows) | De standaardbibliotheek kan de vergrendeling van Firefox niet lezen |
 | Namen vergelijken | **unicode-normalization** | Zonder accenten vergelijken; de standaardbibliotheek kan dat niet |
 | Tekstveld | **unicode-segmentation** | Per zichtbaar teken bewegen en wissen, ook bij accenten en emoji; GPUI gebruikt hem zelf ook |
+| Pdf tonen | **hayro**, met **image** | Tekent pagina's als afbeelding, zuiver Rust; `image` is het type waarin GPUI afbeeldingen wil |
 | Venster bijwerken | **async-channel** | Geeft een verandering vanaf een andere draad door aan het venster; GPUI gebruikt hem zelf ook |
 
 ## Afspraken voor de code

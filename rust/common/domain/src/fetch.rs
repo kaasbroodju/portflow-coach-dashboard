@@ -16,6 +16,8 @@ pub enum FetchError {
     Unauthorized,
     /// It does not exist, or it is not shared with the user.
     NotFound,
+    /// The user may not see it, or may not do this.
+    Forbidden,
     /// Portflow could not be reached, or gave an answer that is of no use.
     Failed,
 }

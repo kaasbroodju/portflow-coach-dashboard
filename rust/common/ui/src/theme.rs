@@ -1,6 +1,6 @@
 //! The colours of `docs/design-system.md`.
 
-use gpui::{Rgba, rgb};
+use gpui::{Rgba, rgb, rgba};
 
 pub fn sidebar() -> Rgba {
     rgb(0x223b33)
@@ -168,6 +168,42 @@ pub fn with_me_block() -> Rgba {
 
 pub fn with_colleague_block() -> Rgba {
     rgb(0xa58dcb)
+}
+
+/// The marks in the timeline of evidence: files, and feedback requests.
+pub fn file_mark() -> Rgba {
+    rgb(0x5b76a8)
+}
+
+/// Texts, and the replies of fellow students.
+pub fn text_mark() -> Rgba {
+    rgb(0xe2a33b)
+}
+
+pub fn link_mark() -> Rgba {
+    rgb(0x5e8c74)
+}
+
+/// More than one kind on one day.
+pub fn mixed_mark() -> Rgba {
+    rgb(0x8c7aa8)
+}
+
+pub fn coach_mark() -> Rgba {
+    rgb(0x4f6f62)
+}
+
+pub fn guild_master_mark() -> Rgba {
+    rgb(0xc0504d)
+}
+
+pub fn other_mark() -> Rgba {
+    rgb(0x9aa29e)
+}
+
+/// Over the window, behind something that has all the attention.
+pub fn shade() -> Rgba {
+    rgba(0x1f2a26b0)
 }
 
 /// The code of a skill (spec 062, F1).

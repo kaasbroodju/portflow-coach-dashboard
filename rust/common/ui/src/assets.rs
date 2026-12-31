@@ -31,6 +31,8 @@ pub enum Icon {
     Calendar,
     Clipboard,
     Coach,
+    Diamond,
+    DiamondOpen,
     Eye,
     EyeOff,
     Flag,
@@ -48,7 +50,9 @@ pub enum Icon {
 }
 
 impl Icon {
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 19] = [
+        Self::Diamond,
+        Self::DiamondOpen,
         Self::Clipboard,
         Self::Columns,
         Self::List,
@@ -73,6 +77,8 @@ impl Icon {
             Self::Calendar => "icons/calendar.svg",
             Self::Clipboard => "icons/clipboard.svg",
             Self::Coach => "icons/coach.svg",
+            Self::Diamond => "icons/diamond.svg",
+            Self::DiamondOpen => "icons/diamond-open.svg",
             Self::Columns => "icons/columns.svg",
             Self::List => "icons/list.svg",
             Self::Pencil => "icons/pencil.svg",
@@ -95,6 +101,8 @@ impl Icon {
             Self::Calendar => include_bytes!("../assets/icons/calendar.svg"),
             Self::Clipboard => include_bytes!("../assets/icons/clipboard.svg"),
             Self::Coach => include_bytes!("../assets/icons/coach.svg"),
+            Self::Diamond => include_bytes!("../assets/icons/diamond.svg"),
+            Self::DiamondOpen => include_bytes!("../assets/icons/diamond-open.svg"),
             Self::Columns => include_bytes!("../assets/icons/columns.svg"),
             Self::List => include_bytes!("../assets/icons/list.svg"),
             Self::Pencil => include_bytes!("../assets/icons/pencil.svg"),

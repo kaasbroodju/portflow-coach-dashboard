@@ -43,6 +43,10 @@ impl Portflow {
         })
     }
 
+    pub(crate) fn client(&self) -> &Client {
+        &self.client
+    }
+
     #[cfg(test)]
     pub(crate) fn base_url(&self) -> &str {
         &self.base_url
@@ -69,19 +73,29 @@ impl Portflow {
         }
     }
 
+    /// Without trying again, for something that the user waits for.
+    pub(crate) fn get_once(&self, path: &str, token: &Token) -> Fetched<Value> {
+        let answer = self.get(path, token);
+        match (answer.status, answer.body) {
+            (Some(200), Some(body)) => Ok(body),
+            (Some(401), _) => Err(FetchError::Unauthorized),
+            (Some(403), _) => Err(FetchError::Forbidden),
+            (Some(404), _) => Err(FetchError::NotFound),
+            _ => Err(FetchError::Failed),
+        }
+    }
+
     /// Tries again after an error, but not when Portflow says that it may not or does not exist.
     pub(crate) fn fetch(&self, path: &str, token: &Token) -> Fetched<Value> {
-        for attempt in 1..=ATTEMPTS {
-            let answer = self.get(path, token);
-            match (answer.status, answer.body) {
-                (Some(401), _) => return Err(FetchError::Unauthorized),
-                (Some(404), _) => return Err(FetchError::NotFound),
-                (Some(200), Some(body)) => return Ok(body),
-                _ if attempt < ATTEMPTS => std::thread::sleep(self.retry_delay),
-                _ => {}
+        for _ in 1..ATTEMPTS {
+            match self.get_once(path, token) {
+                Err(FetchError::Failed | FetchError::Forbidden) => {
+                    std::thread::sleep(self.retry_delay);
+                }
+                fetched => return fetched,
             }
         }
-        Err(FetchError::Failed)
+        self.get_once(path, token)
     }
 
     /// All pages of a list. A page that is not full is the last one (spec 047).

@@ -8,6 +8,8 @@ publish.workspace = true
 [dependencies]
 domain.workspace = true
 gpui.workspace = true
+hayro.workspace = true
+image.workspace = true
 unicode-segmentation.workspace = true
 
 [dev-dependencies]

@@ -1,22 +1,49 @@
 //! Texts from Portflow with their simple formatting.
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use domain::TextBlock;
 use gpui::prelude::*;
 use gpui::{
-    Div, ElementId, FontStyle, FontWeight, HighlightStyle, InteractiveText, StyledText,
-    UnderlineStyle, div, px,
+    App, Div, ElementId, FontStyle, FontWeight, HighlightStyle, InteractiveText, Stateful,
+    StyledText, UnderlineStyle, Window, div, px,
 };
 
 use crate::theme;
 
+/// Called with the id of the evidence that was clicked on.
+pub type OnEvidence = Rc<dyn Fn(i64, &mut Window, &mut App)>;
+
+/// What a click on a part of the text opens.
+enum Target {
+    Address(String),
+    Evidence(i64),
+}
+
 /// The id has to be unique in its parent. A click on a link opens it in the browser.
-pub fn rich_text(id: impl Into<ElementId>, blocks: &[TextBlock]) -> gpui::Stateful<Div> {
+pub fn rich_text(id: impl Into<ElementId>, blocks: &[TextBlock]) -> Stateful<Div> {
+    text(id, blocks, None)
+}
+
+/// The evidence that the text names can be opened.
+pub fn rich_text_with_evidence(
+    id: impl Into<ElementId>,
+    blocks: &[TextBlock],
+    on_evidence: OnEvidence,
+) -> Stateful<Div> {
+    text(id, blocks, Some(on_evidence))
+}
+
+fn text(
+    id: impl Into<ElementId>,
+    blocks: &[TextBlock],
+    on_evidence: Option<OnEvidence>,
+) -> Stateful<Div> {
     let blocks = blocks
         .iter()
         .enumerate()
-        .map(|(place, shown)| block(place, shown));
+        .map(|(place, shown)| block(place, shown, on_evidence.clone()));
     div()
         .id(id)
         .flex()
@@ -26,19 +53,23 @@ pub fn rich_text(id: impl Into<ElementId>, blocks: &[TextBlock]) -> gpui::Statef
         .children(blocks)
 }
 
-fn block(place: usize, block: &TextBlock) -> Div {
+fn block(place: usize, block: &TextBlock, on_evidence: Option<OnEvidence>) -> Div {
     let mut text = String::new();
     let mut looks: Vec<(Range<usize>, HighlightStyle)> = Vec::new();
-    let mut links: Vec<(Range<usize>, String)> = Vec::new();
+    let mut links: Vec<(Range<usize>, Target)> = Vec::new();
     for span in &block.spans {
         let start = text.len();
-        text += &span.text;
+        text += &match span.evidence {
+            Some(_) if on_evidence.is_none() => format!("[{}]", span.text),
+            _ => span.text.clone(),
+        };
         let range = start..text.len();
+        let is_link = span.link.is_some() || (span.evidence.is_some() && on_evidence.is_some());
         let look = HighlightStyle {
             font_weight: span.is_bold.then_some(FontWeight::SEMIBOLD),
             font_style: span.is_italic.then_some(FontStyle::Italic),
-            color: span.link.is_some().then(|| theme::primary().into()),
-            underline: span.link.is_some().then(|| UnderlineStyle {
+            color: is_link.then(|| theme::primary().into()),
+            underline: is_link.then(|| UnderlineStyle {
                 thickness: px(1.),
                 ..UnderlineStyle::default()
             }),
@@ -47,12 +78,26 @@ fn block(place: usize, block: &TextBlock) -> Div {
         if look != HighlightStyle::default() {
             looks.push((range.clone(), look));
         }
-        links.extend(span.link.clone().map(|link| (range, link)));
+        let target = match (&span.link, span.evidence) {
+            (_, Some(evidence)) if on_evidence.is_some() => Some(Target::Evidence(evidence)),
+            (Some(link), _) => Some(Target::Address(link.clone())),
+            _ => None,
+        };
+        links.extend(target.map(|target| (range, target)));
     }
     let text = StyledText::new(text).with_highlights(looks);
-    let (ranges, addresses): (Vec<_>, Vec<String>) = links.into_iter().unzip();
-    let text = InteractiveText::new(place, text)
-        .on_click(ranges, move |link, _, cx| cx.open_url(&addresses[link]));
+    let (ranges, targets): (Vec<_>, Vec<Target>) = links.into_iter().unzip();
+    let text =
+        InteractiveText::new(place, text).on_click(ranges, move |place, window, cx| match &targets
+            [place]
+        {
+            Target::Address(address) => cx.open_url(address),
+            Target::Evidence(evidence) => {
+                if let Some(on_evidence) = &on_evidence {
+                    on_evidence(*evidence, window, cx);
+                }
+            }
+        });
     let marker = (block.depth > 0).then(|| {
         div()
             .w(px(18.))

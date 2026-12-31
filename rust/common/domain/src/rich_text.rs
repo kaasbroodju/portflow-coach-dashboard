@@ -12,6 +12,8 @@ pub struct Span {
     pub is_italic: bool,
     /// Only http and https.
     pub link: Option<String>,
+    /// The piece of evidence that the text names.
+    pub evidence: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -28,13 +30,31 @@ pub struct TextBlock {
 
 impl TextBlock {
     pub fn text(&self) -> String {
-        self.spans.iter().map(|span| span.text.as_str()).collect()
+        let text = |span: &Span| match span.evidence {
+            Some(_) => format!("[{}]", span.text),
+            None => span.text.clone(),
+        };
+        self.spans.iter().map(text).collect()
     }
 }
 
 /// Whether there is anything to read: "<p></p>" is empty.
 pub fn has_text(html: &str) -> bool {
     !rich_text(html).is_empty()
+}
+
+/// The pieces of evidence that these texts name, in that order, each once (spec 055, F2).
+pub fn mentions<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vec<(i64, String)> {
+    let mut found: Vec<(i64, String)> = Vec::new();
+    let blocks = texts.into_iter().flat_map(rich_text);
+    for span in blocks.flat_map(|block| block.spans) {
+        if let Some(id) = span.evidence
+            && found.iter().all(|(known, _)| *known != id)
+        {
+            found.push((id, span.text));
+        }
+    }
+    found
 }
 
 pub fn rich_text(html: &str) -> Vec<TextBlock> {
@@ -211,14 +231,17 @@ impl Reader {
                 self.links.push(link.map(Into::into));
             }
             "span" if !tag.is_end => {
-                // A mention of evidence is not a link yet, so it stands out in another way.
                 let label = tag
                     .attribute("data-label")
                     .filter(|label| !label.is_empty());
                 if let Some(label) = label
                     && tag.attribute("data-mention-type") == Some("evidence")
                 {
-                    self.add(&format!("[{label}]"));
+                    let id = tag.attribute("data-id").and_then(|id| id.parse().ok());
+                    match id {
+                        Some(id) => self.add_span(label, Some(id)),
+                        None => self.add(&format!("[{label}]")),
+                    }
                     self.hidden = Some((tag.name.clone(), 1));
                 }
             }
@@ -243,6 +266,10 @@ impl Reader {
     }
 
     fn add(&mut self, text: &str) {
+        self.add_span(text, None);
+    }
+
+    fn add_span(&mut self, text: &str, evidence: Option<i64>) {
         let end = self.block.as_ref().and_then(|block| block.spans.last());
         let ends_in_space = end.is_none_or(|span| span.text.ends_with([' ', '\n']));
         let text = if ends_in_space {
@@ -265,11 +292,13 @@ impl Reader {
             is_bold: self.bold > 0,
             is_italic: self.italic > 0,
             link: self.links.last().cloned().flatten(),
+            evidence,
         };
         match block.spans.last_mut() {
             Some(last)
-                if (last.is_bold, last.is_italic, &last.link)
-                    == (span.is_bold, span.is_italic, &span.link) =>
+                if evidence.is_none()
+                    && (last.is_bold, last.is_italic, &last.link, last.evidence)
+                        == (span.is_bold, span.is_italic, &span.link, None) =>
             {
                 last.text += &span.text;
             }

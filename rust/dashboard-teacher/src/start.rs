@@ -2,21 +2,23 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use async_channel::Receiver;
-use domain::{LEF, PortflowAccount, PortflowStudents, StoreError};
+use domain::{LEF, PortflowAccount, PortflowEvidence, PortflowStudents, StoreError};
 use gpui::App;
 use jiff::Timestamp;
-use local_repository::Database;
+use local_repository::{Database, FileFolder};
 use login::{Connection, InstalledBrowsers, LoginBrowser, Parts, Work};
 use remote_repository::Portflow;
-use sync::Fetcher;
+use sync::{EvidenceReader, Fetcher};
 use ui::open_main_window;
 
 use crate::shell::{self, Shell};
 
 const DATABASE: &str = "dashboard.sqlite3";
+/// The files of students that were opened.
+const FILES: &str = "bestanden";
 /// Closing the browser takes at most this long.
 const STOP_TIMEOUT: Duration = Duration::from_secs(7);
 
@@ -29,11 +31,12 @@ pub fn data_folder() -> PathBuf {
 }
 
 pub struct Dashboard {
-    store: Arc<Database>,
-    portflow: Arc<dyn PortflowStudents>,
-    connection: Connection,
-    fetcher: Fetcher,
-    changes: Receiver<()>,
+    pub(crate) store: Arc<Database>,
+    pub(crate) portflow: Arc<dyn PortflowStudents>,
+    pub(crate) connection: Connection,
+    pub(crate) fetcher: Fetcher,
+    pub(crate) reader: EvidenceReader,
+    pub(crate) changes: Receiver<()>,
 }
 
 impl Dashboard {
@@ -52,7 +55,7 @@ impl Dashboard {
 
     pub(crate) fn with(
         data: &Path,
-        portflow: Arc<impl PortflowAccount + PortflowStudents + 'static>,
+        portflow: Arc<impl PortflowAccount + PortflowEvidence + PortflowStudents + 'static>,
         browser: Arc<dyn LoginBrowser>,
         spawn: impl Fn(Work) + Clone + Send + Sync + 'static,
     ) -> Result<Self, StoreError> {
@@ -85,6 +88,17 @@ impl Dashboard {
             spawn: Box::new(spawn),
             on_change: Box::new(on_change),
         });
+        let files = Arc::new(FileFolder::new(own.join(FILES)));
+        if let Err(error) = files.clean_up(SystemTime::now()) {
+            eprintln!("Old files could not be removed: {error}");
+        }
+        let reader = EvidenceReader {
+            store: store.clone(),
+            portflow: portflow.clone(),
+            session: Arc::new(connection.clone()),
+            files,
+            skills: &LEF,
+        };
         let first = fetcher.clone();
         connection.after_connect(move || {
             first.start_first();
@@ -94,18 +108,13 @@ impl Dashboard {
             portflow,
             connection,
             fetcher,
+            reader,
             changes,
         })
     }
 
     pub fn open(self, cx: &mut App) {
-        let Self {
-            store,
-            portflow,
-            connection,
-            fetcher,
-            changes,
-        } = self;
+        let connection = self.connection.clone();
         let stopping = connection.clone();
         cx.on_app_quit(move |_| {
             stopping.stop(STOP_TIMEOUT);
@@ -115,7 +124,7 @@ impl Dashboard {
         shell::bind_keys(cx);
         open_main_window("Portflow coach dashboard", cx, move |window, cx| {
             connection.start_up();
-            Shell::new(store, portflow, connection, fetcher, changes, window, cx)
+            Shell::new(self, window, cx)
         });
     }
 }

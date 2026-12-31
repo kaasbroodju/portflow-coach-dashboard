@@ -7,11 +7,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use domain::{
-    ChoiceListKind, ColumnStore, ConnectionStore, FeedbackItem, FetchError, Fetched, Goal, Kind,
-    LEF, Lists, ManagementStore, NewEvaluation, Outcome, OverviewStore, Ownership, Period,
-    PortflowAccount, PortflowStudents, ReceivedRequest, RequestResults, Review, ReviewRequest,
-    Role, Settings, SharedStudent, Staff, StaffStore, StudentDetailsStore, StudentStore,
-    StudentTable, Token, TokenCheck,
+    ChoiceListKind, CollectedEvidence, ColumnStore, ConnectionStore, DownloadError,
+    EvidenceComment, EvidenceDetail, EvidenceFile, FeedbackItem, FetchError, Fetched, FileLinks,
+    FoundComment, Goal, Kind, LEF, Lists, ManagementStore, NewEvaluation, Outcome, OverviewStore,
+    Ownership, Period, PortflowAccount, PortflowEvidence, PortflowStudents, ReceivedRequest,
+    RequestResults, Review, ReviewRequest, Role, Settings, SharedStudent, Staff, StaffStore,
+    StudentDetailsStore, StudentStore, StudentTable, Token, TokenCheck,
 };
 use gpui::{
     ClipboardItem, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
@@ -95,6 +96,101 @@ impl PortflowStudents for FakePortflow {
     }
     fn received_requests(&self, _: &Token, _: &str) -> Fetched<Vec<ReceivedRequest>> {
         Ok(vec![])
+    }
+}
+
+/// Evidence 501 is a text and 502 has files; a third is only named in a text.
+impl PortflowEvidence for FakePortflow {
+    fn collections(&self, _: &Token, _: i64) -> Fetched<Vec<(i64, String)>> {
+        Ok(vec![(1, "Semester 3".into())])
+    }
+    fn collected(&self, _: &Token, _: i64, _: i64) -> Fetched<Vec<CollectedEvidence>> {
+        let evidence = |id, name: &str, kind: &str| CollectedEvidence {
+            id,
+            name: name.into(),
+            kind: kind.into(),
+            created_at: "2026-10-07T09:00:00Z".into(),
+            updated_at: "2026-10-07T09:00:00Z".into(),
+            goals: vec!["Plannen".into()],
+        };
+        let presentation = CollectedEvidence {
+            created_at: "2026-10-20T09:00:00Z".into(),
+            ..evidence(502, "Presentatie", "file")
+        };
+        Ok(vec![evidence(501, "Retro", "free_text"), presentation])
+    }
+    fn comments(&self, _: &Token, _: i64, evidence: i64) -> Fetched<Vec<FoundComment>> {
+        if evidence != 501 {
+            return Ok(vec![]);
+        }
+        let comment = EvidenceComment {
+            id: 100,
+            evidence_id: 501,
+            kind: "feedback_request".into(),
+            text: "<p>Klopt dit?</p>".into(),
+            created_at: "2026-10-08T09:00:00Z".into(),
+            author_id: Some(11),
+            author_name: "Lotte Bakker".into(),
+            ..EvidenceComment::default()
+        };
+        Ok(vec![FoundComment {
+            comment,
+            has_replies: true,
+        }])
+    }
+    fn replies(&self, _: &Token, _: i64, to: &EvidenceComment) -> Fetched<Vec<EvidenceComment>> {
+        Ok(vec![EvidenceComment {
+            id: 101,
+            parent_id: Some(to.id),
+            kind: "comment".into(),
+            created_at: "2026-10-09T09:00:00Z".into(),
+            author_id: Some(50),
+            author_name: "Joost Visser".into(),
+            author_role: "coach".into(),
+            ..to.clone()
+        }])
+    }
+    fn evidence_detail(&self, _: &Token, portfolio: i64, id: i64) -> Fetched<EvidenceDetail> {
+        let detail = EvidenceDetail {
+            portfolio,
+            ..EvidenceDetail::default()
+        };
+        let file = |id, name: &str, mime: &str| EvidenceFile {
+            id,
+            name: name.into(),
+            mime: mime.into(),
+        };
+        Ok(match id {
+            501 => EvidenceDetail {
+                kind: "free_text".into(),
+                text: "<p>Ging goed</p>".into(),
+                ..detail
+            },
+            502 => EvidenceDetail {
+                kind: "file".into(),
+                files: vec![
+                    file(21, "bord.png", "image/png"),
+                    file(22, "demo.mp4", "video/mp4"),
+                    file(23, "model.zip", "application/zip"),
+                ],
+                ..detail
+            },
+            _ => EvidenceDetail {
+                name: "Oud verslag".into(),
+                kind: "free_text".into(),
+                ..detail
+            },
+        })
+    }
+    fn file_links(&self, _: &Token, _: i64, _: i64) -> Fetched<FileLinks> {
+        Ok(FileLinks {
+            shown: Some("getoond".into()),
+            original: Some("https://voorbeeld.nl/origineel".into()),
+        })
+    }
+    fn download(&self, _: &str, to: &Path) -> Result<String, DownloadError> {
+        std::fs::write(to, "geen echt plaatje").unwrap();
+        Ok("image/png".into())
     }
 }
 
@@ -1459,4 +1555,80 @@ fn reads_the_evaluations_on_the_page_of_a_student(cx: &mut TestAppContext) {
     click(cx, "blok W4 OC 1");
     click(cx, "terug");
     assert!(!is_there(cx, "zijpaneel"), "it belongs to the page");
+}
+
+// Translated from tests/test_evidence.py, test_feedback.py, test_evidence_detail.py and
+// test_evidence_files.py, as far as they are about the pages.
+
+#[gpui::test]
+fn the_evidence_of_a_student_is_fetched_with_the_page(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    with_requests(data.path());
+    let (_, cx) = open(data.path(), true, cx);
+    heighten(cx);
+    click(cx, "naam Lotte Bakker");
+    for shown in [
+        "1 feedbackvraag · 1 beantwoord · 1 reactie · van 1 persoon · eerste reactie gemiddeld na 1 dag",
+        "teken PL 0",
+        "teken PL 1",
+        "teken Feedbackvraag 0",
+    ] {
+        assert!(is_there(cx, shown), "{shown}");
+    }
+    click(cx, "teken PL 0");
+    for shown in [
+        "zijpaneel",
+        "bewijsstuk Retro",
+        "Bewijsstuk (tekst)",
+        "Lotte Bakker · de student zelf · 8-10-2026 · feedbackvraag",
+        "Joost Visser · coach · 9-10-2026",
+    ] {
+        assert!(is_there(cx, shown), "{shown}");
+    }
+    click(cx, "paneel sluiten");
+    click(cx, "teken Reactie 0");
+    assert!(is_there(cx, "bewijsstuk Retro"));
+}
+
+#[gpui::test]
+fn the_files_of_evidence(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    with_requests(data.path());
+    let (_, cx) = open(data.path(), true, cx);
+    heighten(cx);
+    click(cx, "naam Lotte Bakker");
+    click(cx, "teken PL 1");
+    for shown in [
+        "bestand bord.png",
+        "bestand demo.mp4",
+        "Afspelen",
+        "Dit bestand kan niet in het dashboard worden getoond.",
+        "Nog geen feedback bij dit bewijsstuk.",
+    ] {
+        assert!(is_there(cx, shown), "{shown}");
+    }
+    let kept = data.path().join("rust/bestanden");
+    assert!(kept.join("11-21.png").exists());
+    assert!(
+        !kept.join("11-22.mp4").exists(),
+        "only when the user plays it"
+    );
+
+    click(cx, "Groot bekijken");
+    assert!(is_there(cx, "groot bestand"));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(!is_there(cx, "groot bestand") && is_there(cx, "zijpaneel"));
+}
+
+#[gpui::test]
+fn without_a_connection_the_page_says_so(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    with_requests(data.path());
+    let (_, cx) = open(data.path(), false, cx);
+    heighten(cx);
+    click(cx, "naam Lotte Bakker");
+    let problem = "Niet verbonden met Portflow: de bewijsstukken zijn niet opgehaald.";
+    assert!(is_there(cx, problem));
+    assert!(is_there(cx, "open BD voor mij"), "the rest is there");
 }

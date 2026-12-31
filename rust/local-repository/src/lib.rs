@@ -2,6 +2,8 @@
 
 mod connection;
 mod database;
+mod evidence;
+mod files;
 mod management;
 mod overview;
 mod own_columns;
@@ -12,3 +14,4 @@ mod students;
 mod upgrade;
 
 pub use database::Database;
+pub use files::FileFolder;

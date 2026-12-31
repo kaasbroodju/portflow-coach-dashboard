@@ -17,7 +17,10 @@ fn shown(html: &str) -> Vec<String> {
             shown += &format!("{marker} ");
         }
         for span in &block.spans {
-            let mut text = span.text.clone();
+            let mut text = match span.evidence {
+                Some(id) => format!("[{} {id}]", span.text),
+                None => span.text.clone(),
+            };
             if span.is_bold {
                 text = format!("**{text}**");
             }
@@ -77,7 +80,10 @@ fn nothing_that_can_do_something() {
 fn a_mention_of_evidence() {
     let html = "Zie <span data-mention-type=\"evidence\" data-id=\"5\" data-label=\"Planning\">\
                 <span>@Planning</span></span> hier";
-    assert_eq!(shown(html), ["Zie [Planning] hier"]);
+    assert_eq!(shown(html), ["Zie [Planning 5] hier"]);
+    assert_eq!(rich_text(html)[0].text(), "Zie [Planning] hier");
+    let without_id = html.replace("data-id=\"5\"", "");
+    assert_eq!(shown(&without_id), ["Zie [Planning] hier"]);
 }
 
 #[test]
@@ -100,4 +106,21 @@ fn html_that_is_not_finished() {
 fn whether_there_is_anything_to_read() {
     assert!(!has_text("") && !has_text("<p></p>") && !has_text("<p>&nbsp; </p>"));
     assert!(has_text("<p>x</p>"));
+}
+
+/// Translated from tests/test_evaluation_page.py.
+#[test]
+fn mentions_in_the_order_of_the_texts() {
+    let mention = |id: i64, label: &str| {
+        format!(
+            "<span data-id=\"{id}\" data-label=\"{label}\" data-mention-type=\"evidence\">x</span>"
+        )
+    };
+    let texts = [
+        mention(8, "B &amp; C"),
+        String::new(),
+        mention(7, "A") + &mention(8, "B"),
+    ];
+    let found = mentions(texts.iter().map(String::as_str));
+    assert_eq!(found, [(8, "B & C".into()), (7, "A".into())]);
 }

@@ -5,6 +5,8 @@ mod columns_page;
 mod connection_panel;
 mod evaluation_parts;
 mod evaluations_page;
+mod evidence_timeline;
+mod evidence_view;
 mod management_page;
 mod overview_page;
 mod parts;

@@ -11,7 +11,7 @@ use ui::{Icon, Scrollbar, icon, theme, tooltip};
 
 use super::{Line, OverviewPage, TableEvent};
 use crate::evaluation_parts::{level_cell, tag};
-use crate::reading_panel::ReadEvaluations;
+use crate::reading_panel::{Read, Reading};
 
 const LINE: Pixels = px(36.);
 const NAME: f32 = 260.;
@@ -112,6 +112,7 @@ impl OverviewPage {
             .id("table")
             .size_full()
             .overflow_x_scroll()
+            .restrict_scroll_to_axis()
             .track_scroll(&self.scroll)
             .child(table);
         let list = self.list_scroll.0.borrow().base_handle.clone();
@@ -343,9 +344,9 @@ impl OverviewPage {
             }
             let student = row.id;
             let read = cx.listener(move |_, _, _, cx| {
-                cx.emit(TableEvent::Read(ReadEvaluations {
+                cx.emit(TableEvent::Read(Read {
                     student,
-                    selection: selection.clone(),
+                    what: Reading::Evaluations(selection.clone()),
                 }));
             });
             skill_cell().child(level.cursor_pointer().on_click(read))

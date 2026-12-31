@@ -4,13 +4,14 @@ use std::collections::{BTreeSet, HashMap};
 
 use domain::{
     Conversation, EvaluationStore, GeneralComment, OpenRequest, Period, Requester, RequestsToMe,
-    Roles, Selection, Settings, Skill, StoreError, StoredTexts, Student, StudentPage,
-    WrittenEvaluation, is_behind,
+    Selection, Settings, Skill, StoreError, StoredTexts, Student, StudentPage, WrittenEvaluation,
+    is_behind,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::Database;
 use crate::database::all;
+use crate::evidence::staff_roles;
 use crate::overview::{RulesInput, USER_NAME, evaluation, students};
 
 impl EvaluationStore for Database {
@@ -122,17 +123,9 @@ impl EvaluationStore for Database {
         let Some(student_name) = name else {
             return Ok(Vec::new());
         };
-        let sql = "SELECT name, is_coach, is_guild_master FROM staff";
-        let staff = all(&db, sql, |row| {
-            Ok(Roles {
-                name: row.get(0)?,
-                is_coach: row.get(1)?,
-                is_guild_master: row.get(2)?,
-            })
-        })?;
         let mut texts = StoredTexts {
             student_name,
-            staff,
+            staff: staff_roles(&db)?,
             ..StoredTexts::default()
         };
         for request in &selection.requests {

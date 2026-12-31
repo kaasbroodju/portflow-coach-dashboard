@@ -1,13 +1,8 @@
 //! The sidebar, the top bar and the page (spec 002, F5-F8; spec 003, F12; spec 005, F6-F8).
 
-use std::sync::Arc;
 use std::time::Duration;
 
-use async_channel::Receiver;
-use domain::{
-    ChoiceListKind, Column, ColumnStore, EvaluationStore, ListKind, ManagementStore,
-    PortflowStudents, Role, StaffStore, StudentDetailsStore, StudentTable,
-};
+use domain::{ChoiceListKind, Column, ListKind, Role, StudentTable};
 use gpui::prelude::*;
 use gpui::{
     App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyBinding, KeyDownEvent,
@@ -17,14 +12,16 @@ use login::{Connection, State};
 use sync::{Fetcher, Scope};
 use ui::{FONT, Icon, Popover, icon, monospace, theme, tooltip};
 
+use crate::Dashboard;
 use crate::choice_lists_page::ChoiceListsPage;
 use crate::columns_page::ColumnsPage;
 use crate::connection_panel::{ConnectionPanel, TASKBAR, dot_colour};
 use crate::evaluations_page::EvaluationsPage;
+use crate::evidence_view::{EvidenceParts, LargeFile};
 use crate::management_page::{self, ManagementPage};
 use crate::overview_page::{OverviewPage, TableEvent, automatic_scope};
 use crate::parts::{ListChanged, OpenStudent};
-use crate::reading_panel::{ReadEvaluations, ReadingPanel};
+use crate::reading_panel::{Read, ReadingPanel};
 use crate::settings_page::{PeriodChanged, SettingsPage};
 use crate::staff_page::{self, StaffPage};
 use crate::student_page::{EditStudent, StudentPage};
@@ -112,6 +109,7 @@ pub struct Shell {
     evaluations: Entity<EvaluationsPage>,
     student: Entity<StudentPage>,
     reading: Entity<ReadingPanel>,
+    large: Entity<LargeFile>,
     /// The page from which the student was opened.
     came_from: Page,
     /// The form was opened from the page of the student, and goes back to it.
@@ -129,22 +127,15 @@ pub struct Shell {
 }
 
 impl Shell {
-    pub fn new(
-        store: Arc<
-            impl ColumnStore
-            + EvaluationStore
-            + ManagementStore
-            + StaffStore
-            + StudentDetailsStore
-            + 'static,
-        >,
-        portflow: Arc<dyn PortflowStudents>,
-        connection: Connection,
-        fetcher: Fetcher,
-        changes: Receiver<()>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(dashboard: Dashboard, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let Dashboard {
+            store,
+            portflow,
+            connection,
+            fetcher,
+            reader,
+            changes,
+        } = dashboard;
         cx.spawn(async move |this, cx| {
             while changes.recv().await.is_ok() {
                 if this.update(cx, Self::reload).is_err() {
@@ -197,7 +188,7 @@ impl Shell {
         .detach();
         // The menu has their number.
         cx.observe(&evaluations, |_, _, cx| cx.notify()).detach();
-        let student = cx.new(|_| StudentPage::new(store.clone()));
+        let student = cx.new(|_| StudentPage::new(store.clone(), reader.clone()));
         cx.subscribe(&student, |this, _, event: &EditStudent, cx| {
             this.open(Page::Students, cx);
             this.edits_shown_student = true;
@@ -205,7 +196,7 @@ impl Shell {
                 .update(cx, |students, cx| students.edit(event.0, cx));
         })
         .detach();
-        cx.subscribe(&student, |this, _, asked: &ReadEvaluations, cx| {
+        cx.subscribe(&student, |this, _, asked: &Read, cx| {
             this.read(asked, cx);
         })
         .detach();
@@ -267,6 +258,12 @@ impl Shell {
             this.reload_students(cx);
         })
         .detach();
+        let large = cx.new(|_| LargeFile::default());
+        let evidence = EvidenceParts {
+            store: store.clone(),
+            reader,
+            large: large.clone(),
+        };
         // The top bar shows which part of the page is open.
         cx.observe(&management, |_, _, cx| cx.notify()).detach();
         cx.observe(&staff, |_, _, cx| cx.notify()).detach();
@@ -283,7 +280,8 @@ impl Shell {
             overview,
             evaluations,
             student,
-            reading: cx.new(|_| ReadingPanel::new(store.clone())),
+            reading: cx.new(|_| ReadingPanel::new(evidence)),
+            large,
             came_from: Page::Overview,
             edits_shown_student: false,
             students,
@@ -352,8 +350,15 @@ impl Shell {
         cx.notify();
     }
 
-    fn read(&mut self, asked: &ReadEvaluations, cx: &mut Context<Self>) {
+    fn read(&mut self, asked: &Read, cx: &mut Context<Self>) {
         self.reading.update(cx, |panel, cx| panel.open(asked, cx));
+    }
+
+    /// What is on top of the page, one thing at a time.
+    fn close_top(&mut self, cx: &mut Context<Self>) {
+        if !self.large.update(cx, LargeFile::close) {
+            self.reading.update(cx, ReadingPanel::close);
+        }
     }
 
     fn open_student(&mut self, student: i64, cx: &mut Context<Self>) {
@@ -404,6 +409,9 @@ impl Shell {
         };
         let scope = on_screen.map_or(Scope::Everyone, Scope::Screen);
         self.fetcher.start(scope, full);
+        if self.page == Page::Student {
+            self.student.update(cx, StudentPage::fetch_evidence);
+        }
         self.reload_status(cx);
     }
 
@@ -733,7 +741,7 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &Search, window, cx| this.search(window, cx)))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 if event.keystroke.key == "escape" {
-                    this.reading.update(cx, ReadingPanel::close);
+                    this.close_top(cx);
                 }
             }))
             .relative()
@@ -746,5 +754,6 @@ impl Render for Shell {
             .child(self.sidebar(cx))
             .child(main)
             .child(self.reading.clone())
+            .child(self.large.clone())
     }
 }

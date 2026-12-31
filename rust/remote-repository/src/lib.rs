@@ -2,6 +2,9 @@
 
 mod account;
 mod client;
+mod evidence;
 mod students;
+#[cfg(test)]
+mod testing;
 
 pub use client::Portflow;

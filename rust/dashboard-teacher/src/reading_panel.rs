@@ -1,31 +1,43 @@
-//! The panel at the right side to read evaluations in, whole requests at a time (spec 037).
+//! The panel at the right side, to read in: evaluations, whole requests at a time (spec 037), and
+//! evidence with its feedback.
 
-use std::sync::Arc;
-
-use domain::{
-    Conversation, EvaluationStore, LEF, Message, Selection, SkillConversation, date_text,
-};
+use domain::{Conversation, LEF, Message, Selection, SkillConversation, date_text};
 use gpui::prelude::*;
 use gpui::{
-    Context, Div, FontWeight, Point, ScrollHandle, SharedString, Stateful, Task, Window, div, px,
+    AnyElement, Context, Div, Entity, FontWeight, Point, ScrollHandle, SharedString, Stateful,
+    Task, Window, div, px,
 };
-use ui::{rich_text, theme};
+use ui::theme;
 
-use crate::evaluation_parts::skill_code;
+use crate::evaluation_parts::{bubble, skill_code};
+use crate::evidence_view::{Chosen, EvidenceParts, EvidenceView};
 use crate::parts::{heading, muted, problem_line};
 
 const WIDTH: f32 = 480.;
 
 /// Asks to open the panel.
-pub struct ReadEvaluations {
+#[derive(Clone)]
+pub struct Read {
     pub student: i64,
-    pub selection: Selection,
+    pub what: Reading,
+}
+
+#[derive(Clone)]
+pub enum Reading {
+    Evaluations(Selection),
+    Evidence(Chosen),
+}
+
+enum Content {
+    Nothing,
+    Evaluations(Vec<Conversation>),
+    Evidence(&'static str, Entity<EvidenceView>),
 }
 
 pub struct ReadingPanel {
-    store: Arc<dyn EvaluationStore>,
+    parts: EvidenceParts,
     is_open: bool,
-    conversations: Vec<Conversation>,
+    content: Content,
     problem: Option<SharedString>,
     /// Opening something else stops it.
     loading: Option<Task<()>>,
@@ -33,20 +45,34 @@ pub struct ReadingPanel {
 }
 
 impl ReadingPanel {
-    pub fn new(store: Arc<dyn EvaluationStore>) -> Self {
+    pub fn new(parts: EvidenceParts) -> Self {
         Self {
-            store,
+            parts,
             is_open: false,
-            conversations: Vec::new(),
+            content: Content::Nothing,
             problem: None,
             loading: None,
             scroll: ScrollHandle::new(),
         }
     }
 
-    pub fn open(&mut self, asked: &ReadEvaluations, cx: &mut Context<Self>) {
-        let store = self.store.clone();
-        let (student, selection) = (asked.student, asked.selection.clone());
+    pub fn open(&mut self, asked: &Read, cx: &mut Context<Self>) {
+        let student = asked.student;
+        let selection = match &asked.what {
+            Reading::Evaluations(selection) => selection.clone(),
+            Reading::Evidence(chosen) => {
+                let title = match chosen {
+                    Chosen::Evidence(_) => "Bewijsstuk",
+                    Chosen::Talks(_) => "Feedback",
+                };
+                let (parts, chosen) = (self.parts.clone(), chosen.clone());
+                let view = cx.new(|cx| EvidenceView::new(parts, student, chosen, cx));
+                self.loading = None;
+                self.problem = None;
+                return self.show(Content::Evidence(title, view), cx);
+            }
+        };
+        let store = self.parts.store.clone();
         let loading = cx.background_spawn(async move {
             let conversations = store.conversations(&LEF, student, &selection);
             conversations.map_err(|error| error.to_string())
@@ -55,26 +81,33 @@ impl ReadingPanel {
             let loaded = loading.await;
             let _ = this.update(cx, |this, cx| {
                 this.problem = None;
-                this.conversations = Vec::new();
-                match loaded {
+                let content = match loaded {
                     Ok(conversations) if conversations.is_empty() => {
                         this.problem = Some("Deze evaluatie is niet (meer) gevonden.".into());
+                        Content::Nothing
                     }
-                    Ok(conversations) => this.conversations = conversations,
+                    Ok(conversations) => Content::Evaluations(conversations),
                     Err(error) => {
                         let problem = format!("De evaluatie kon niet worden gelezen: {error}");
                         this.problem = Some(problem.into());
+                        Content::Nothing
                     }
-                }
-                this.is_open = true;
-                this.scroll.set_offset(Point::default());
-                cx.notify();
+                };
+                this.show(content, cx);
             });
         }));
     }
 
+    fn show(&mut self, content: Content, cx: &mut Context<Self>) {
+        self.content = content;
+        self.is_open = true;
+        self.scroll.set_offset(Point::default());
+        cx.notify();
+    }
+
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self.is_open = false;
+        self.content = Content::Nothing;
         self.loading = None;
         cx.notify();
     }
@@ -148,39 +181,12 @@ fn skill(talk: &SkillConversation) -> Stateful<Div> {
 fn messages(messages: &[Message]) -> Vec<Stateful<Div>> {
     let messages = messages.iter().enumerate();
     let messages = messages.map(|(place, message)| {
-        let about = div()
-            .flex()
-            .flex_wrap()
-            .gap_x(px(5.))
-            .text_size(px(12.))
-            .text_color(theme::text_muted())
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(message.author.clone()),
-            )
-            .child(format!("· {}", message.about()));
-        let selector = format!("{} · {}", message.author, message.about());
-        div()
-            .id(("message", place))
-            .debug_selector(|| selector)
-            .px(px(12.))
-            .py(px(10.))
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .rounded(px(8.))
-            .map(|shown| {
-                if message.is_student {
-                    return shown.bg(theme::page());
-                }
-                shown.ml(px(22.)).border_1().border_color(theme::border())
-            })
-            .child(about)
-            .when(message.text.is_empty(), |shown| {
-                shown.child(muted("(geen tekst)"))
-            })
-            .child(rich_text("text", &message.text))
+        let id = ("message", place);
+        let shown = bubble(id, &message.author, message.about(), None, &message.text);
+        if message.is_student {
+            return shown.bg(theme::page());
+        }
+        shown.ml(px(22.)).border_1().border_color(theme::border())
     });
     messages.collect()
 }
@@ -200,6 +206,18 @@ impl Render for ReadingPanel {
             .hover(|style| style.bg(theme::page()))
             .child("×")
             .on_click(cx.listener(|this, _, _, cx| this.close(cx)));
+        let (title, content): (_, Vec<AnyElement>) = match &self.content {
+            Content::Nothing => ("Evaluatie", Vec::new()),
+            Content::Evaluations(conversations) => {
+                let shown = conversations.iter().enumerate();
+                let shown = shown.map(|(place, shown)| conversation(place, shown));
+                (
+                    "Evaluatie",
+                    shown.map(IntoElement::into_any_element).collect(),
+                )
+            }
+            Content::Evidence(title, view) => (title, vec![view.clone().into_any_element()]),
+        };
         let head = div()
             .flex_none()
             .px(px(22.))
@@ -209,10 +227,8 @@ impl Render for ReadingPanel {
             .justify_between()
             .border_b_1()
             .border_color(theme::border())
-            .child(heading("Evaluatie"))
+            .child(heading(title))
             .child(close);
-        let conversations = self.conversations.iter().enumerate();
-        let conversations = conversations.map(|(place, shown)| conversation(place, shown));
         let body = div()
             .id("body")
             .flex_1()
@@ -225,7 +241,7 @@ impl Render for ReadingPanel {
             .flex_col()
             .gap(px(22.))
             .children(self.problem.clone().map(problem_line))
-            .children(conversations);
+            .children(content);
         div()
             .id("reading-panel")
             .debug_selector(|| "zijpaneel".into())

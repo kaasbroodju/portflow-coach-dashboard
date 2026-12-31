@@ -2,6 +2,7 @@
 
 mod connection;
 mod conversation;
+mod evidence;
 mod fetch;
 mod linking;
 mod management;
@@ -22,6 +23,12 @@ pub use connection::{
 pub use conversation::{
     Conversation, GeneralComment, Message, Roles, Selection, SkillConversation, StoredTexts,
     WrittenEvaluation,
+};
+pub use evidence::{
+    CollectedEvidence, DownloadError, Evidence, EvidenceComment, EvidenceDetail, EvidenceFile,
+    EvidenceKind, EvidenceRow, EvidenceStore, EvidenceTalks, EvidenceTimeline, Feedback,
+    FeedbackRole, FeedbackSummary, FileDisplay, FileLinks, FoundComment, KeptFiles, Mark,
+    PortflowEvidence, StudentEvidence, Talk, TalkMessage, local_day, skills_of_goals,
 };
 pub use fetch::{
     FeedbackItem, FetchError, Fetched, Goal, InvitationCounts, NewEvaluation, Outcome,
@@ -53,7 +60,7 @@ pub use requests::{
     EvaluationStore, NoSkills, OpenRequest, RequestLine, Requester, RequestsToMe, StudentPage,
     colleague_requests, open_requests,
 };
-pub use rich_text::{Span, TextBlock, has_text, rich_text};
+pub use rich_text::{Span, TextBlock, has_text, mentions, rich_text};
 pub use skills::{Category, LEF, Skill, skill_of_goal};
 pub use staff::{Assessor, MemberDetails, Role, Staff, StaffMember, StaffStore, names_from_lines};
 pub use student_details::{

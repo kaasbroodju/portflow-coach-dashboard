@@ -1,13 +1,13 @@
 //! What the pages with evaluations have in common.
 
-use domain::{Category, Cell, CellColour, RequestLine, Skill};
+use domain::{Category, Cell, CellColour, RequestLine, Skill, TextBlock};
 use gpui::prelude::*;
 use gpui::{Div, FontWeight, SharedString, Stateful, div, px};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use ui::theme::{self, Label};
-use ui::tooltip;
+use ui::{rich_text, tooltip};
 
 use crate::parts::{avatar, card, heading, muted};
 
@@ -308,4 +308,47 @@ pub fn request_line(place: usize, line: &RequestLine) -> Stateful<Div> {
         .child(line_skills(line))
         .children(with)
         .children(line_dates(line))
+}
+
+/// What someone wrote, with who and when above it. The caller gives it its colour and place.
+pub fn bubble(
+    id: impl Into<gpui::ElementId>,
+    author: &str,
+    about: String,
+    version: Option<i64>,
+    text: &[TextBlock],
+) -> Stateful<Div> {
+    let selector = format!("{author} · {about}");
+    let version = version.map(|version| {
+        let hint = format!("Bij versie {version} van het bewijsstuk");
+        tag(format!("V{version}"), theme::empty())
+            .id("version")
+            .tooltip(tooltip([hint]))
+    });
+    let head = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_x(px(5.))
+        .text_size(px(12.))
+        .text_color(theme::text_muted())
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(author.to_string()),
+        )
+        .child(format!("· {about}"))
+        .children(version);
+    div()
+        .id(id)
+        .debug_selector(|| selector)
+        .px(px(12.))
+        .py(px(10.))
+        .flex()
+        .flex_col()
+        .gap(px(4.))
+        .rounded(px(8.))
+        .child(head)
+        .when(text.is_empty(), |shown| shown.child(muted("(geen tekst)")))
+        .child(rich_text("text", text))
 }

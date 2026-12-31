@@ -3,6 +3,7 @@
 mod assets;
 mod button;
 mod checkbox;
+mod pdf;
 mod popover;
 mod rich_text;
 mod scrollbar;
@@ -15,8 +16,9 @@ mod window;
 pub use assets::{Assets, FONT, Icon, icon, monospace};
 pub use button::{Emphasis, button};
 pub use checkbox::checkbox;
+pub use pdf::{Pdf, PdfView, picture};
 pub use popover::{Close, Popover, Select};
-pub use rich_text::rich_text;
+pub use rich_text::{OnEvidence, rich_text, rich_text_with_evidence};
 pub use scrollbar::Scrollbar;
 pub use text_field::TextField;
 pub use tooltip::tooltip;

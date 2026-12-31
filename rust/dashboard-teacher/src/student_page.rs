@@ -4,23 +4,25 @@ use std::sync::Arc;
 
 use domain::{
     AssessedRequest, Block, BlockKind, Category, EvaluationStore, LEF, Period, RequestLine,
-    Selection, SelfAssessment, StudentPage as Student, StudentRow, Week, date_text, open_requests,
-    weeks,
+    Selection, SelfAssessment, StoreError, StudentPage as Student, StudentRow, Week, date_text,
+    open_requests, weeks,
 };
 use gpui::prelude::*;
 use gpui::{
     AnyElement, Context, Div, EventEmitter, FontWeight, Point, Rgba, ScrollHandle, SharedString,
-    Stateful, Window, div, px,
+    Stateful, Task, Window, div, px,
 };
+use sync::EvidenceReader;
 use ui::{Emphasis, button, theme, tooltip};
 
 use crate::evaluation_parts::{
     category_name, level_cell, line_dates, line_skills, line_title, list_card, list_line,
     skill_code, tag,
 };
+use crate::evidence_timeline::{ShownEvidence, evidence_block};
 use crate::overview_page::current_period;
 use crate::parts::{Loading, card, heading, muted, problem_line};
-use crate::reading_panel::ReadEvaluations;
+use crate::reading_panel::{Read, Reading};
 
 /// The name in front of the skills.
 const NAME: f32 = 220.;
@@ -36,23 +38,27 @@ pub struct EditStudent(pub i64);
 enum Shown {
     Loading,
     Gone,
-    There(Box<Student>),
+    There(Box<Student>, ShownEvidence),
 }
 
 pub struct StudentPage {
     store: Arc<dyn EvaluationStore>,
+    reader: EvidenceReader,
     id: Option<i64>,
     shown: Shown,
     /// The user never chose a period.
     is_running_semester: bool,
     colours_off: Vec<String>,
     loading: Loading,
+    /// The evidence of the student, from Portflow.
+    fetching: Option<Task<()>>,
+    fetch_problem: Option<SharedString>,
     problem: Option<SharedString>,
     scroll: ScrollHandle,
 }
 
 impl EventEmitter<EditStudent> for StudentPage {}
-impl EventEmitter<ReadEvaluations> for StudentPage {}
+impl EventEmitter<Read> for StudentPage {}
 
 /// Makes that a click shows the texts, if there is something to show (spec 037, F3).
 fn readable(
@@ -67,20 +73,23 @@ fn readable(
     shown
         .cursor_pointer()
         .on_click(cx.listener(move |_, _, _, cx| {
-            let selection = selection.clone();
-            cx.emit(ReadEvaluations { student, selection });
+            let what = Reading::Evaluations(selection.clone());
+            cx.emit(Read { student, what });
         }))
 }
 
 impl StudentPage {
-    pub fn new(store: Arc<dyn EvaluationStore>) -> Self {
+    pub fn new(store: Arc<dyn EvaluationStore>, reader: EvidenceReader) -> Self {
         Self {
             store,
+            reader,
             id: None,
             shown: Shown::Loading,
             is_running_semester: false,
             colours_off: Vec::new(),
             loading: Loading::default(),
+            fetching: None,
+            fetch_problem: None,
             problem: None,
             scroll: ScrollHandle::new(),
         }
@@ -93,6 +102,34 @@ impl StudentPage {
         }
         self.id = Some(student);
         self.reload(cx);
+        self.fetch_evidence(cx);
+    }
+
+    /// In the background; until then the page shows what is stored (spec 034, F1).
+    pub fn fetch_evidence(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.id else {
+            return;
+        };
+        self.fetch_problem = None;
+        let (store, reader) = (self.store.clone(), self.reader.clone());
+        let fetching = cx.background_spawn(async move {
+            let page = store.student_page(&LEF, current_period(&*store), id);
+            match page {
+                Ok(Some(page)) => reader.fetch(id, page.period),
+                // The page itself tells that.
+                Ok(None) | Err(_) => Ok(()),
+            }
+        });
+        self.fetching = Some(cx.spawn(async move |this, cx| {
+            let fetched = fetching.await;
+            let _ = this.update(cx, |this, cx| {
+                this.fetching = None;
+                this.fetch_problem = fetched.err().map(Into::into);
+                this.reload(cx);
+                cx.notify();
+            });
+        }));
+        cx.notify();
     }
 
     pub fn student(&self) -> Option<i64> {
@@ -101,7 +138,7 @@ impl StudentPage {
 
     pub fn title(&self) -> SharedString {
         match &self.shown {
-            Shown::There(student) => student.row.name.clone().into(),
+            Shown::There(student, _) => student.row.name.clone().into(),
             Shown::Loading | Shown::Gone => "Student".into(),
         }
     }
@@ -117,17 +154,23 @@ impl StudentPage {
         self.is_running_semester = Period::saved(&*self.store).is_none();
         let store = self.store.clone();
         let loading = cx.background_spawn(async move {
-            let page = store.student_page(&LEF, current_period(&*store), id);
-            page.map_err(|error| error.to_string())
+            let page = store.student_page(&LEF, current_period(&*store), id)?;
+            let Some(page) = page else {
+                return Ok(None);
+            };
+            let evidence = ShownEvidence::new(&store.evidence(id)?, page.period);
+            Ok(Some((page, evidence)))
         });
         cx.spawn(async move |this, cx| {
-            let loaded = loading.await;
+            let loaded: Result<_, StoreError> = loading.await;
             let _ = this.update(cx, |this, cx| {
                 // Another student may have been opened meanwhile.
                 if this.id == Some(id) {
                     this.problem = None;
                     match loaded {
-                        Ok(Some(student)) => this.shown = Shown::There(Box::new(student)),
+                        Ok(Some((student, evidence))) => {
+                            this.shown = Shown::There(Box::new(student), evidence);
+                        }
                         Ok(None) => this.shown = Shown::Gone,
                         Err(error) => {
                             let problem = format!("De student kon niet worden gelezen: {error}");
@@ -144,7 +187,7 @@ impl StudentPage {
         .detach();
     }
 
-    fn progress(&self, student: &Student, cx: &Context<Self>) -> Div {
+    fn progress(&self, student: &Student, evidence: &ShownEvidence, cx: &Context<Self>) -> Div {
         let row = &student.row;
         let id = row.id;
         let note = if student.has_own_period {
@@ -172,6 +215,12 @@ impl StudentPage {
             let level = level_cell(place, selector, cell, &self.colours_off);
             skill_place().child(readable(level, id, cell.selection(), cx))
         });
+        let weeks = weeks(&row.progress, student.period);
+        let message = if self.fetching.is_some() {
+            Some("Bewijsstukken ophalen…".into())
+        } else {
+            self.fetch_problem.clone()
+        };
         let has_assessment = !row.progress.full_assessments.is_empty();
         let name = name_place()
             .flex()
@@ -203,7 +252,8 @@ impl StudentPage {
             .child(muted(facts(row)))
             .child(table)
             .child(heading("Evaluaties per week"))
-            .child(week_chart(id, &weeks(&row.progress, student.period), cx))
+            .child(week_chart(id, &weeks, cx))
+            .child(evidence_block(id, evidence, &weeks, message, cx))
     }
 }
 
@@ -347,7 +397,6 @@ fn week_chart(student: i64, weeks: &[Week], cx: &Context<StudentPage>) -> AnyEle
             .debug_selector(|| empty.into())
             .into_any_element();
     }
-    let step = (weeks.len() - 1) / MOST_LABELS + 1;
     let columns = weeks.iter().enumerate().map(|(place, week)| {
         let total = week.blocks.len();
         let blocks = week.blocks.iter().enumerate().rev();
@@ -392,6 +441,38 @@ fn week_chart(student: i64, weeks: &[Week], cx: &Context<StudentPage>) -> AnyEle
                 stack.child(total)
             })
             .children(blocks);
+        div()
+            .id(("week", place))
+            .flex_1()
+            .min_w(px(WEEK))
+            .child(stack)
+    });
+    let chart = div()
+        .id("weeks")
+        .overflow_x_scroll()
+        .restrict_scroll_to_axis()
+        .flex()
+        .flex_col()
+        .text_size(px(11.))
+        .child(div().flex().children(columns))
+        .child(
+            div()
+                .flex()
+                .children(week_labels(weeks).map(|label| label.min_w(px(WEEK)))),
+        );
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(chart)
+        .child(legend())
+        .into_any_element()
+}
+
+/// The number and the date below each week.
+pub fn week_labels(weeks: &[Week]) -> impl Iterator<Item = Div> {
+    let step = weeks.len().saturating_sub(1) / MOST_LABELS + 1;
+    weeks.iter().enumerate().map(move |(place, week)| {
         let label = (place % step == 0).then(|| {
             let monday = format!("{}/{}", week.monday.day(), week.monday.month());
             div()
@@ -402,25 +483,12 @@ fn week_chart(student: i64, weeks: &[Week], cx: &Context<StudentPage>) -> AnyEle
                 .child(div().text_color(theme::text_muted()).child(monday))
         });
         div()
-            .id(("week", place))
             .flex_1()
-            .min_w(px(WEEK))
-            .child(stack)
-            .child(div().h(px(42.)).pt(px(4.)).children(label))
-    });
-    let chart = div()
-        .id("weeks")
-        .overflow_x_scroll()
-        .flex()
-        .text_size(px(11.))
-        .children(columns);
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(8.))
-        .child(chart)
-        .child(legend())
-        .into_any_element()
+            .min_w_0()
+            .h(px(42.))
+            .pt(px(4.))
+            .children(label)
+    })
 }
 
 fn legend() -> Div {
@@ -527,7 +595,7 @@ impl Render for StudentPage {
                 let shown = card().p(px(24.)).debug_selector(|| gone.into());
                 vec![shown.child(gone).into_any_element()]
             }
-            Shown::There(student) => {
+            Shown::There(student, evidence) => {
                 let open = open_requests(&student.row);
                 let open = open.iter().enumerate();
                 let id = student.row.id;
@@ -553,7 +621,7 @@ impl Render for StudentPage {
                     "Nog geen beoordeelde evaluaties in deze semesterperiode.",
                 );
                 vec![
-                    self.progress(student, cx).into_any_element(),
+                    self.progress(student, evidence, cx).into_any_element(),
                     div().id("open").child(open).into_any_element(),
                     div().id("assessed").child(assessed).into_any_element(),
                 ]
