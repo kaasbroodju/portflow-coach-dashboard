@@ -8,11 +8,11 @@ mod tests;
 
 use std::collections::HashMap;
 
-pub use columns::Column;
+pub use columns::{Column, StudentTable, link_text};
 pub use filters::{Filters, Who};
 pub use groups::{Group, Grouping, Sort, SortKey};
 
-use crate::{Period, Progress, Settings, Skill, StoreError};
+use crate::{Count, Period, Progress, Settings, Skill, StoreError};
 
 /// The code of the track that needs no project (spec 025, F4).
 const INTERNSHIP: &str = "stage";
@@ -20,6 +20,7 @@ const INTERNSHIP: &str = "stage";
 /// A coach or guild master.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Person {
+    pub id: i64,
     pub name: String,
     pub first_name: String,
 }
@@ -110,9 +111,12 @@ pub struct StudentRow {
     pub squad: Option<Squad>,
     pub squad_role: Option<Choice>,
     pub track: Option<Choice>,
+    pub tribe: Option<Choice>,
     /// By code.
     pub guilds: Vec<StudentGuild>,
     pub coach: Option<Person>,
+    /// Whether it is known who this is in Portflow.
+    pub is_linked: bool,
     /// Whether the portfolio is shared with the user.
     pub has_access: bool,
     pub is_hidden: bool,
@@ -163,17 +167,82 @@ pub struct Overview {
     pub custom_columns: Vec<CustomColumn>,
 }
 
+/// In which guilds the user can become the guild master of a student, with one click.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GuildMasterOffer {
+    pub guilds: Vec<Guild>,
+    /// The student is not in the guild yet.
+    pub adds_guild: bool,
+}
+
+impl GuildMasterOffer {
+    /// What a click does.
+    pub fn text(&self) -> String {
+        let codes: Vec<&str> = self.guilds.iter().map(|guild| &*guild.code).collect();
+        let codes = codes.join(", ");
+        if self.adds_guild {
+            format!("Koppel aan {codes}, met mij als gildemeester")
+        } else {
+            format!("Maak mij gildemeester van {codes}")
+        }
+    }
+}
+
+impl Overview {
+    /// Nobody is ever replaced, and guild masters of other guilds do not matter (spec 021, F2).
+    pub fn guild_master_offer(&self, row: &StudentRow) -> Option<GuildMasterOffer> {
+        self.user.as_ref()?;
+        let is_own = |member: &&StudentGuild| self.own_guilds.contains(&member.guild);
+        let own: Vec<&StudentGuild> = row.guilds.iter().filter(is_own).collect();
+        let free = own.iter().filter(|member| member.master.is_none());
+        let free: Vec<Guild> = free.map(|member| member.guild.clone()).collect();
+        match (&*self.own_guilds, own.is_empty(), free.is_empty()) {
+            (_, false, false) => Some(GuildMasterOffer {
+                guilds: free,
+                adds_guild: false,
+            }),
+            ([guild], true, _) => Some(GuildMasterOffer {
+                guilds: vec![guild.clone()],
+                adds_guild: true,
+            }),
+            _ => None,
+        }
+    }
+
+    /// Above the student list (spec 027).
+    pub fn counts(&self) -> [Count; 3] {
+        let count = |test: fn(&&StudentRow) -> bool| self.students.iter().filter(test).count();
+        [
+            Count::new(self.students.len(), "student", "studenten"),
+            Count::new(count(|row| row.is_hidden), "verborgen", "verborgen"),
+            Count::attention(
+                count(|row| row.squad.is_none()),
+                "zonder project",
+                "zonder project",
+            ),
+        ]
+    }
+}
+
 /// What the storage has to offer for the overview.
 pub trait OverviewStore: Settings {
     fn overview(&self, skills: &[Skill], period: Period) -> Result<Overview, StoreError>;
     /// Hides a student in the overview, or shows them again. Nothing is removed (spec 019, F4, F5).
     fn set_hidden(&self, student: i64, is_hidden: bool) -> Result<(), StoreError>;
     /// The choices that differ from the standard (spec 023). Empty when they cannot be read.
-    fn saved_filters(&self) -> HashMap<String, String>;
-    fn save_filters(&self, filters: &HashMap<String, String>) -> Result<(), StoreError>;
+    fn saved_filters(&self, table: StudentTable) -> HashMap<String, String>;
+    fn save_filters(
+        &self,
+        table: StudentTable,
+        filters: &HashMap<String, String>,
+    ) -> Result<(), StoreError>;
     /// The columns that the user turned on or off, by the key of the column.
-    fn column_choices(&self) -> HashMap<String, bool>;
-    fn save_column_choices(&self, choices: &HashMap<String, bool>) -> Result<(), StoreError>;
+    fn column_choices(&self, table: StudentTable) -> HashMap<String, bool>;
+    fn save_column_choices(
+        &self,
+        table: StudentTable,
+        choices: &HashMap<String, bool>,
+    ) -> Result<(), StoreError>;
     /// The kinds of cells without a colour (spec 001, F23).
     fn colours_off(&self) -> Vec<String>;
     fn save_colours_off(&self, kinds: &[String]) -> Result<(), StoreError>;

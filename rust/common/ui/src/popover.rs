@@ -129,24 +129,32 @@ type OnChoose = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 #[derive(IntoElement)]
 pub struct Select {
     id: SharedString,
-    options: Vec<SharedString>,
+    options: Rc<[SharedString]>,
     chosen: usize,
+    is_quiet: bool,
     on_choose: OnChoose,
 }
 
 impl Select {
     pub fn new(
         id: impl Into<SharedString>,
-        options: Vec<SharedString>,
+        options: impl Into<Rc<[SharedString]>>,
         chosen: usize,
         on_choose: impl Fn(usize, &mut Window, &mut App) + 'static,
     ) -> Self {
         Self {
             id: id.into(),
-            options,
+            options: options.into(),
             chosen,
+            is_quiet: false,
             on_choose: Rc::new(on_choose),
         }
+    }
+
+    /// Looks like plain text, for in a table.
+    pub fn quiet(mut self) -> Self {
+        self.is_quiet = true;
+        self
     }
 }
 
@@ -156,6 +164,7 @@ impl RenderOnce for Select {
             id,
             options,
             chosen,
+            is_quiet,
             on_choose,
         } = self;
         let selector = id.to_string();
@@ -163,23 +172,29 @@ impl RenderOnce for Select {
         let button = div()
             .id("button")
             .debug_selector(|| selector)
-            .max_w(px(300.))
-            .px(px(12.))
-            .py(px(7.))
             .flex()
             .items_center()
-            .gap(px(8.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(theme::border())
-            .bg(theme::card())
             .text_size(px(14.))
             .cursor_pointer()
             .hover(|style| style.bg(theme::page()))
+            .map(|button| {
+                if is_quiet {
+                    return button.px(px(4.)).py(px(3.)).gap(px(4.)).rounded(px(6.));
+                }
+                button
+                    .max_w(px(300.))
+                    .px(px(12.))
+                    .py(px(7.))
+                    .gap(px(8.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(theme::border())
+                    .bg(theme::card())
+            })
             .child(div().min_w_0().truncate().child(shown))
             .child(div().flex_none().text_color(theme::text_muted()).child("▾"));
         Popover::new(id, button, move |close, _, _| {
-            let options = options.into_iter().enumerate().map(|(place, label)| {
+            let options = options.iter().cloned().enumerate().map(|(place, label)| {
                 let (close, on_choose) = (close.clone(), on_choose.clone());
                 let selector = label.to_string();
                 div()
@@ -221,7 +236,7 @@ mod tests {
 
     impl Render for Page {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            let options = vec!["Een".into(), "Twee".into()];
+            let options = ["Een".into(), "Twee".into()];
             let page = cx.entity();
             let choose = move |place, _: &mut Window, cx: &mut App| {
                 page.update(cx, |page: &mut Self, cx| {

@@ -9,6 +9,7 @@ mod period;
 mod progress;
 mod skills;
 mod staff;
+mod student_details;
 
 pub use connection::{
     ConnectionStore, Ownership, PortflowAccount, Session, Settings, StoreError, Token, TokenCheck,
@@ -25,8 +26,9 @@ pub use management::{
 };
 pub use names::{initials, name_key, normalize_name};
 pub use overview::{
-    Choice, Column, CustomColumn, Filters, Group, Grouping, Guild, Overview, OverviewStore, Person,
-    Sort, SortKey, Squad, StudentGuild, StudentRow, Who,
+    Choice, Column, CustomColumn, Filters, Group, Grouping, Guild, GuildMasterOffer, Overview,
+    OverviewStore, Person, Sort, SortKey, Squad, StudentGuild, StudentRow, StudentTable, Who,
+    link_text,
 };
 pub use period::Period;
 pub use progress::{
@@ -35,3 +37,7 @@ pub use progress::{
 };
 pub use skills::{Category, LEF, Skill, skill_of_goal};
 pub use staff::{Assessor, MemberDetails, Role, Staff, StaffMember, StaffStore, names_from_lines};
+pub use student_details::{
+    KnownStudent, StudentChoices, StudentDetails, StudentDetailsStore, StudentExtras, StudentField,
+    track_of_semester,
+};

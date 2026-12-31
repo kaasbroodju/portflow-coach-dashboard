@@ -4,10 +4,22 @@ use std::collections::HashMap;
 
 use super::{Overview, Person, StudentRow};
 
+/// The two tables with students. Each has its own columns and remembers its own choices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StudentTable {
+    /// With their progress.
+    Overview,
+    /// With their basic data, to change (specs 010 and 022).
+    List,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Column {
     Guild,
     Squad,
+    /// With the number in front.
+    SquadFull,
+    Tribe,
     Semester,
     Role,
     Coach,
@@ -15,6 +27,8 @@ pub enum Column {
     GuildMaster,
     GuildMasterFull,
     Track,
+    /// Whether the student is linked.
+    Portflow,
     /// One of the user's own columns.
     Custom(i64),
 }
@@ -32,9 +46,30 @@ impl Column {
         Self::Track,
     ];
 
+    const LIST: [Self; 11] = [
+        Self::Semester,
+        Self::SquadFull,
+        Self::Tribe,
+        Self::Track,
+        Self::Role,
+        Self::Guild,
+        Self::Coach,
+        Self::CoachFull,
+        Self::GuildMaster,
+        Self::GuildMasterFull,
+        Self::Portflow,
+    ];
+
     /// As the choice of the user is stored.
-    pub fn key(self) -> String {
+    pub fn key(self, table: StudentTable) -> String {
         match self {
+            Self::SquadFull => "project".into(),
+            Self::Tribe => "tribe".into(),
+            Self::Portflow => "portflow".into(),
+            Self::Role if table == StudentTable::List => "squadrole".into(),
+            Self::CoachFull if table == StudentTable::List => "coachfull".into(),
+            Self::GuildMaster if table == StudentTable::List => "guildmaster".into(),
+            Self::GuildMasterFull if table == StudentTable::List => "guildmasterfull".into(),
             Self::Guild => "guild".into(),
             Self::Squad => "squad".into(),
             Self::Semester => "semester".into(),
@@ -54,6 +89,15 @@ impl Column {
             self,
             Self::Guild | Self::Squad | Self::Semester | Self::Role | Self::GuildMaster
         )
+    }
+}
+
+/// The state of the link to Portflow (spec 010, F1).
+pub fn link_text(is_linked: bool, has_access: bool) -> &'static str {
+    match (is_linked, has_access) {
+        (false, _) => "Niet gekoppeld",
+        (true, false) => "Portfolio niet gedeeld",
+        (true, true) => "Gekoppeld",
     }
 }
 
@@ -80,6 +124,10 @@ impl StudentRow {
             }
             Column::Squad if self.is_internship_without_project() => "(Stage)".into(),
             Column::Squad => self.squad.as_ref()?.short_name().into(),
+            Column::SquadFull if self.is_internship_without_project() => "(Stage)".into(),
+            Column::SquadFull => self.squad.as_ref()?.long_name().into(),
+            Column::Tribe => self.tribe.as_ref()?.code.clone(),
+            Column::Portflow => link_text(self.is_linked, self.has_access).into(),
             Column::Semester => self.semester?.to_string(),
             Column::Role => self.squad_role.as_ref()?.code.clone(),
             Column::Coach => self.coach.as_ref()?.first_name.clone(),
@@ -94,25 +142,32 @@ impl StudentRow {
 }
 
 impl Overview {
-    /// In the order of the table (spec 082, F13): the user's own columns come first.
-    pub fn all_columns(&self) -> Vec<Column> {
+    /// In the order of the table. In the overview the user's own columns come first (spec 082, F13).
+    pub fn all_columns(&self, table: StudentTable) -> Vec<Column> {
         let custom = self.custom_columns.iter();
         let custom = custom.map(|column| Column::Custom(column.id));
-        custom.chain(Column::EXTRA).collect()
+        match table {
+            StudentTable::Overview => custom.chain(Column::EXTRA).collect(),
+            StudentTable::List => Column::LIST.into_iter().chain(custom).collect(),
+        }
     }
 
     /// The columns that show. The choice of the user counts, also for an empty column.
-    pub fn columns(&self, choices: &HashMap<String, bool>) -> Vec<Column> {
+    pub fn columns(&self, table: StudentTable, choices: &HashMap<String, bool>) -> Vec<Column> {
         let is_filled = |column| self.students.iter().any(|row| row.text(column).is_some());
-        let mut columns = self.all_columns();
+        let mut columns = self.all_columns(table);
         columns.retain(|column| {
             let standard = || match column {
+                _ if table == StudentTable::List => true,
                 Column::Custom(_) => true,
                 // "(Stage)" does not make the column worth showing.
                 Column::Squad => self.students.iter().any(|row| row.squad.is_some()),
                 _ => column.is_standard() && is_filled(*column),
             };
-            choices.get(&column.key()).copied().unwrap_or_else(standard)
+            choices
+                .get(&column.key(table))
+                .copied()
+                .unwrap_or_else(standard)
         });
         columns
     }
@@ -120,7 +175,9 @@ impl Overview {
     pub fn column_title(&self, column: Column) -> String {
         let title = match column {
             Column::Guild => "Gilde",
-            Column::Squad => "Project",
+            Column::Squad | Column::SquadFull => "Project",
+            Column::Tribe => "Tribe",
+            Column::Portflow => "Portflow",
             Column::Semester => "Semester",
             Column::Role => "Rol",
             Column::Coach => "Coach",

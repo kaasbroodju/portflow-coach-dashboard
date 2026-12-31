@@ -19,6 +19,13 @@ pub(crate) fn day(text: &str) -> Option<Date> {
     text.get(..10)?.parse().ok()
 }
 
+/// A date as people type it: "01-09-2026".
+pub(crate) fn typed_day(text: &str) -> Option<Date> {
+    let text = text.trim();
+    let day = Date::strptime("%d-%m-%Y", text);
+    day.or_else(|_| text.parse()).ok()
+}
+
 impl Period {
     /// What the user saved. None as long as they did not: then the running semester counts.
     pub fn saved(settings: &(impl Settings + ?Sized)) -> Option<Self> {
@@ -36,9 +43,7 @@ impl Period {
 
     /// From two dates that the user typed. The error is for them to read.
     pub fn from_text(start: &str, end: &str) -> Result<Self, &'static str> {
-        let day =
-            |text: &str| Date::strptime("%d-%m-%Y", text.trim()).or_else(|_| text.trim().parse());
-        let (Ok(start), Ok(end)) = (day(start), day(end)) else {
+        let (Some(start), Some(end)) = (typed_day(start), typed_day(end)) else {
             return Err("Vul een geldige begin- en einddatum in, bijvoorbeeld 01-09-2026.");
         };
         if start > end {

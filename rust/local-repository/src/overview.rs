@@ -4,7 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use domain::{
     Choice, CustomColumn, Evaluation, Guild, Kind, Overview, OverviewStore, Period, Person, Rules,
-    Settings, Skill, Squad, StoreError, Student, StudentGuild, StudentRow, normalize_name,
+    Settings, Skill, Squad, StoreError, Student, StudentGuild, StudentRow, StudentTable,
+    normalize_name,
 };
 use rusqlite::{Connection, Row, params};
 use serde_json::Value;
@@ -12,7 +13,10 @@ use serde_json::Value;
 use crate::Database;
 use crate::database::all;
 
-const FILTERS: &str = "filters_overview";
+/// The columns of the student list that the user turned off, as `{"hidden": [...]}`.
+const LIST_HIDDEN: &str = "list_hidden_columns";
+/// Off until the user turns them on (spec 006, F21).
+const LIST_STANDARD_HIDDEN: [&str; 2] = ["coachfull", "guildmasterfull"];
 const COLUMNS: &str = "overview_visible_columns";
 const COLOURS_OFF: &str = "overview_colours_off";
 pub(crate) const USER_NAME: &str = "portflow_user_name";
@@ -77,8 +81,8 @@ impl OverviewStore for Database {
         Ok(())
     }
 
-    fn saved_filters(&self) -> HashMap<String, String> {
-        let Some(Value::Object(filters)) = self.json(FILTERS) else {
+    fn saved_filters(&self, table: StudentTable) -> HashMap<String, String> {
+        let Some(Value::Object(filters)) = self.json(filters_key(table)) else {
             return HashMap::new();
         };
         let filters = filters.into_iter();
@@ -87,11 +91,18 @@ impl OverviewStore for Database {
             .collect()
     }
 
-    fn save_filters(&self, filters: &HashMap<String, String>) -> Result<(), StoreError> {
-        self.set_setting(FILTERS, &serde_json::to_string(filters)?)
+    fn save_filters(
+        &self,
+        table: StudentTable,
+        filters: &HashMap<String, String>,
+    ) -> Result<(), StoreError> {
+        self.set_setting(filters_key(table), &serde_json::to_string(filters)?)
     }
 
-    fn column_choices(&self) -> HashMap<String, bool> {
+    fn column_choices(&self, table: StudentTable) -> HashMap<String, bool> {
+        if table == StudentTable::List {
+            return self.hidden_in_list();
+        }
         match self.json(COLUMNS) {
             Some(Value::Object(choices)) => {
                 let choices = choices.into_iter();
@@ -118,7 +129,18 @@ impl OverviewStore for Database {
         }
     }
 
-    fn save_column_choices(&self, choices: &HashMap<String, bool>) -> Result<(), StoreError> {
+    fn save_column_choices(
+        &self,
+        table: StudentTable,
+        choices: &HashMap<String, bool>,
+    ) -> Result<(), StoreError> {
+        if table == StudentTable::List {
+            let hidden = choices.iter().filter(|(_, is_on)| !**is_on);
+            let mut hidden: Vec<&String> = hidden.map(|(key, _)| key).collect();
+            hidden.sort();
+            let hidden = serde_json::json!({ "hidden": hidden });
+            return self.set_setting(LIST_HIDDEN, &hidden.to_string());
+        }
         self.set_setting(COLUMNS, &serde_json::to_string(choices)?)
     }
 
@@ -135,7 +157,32 @@ impl OverviewStore for Database {
     }
 }
 
+fn filters_key(table: StudentTable) -> &'static str {
+    match table {
+        StudentTable::Overview => "filters_overview",
+        StudentTable::List => "filters_students",
+    }
+}
+
 impl Database {
+    fn hidden_in_list(&self) -> HashMap<String, bool> {
+        let keys = |keys: &[Value]| -> Vec<String> {
+            let keys = keys.iter().filter_map(Value::as_str);
+            keys.map(Into::into).collect()
+        };
+        let standard = LIST_STANDARD_HIDDEN.map(String::from);
+        let hidden = match self.json(LIST_HIDDEN) {
+            Some(Value::Object(stored)) => {
+                let stored = stored.get("hidden").and_then(Value::as_array);
+                stored.map(|hidden| keys(hidden)).unwrap_or_default()
+            }
+            // From before the columns with full names.
+            Some(Value::Array(hidden)) => [keys(&hidden), standard.into()].concat(),
+            _ => standard.into(),
+        };
+        hidden.into_iter().map(|key| (key, false)).collect()
+    }
+
     fn json(&self, key: &str) -> Option<Value> {
         serde_json::from_str(&self.setting(key)?).ok()
     }
@@ -200,13 +247,13 @@ fn students(db: &Connection, rules: &Rules) -> rusqlite::Result<Vec<StudentRow>>
     )?;
     let mut guilds = per_student(
         db,
-        "SELECT sg.student_id, g.id, g.code, g.name, g.color, s.name, s.first_name
+        "SELECT sg.student_id, g.id, g.code, g.name, g.color, s.id, s.name, s.first_name
          FROM student_guilds sg JOIN guilds g ON g.id = sg.guild_id
          LEFT JOIN staff s ON s.id = sg.guild_master_id ORDER BY g.code",
         |row| {
             Ok(StudentGuild {
                 guild: guild(row, 1)?,
-                master: person(row, 5)?,
+                master: optional(row, 5, person)?,
             })
         },
     )?;
@@ -223,13 +270,15 @@ fn students(db: &Connection, rules: &Rules) -> rusqlite::Result<Vec<StudentRow>>
     all(
         db,
         "SELECT s.id, s.name, s.semester, s.start_date, s.end_date, s.has_access, s.is_hidden,
-                sq.id, sq.name, sq.full_name, sq.display_name, c.name, c.first_name,
-                t.id, t.code, t.description, t.position, r.id, r.code, r.description, r.position
+                sq.id, sq.name, sq.full_name, sq.display_name, c.id, c.name, c.first_name,
+                t.id, t.code, t.description, t.position, r.id, r.code, r.description, r.position,
+                tr.id, tr.code, tr.description, tr.position, s.portflow_user_id IS NOT NULL
          FROM students s
          LEFT JOIN squads sq ON sq.id = s.squad_id
          LEFT JOIN staff c ON c.id = s.coach_id
          LEFT JOIN choice_items t ON t.id = s.track_id
          LEFT JOIN choice_items r ON r.id = s.squad_role_id
+         LEFT JOIN choice_items tr ON tr.id = s.tribe_id
          ORDER BY s.name COLLATE NOCASE, s.id",
         |row| {
             let id = row.get(0)?;
@@ -247,10 +296,12 @@ fn students(db: &Connection, rules: &Rules) -> rusqlite::Result<Vec<StudentRow>>
                 name: row.get(1)?,
                 semester,
                 squad: optional(row, 7, squad)?,
-                squad_role: optional(row, 17, choice)?,
-                track: optional(row, 13, choice)?,
+                squad_role: optional(row, 18, choice)?,
+                track: optional(row, 14, choice)?,
+                tribe: optional(row, 22, choice)?,
                 guilds: guilds.remove(&id).unwrap_or_default(),
-                coach: person(row, 11)?,
+                coach: optional(row, 11, person)?,
+                is_linked: row.get(26)?,
                 has_access,
                 is_hidden: row.get(6)?,
                 progress: rules.progress(student, &evaluations),
@@ -301,7 +352,7 @@ pub(crate) fn guild(row: &Row, from: usize) -> rusqlite::Result<Guild> {
     })
 }
 
-fn squad(row: &Row, from: usize) -> rusqlite::Result<Squad> {
+pub(crate) fn squad(row: &Row, from: usize) -> rusqlite::Result<Squad> {
     Ok(Squad {
         id: row.get(from)?,
         name: row.get(from + 1)?,
@@ -310,7 +361,7 @@ fn squad(row: &Row, from: usize) -> rusqlite::Result<Squad> {
     })
 }
 
-fn choice(row: &Row, from: usize) -> rusqlite::Result<Choice> {
+pub(crate) fn choice(row: &Row, from: usize) -> rusqlite::Result<Choice> {
     Ok(Choice {
         id: row.get(from)?,
         code: row.get(from + 1)?,
@@ -319,10 +370,10 @@ fn choice(row: &Row, from: usize) -> rusqlite::Result<Choice> {
     })
 }
 
-fn person(row: &Row, from: usize) -> rusqlite::Result<Option<Person>> {
-    let name: Option<String> = row.get(from)?;
-    let first_name: Option<String> = row.get(from + 1)?;
-    Ok(name
-        .zip(first_name)
-        .map(|(name, first_name)| Person { name, first_name }))
+pub(crate) fn person(row: &Row, from: usize) -> rusqlite::Result<Person> {
+    Ok(Person {
+        id: row.get(from)?,
+        name: row.get(from + 1)?,
+        first_name: row.get(from + 2)?,
+    })
 }

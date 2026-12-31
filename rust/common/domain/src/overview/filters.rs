@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::{Grouping, Overview, StudentRow};
+use super::{Grouping, Overview, StudentRow, StudentTable};
 use crate::normalize_name;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -18,6 +18,8 @@ pub enum Who {
     OwnGuild(i64),
     /// Everyone whose portfolio the user can see: like `Everyone`, but nobody is only listed here.
     Shared,
+    /// Only offered above the student list.
+    OnlyHidden,
 }
 
 impl Who {
@@ -29,6 +31,7 @@ impl Who {
             Self::GuildMastered => "gilde".into(),
             Self::OwnGuild(id) => format!("gilde-{id}"),
             Self::Shared => "alle".into(),
+            Self::OnlyHidden => "verborgen".into(),
         }
     }
 }
@@ -51,7 +54,7 @@ impl Filters {
     /// Choices that do not exist (any more) become the standard (spec 023, F5).
     pub fn from_saved(saved: &HashMap<String, String>, overview: &Overview) -> Self {
         let number = |key: &str| saved.get(key)?.parse::<i64>().ok();
-        let who = overview.who_choices().into_iter();
+        let who = overview.who_choices(StudentTable::List).into_iter();
         let grouping = Grouping::ALL.into_iter();
         let filters = Self {
             who: who
@@ -72,7 +75,7 @@ impl Filters {
 
     /// Without choices that do not exist any more, and without a grouping that is the standard.
     pub fn valid(self, overview: &Overview) -> Self {
-        let mut who = overview.who_choices().into_iter();
+        let mut who = overview.who_choices(StudentTable::List).into_iter();
         Self {
             who: who
                 .find(|(who, _)| *who == self.who)
@@ -119,6 +122,7 @@ impl Filters {
         let who = match self.who {
             Who::Everyone | Who::Shared => true,
             Who::NotHidden => !row.is_hidden,
+            Who::OnlyHidden => row.is_hidden,
             Who::Coached => row.coach.as_ref().is_some_and(|coach| is_user(&coach.name)),
             Who::GuildMastered => {
                 let mut masters = row
@@ -145,7 +149,7 @@ impl Filters {
 
 impl Overview {
     /// The choices of who, with a line per guild of the user (spec 019, F6).
-    pub fn who_choices(&self) -> Vec<(Who, String)> {
+    pub fn who_choices(&self, table: StudentTable) -> Vec<(Who, String)> {
         let mut choices = vec![
             (Who::Everyone, "Alle studenten".into()),
             (
@@ -164,6 +168,9 @@ impl Overview {
         }
         let shared = "Alle studenten van wie ik het portfolio kan zien";
         choices.push((Who::Shared, shared.into()));
+        if table == StudentTable::List {
+            choices.push((Who::OnlyHidden, "Studenten die ik heb verborgen".into()));
+        }
         choices
     }
 

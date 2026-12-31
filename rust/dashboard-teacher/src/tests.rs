@@ -8,7 +8,7 @@ use domain::{
     ConnectionStore, FeedbackItem, FetchError, Fetched, Goal, Kind, LEF, Lists, ManagementStore,
     OverviewStore, Ownership, Period, PortflowAccount, PortflowStudents, ReceivedRequest,
     RequestResults, Review, ReviewRequest, Role, Settings, SharedStudent, Staff, StaffStore,
-    StudentStore, Token, TokenCheck,
+    StudentDetailsStore, StudentStore, StudentTable, Token, TokenCheck,
 };
 use gpui::{
     ClipboardItem, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
@@ -396,16 +396,16 @@ fn remembers_the_choices_in_the_overview(cx: &mut TestAppContext) {
     click(cx, "Semester 3");
     assert!(cx.debug_bounds("empty-table").is_some());
     let own = own_database(data.path());
-    assert_eq!(own.saved_filters()["semester"], "3");
+    assert_eq!(own.saved_filters(StudentTable::Overview)["semester"], "3");
     click(cx, "Filters wissen");
-    assert!(own.saved_filters().is_empty());
+    assert!(own.saved_filters(StudentTable::Overview).is_empty());
     assert_eq!(shown(cx).len(), 3);
 
     assert!(cx.debug_bounds("sorteer Coach").is_none());
     click(cx, "Kolommen");
     click(cx, "kolom Coach");
     assert!(cx.debug_bounds("sorteer Coach").is_some());
-    assert!(own.column_choices()["coach"]);
+    assert!(own.column_choices(StudentTable::Overview)["coach"]);
     click(cx, "Kolommen");
     click(cx, "1 evaluatie");
     assert_eq!(own.colours_off(), ["n1"]);
@@ -691,4 +691,118 @@ fn types_and_pastes_the_names_of_coaches(cx: &mut TestAppContext) {
     let names: Vec<_> = staff.with(Role::Coach).map(|m| &*m.name).collect();
     assert_eq!(names.len(), before + 2, "{names:?}");
     assert!(names.contains(&"Rosa van Ree") && names.contains(&"Bas Appel"));
+}
+
+/// The fields of the student with this name.
+fn details(data: &Path, name: &str) -> domain::StudentDetails {
+    let database = own_database(data);
+    let known = database.student_choices().unwrap().students;
+    let student = known.iter().find(|student| student.name == name).unwrap();
+    database.student_details(student.id).unwrap().unwrap().0
+}
+
+#[gpui::test]
+fn changes_students_in_the_list(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    click(cx, "Beheer");
+    click(cx, "Studenten");
+    click(cx, "semester Sem Bakker");
+    click(cx, "Sem 3");
+    let sem = details(data.path(), "Sem Bakker");
+    assert_eq!(sem.semester, Some(3));
+    assert!(sem.track.is_some(), "it follows from the semester");
+    click(cx, "semester Sem Bakker");
+    click(cx, "–");
+    assert_eq!(details(data.path(), "Sem Bakker").semester, None);
+
+    // The guild master comes after the guild. All columns fit in this window.
+    cx.simulate_resize(gpui::size(px(2200.), px(900.)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("guildmaster BE Sem Bakker").is_none());
+    click(cx, "beheer guild");
+    click(cx, "+ Gilde toevoegen");
+    click(cx, "Open-ICT-gildes toevoegen");
+    click(cx, "Studenten");
+    click(cx, "guild Sem Bakker");
+    click(cx, "BE");
+    click(cx, "guildmaster BE Sem Bakker");
+    click(cx, "Gerrit");
+    let guilds = details(data.path(), "Sem Bakker").guilds;
+    assert!(guilds.len() == 1 && guilds[0].1.is_some());
+}
+
+#[gpui::test]
+fn edits_and_hides_a_student(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    click(cx, "Beheer");
+    click(cx, "Studenten");
+    click(cx, "open Sem Bakker");
+    click(cx, "coach");
+    click(cx, "Gerrit Gildemeester");
+    click(cx, "startdatum, zoals 01-09-2026");
+    cx.simulate_input("31-02-2026");
+    click(cx, "Opslaan");
+    assert!(cx.debug_bounds("problem").is_some());
+    click(cx, "startdatum, zoals 01-09-2026");
+    cx.simulate_keystrokes("secondary-a backspace");
+    cx.simulate_input("02-02-2026");
+    click(cx, "Opslaan");
+    assert!(cx.debug_bounds("note").is_some());
+    let sem = details(data.path(), "Sem Bakker");
+    assert!(sem.coach.is_some());
+    assert_eq!(sem.start, Some(jiff::civil::date(2026, 2, 2)));
+
+    click(cx, "open Sem Bakker");
+    click(cx, "Student verbergen");
+    click(cx, "Verbergen");
+    assert!(cx.debug_bounds("open Sem Bakker").is_none());
+    click(cx, "wie");
+    click(cx, "Studenten die ik heb verborgen");
+    click(cx, "open Sem Bakker");
+    click(cx, "Weer tonen");
+    assert!(cx.debug_bounds("open Sem Bakker").is_none());
+}
+
+#[gpui::test]
+fn adds_a_student_from_the_overview(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    let count = || {
+        own_database(data.path())
+            .student_choices()
+            .unwrap()
+            .students
+            .len()
+    };
+    click(cx, "+ Student toevoegen");
+    click(cx, "Opslaan");
+    assert!(cx.debug_bounds("problem").is_some(), "no name");
+    click(cx, "voor- en achternaam");
+    cx.simulate_input("sem  bakker");
+    click(cx, "Opslaan");
+    assert!(cx.debug_bounds("duplicate").is_some());
+    assert_eq!(count(), 3);
+    click(cx, "Toch toevoegen");
+    click(cx, "Opslaan");
+    assert_eq!(count(), 4);
+    assert!(cx.debug_bounds("note").is_some());
+}
+
+#[gpui::test]
+fn becomes_coach_from_the_overview(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    click(cx, "Filters");
+    click(cx, "Kolommen");
+    click(cx, "kolom Coach");
+    click(cx, "Filters");
+    click(cx, "Filters");
+    click(cx, "mij coach Sem Bakker");
+    let coach = details(data.path(), "Sem Bakker").coach;
+    let staff = staff(data.path());
+    let user = staff.members.iter().find(|member| member.is_user).unwrap();
+    assert_eq!(coach, Some(user.id));
+    assert!(cx.debug_bounds("mij coach Sem Bakker").is_none());
 }

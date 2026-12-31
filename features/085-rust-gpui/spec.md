@@ -97,15 +97,26 @@ Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van
 | 063 (F7–F11) | `tests/test_events.py`: `TestAutoRefreshDue` | `rust/common/sync`; de keuze van de studenten en de instelling in `rust/dashboard-teacher` | Berichten naar de browser (F1–F6) vervallen, want het venster tekent zichzelf opnieuw |
 | 001 (F1–F7, F9–F11, F13–F20, F22, F23), 019 (F4–F6, F8, F9), 023, 028 | `tests/test_overview_pages.py`: `TestStudentTable`; `test_simple_start.py`: `TestHiding`, `TestEmptyColumns`, `test_no_grouping_…`; uit `test_filters_remembered.py`, `test_filters_fold.py` en `test_own_guilds.py` wat over Overzicht gaat | Regels: `rust/common/domain`; query's: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Zie *Overzicht: wat nog niet over is* |
 | 002, 048, 049 | `tests/test_database_upgrade.py` | `rust/local-repository` | `test_pages_open` volgt met de schermen; van `test_fetch_round_works` is het opslaan vertaald, de ronde zelf staat bij 047 |
-| 009, 012, 018 (F1–F5), 006 (F12–F17), 027 (Semesters, Gildes, Projecten), 048 (F1, F4) | `tests/test_overview_pages.py`: `TestSemesters`, `TestProjects`, `TestGuilds` (zonder F18, F19); `test_management_bar.py` en `test_guild_colors.py` voor deze drie pagina's | Controle, tellingen en Open-ICT-lijsten: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Studenten, kolommen en keuzelijsten volgen |
+| 009, 012, 018 (F1–F5), 006 (F12–F17), 027 (Semesters, Gildes, Projecten), 048 (F1, F4) | `tests/test_overview_pages.py`: `TestSemesters`, `TestProjects`, `TestGuilds` (zonder F18, F19); `test_management_bar.py` en `test_guild_colors.py` voor deze drie pagina's | Controle, tellingen en Open-ICT-lijsten: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Kolommen en keuzelijsten volgen |
 | 006 (F1–F11, F18, F20, F22), 007, 019 (F12, F13), 016 (F7), 027 (Coaches, Gildemeesters), 048 (F3) | `tests/test_overview_pages.py`: `TestStaff`, `TestGuilds` (F18); `test_simple_start.py`: `TestAssessors`; uit `test_student_guilds.py` en `test_management_bar.py` wat over deze pagina's gaat | Regels: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Splitsen van bestaande namen stond al bij het opwaarderen |
+| 010, 011, 016 (F1–F6), 017, 021, 022, 025 (F1–F4), 027 (Studenten), 083 (F1, F2), 004 (F1, F2) | `tests/test_overview_pages.py`: `TestStudentList`, `TestStudentEdit`; `test_list_inline.py`, `test_make_me.py`; uit `test_student_guilds.py`, `test_track_from_semester.py` en `test_own_period.py` wat over deze lijst en dit formulier gaat | Regels: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Zie *Studenten: wat nog niet over is* |
+
+#### Studenten: wat nog niet over is
+
+| Onderdeel | Fase |
+|---|---|
+| Notities wijzigen (011): ze staan er wel, alleen te lezen, tot er een tekstvak met meer regels is | 2 |
+| Eigen kolommen invullen in de lijst en het formulier (024, 026) en de potloodjes naar Keuzelijsten (022, F2) | 2 |
+| Zelf koppelen aan Portflow (015, F5) en "Uit Portflow kiezen" (004, F3–F12) | 2 |
+| Filteren en groeperen op tribe (072) en de Excel-import (013) | 2 |
+| "Ingevuld uit Portflow op …" (079) | 6 |
 
 #### Overzicht: wat nog niet over is
 
 | Onderdeel | Fase |
 |---|---|
 | Eigen kolommen invullen in de tabel (001, F8) en filteren of groeperen op een eigen keuzelijst (024); de waarden staan er al wel | 2 |
-| Tribe als kolom, filter en groepering (072); mij coach of gildemeester maken (021); de knop "+ Student toevoegen" (004) | 2 |
+| Tribe als kolom, filter en groepering (072) | 2 |
 | Klikken op een naam (032) of cel (037) | 3 |
 | Andere kleurschema's (044, 046 F9), kolomvolgorde (068, 082), blokken kiezen (066), namen verbergen (033), zijbalk inklappen (061), het gebruikersmenu (069) | 5 |
 | Potlood voor notities (058) | 6 |
@@ -221,3 +232,5 @@ Beantwoord op 2026-12-31: vaste tien vaardigheden, eerst samenvoegen met upstrea
 - 2026-12-31 – de gebruiker is akkoord met de `ttf`-bestanden van DM Sans (open vraag 2)
 - 2026-12-31 – Coaches en Gildemeesters gebouwd: kaarten, toevoegen (uit Portflow, namen, de Open-ICT-gildemeesters), bewerken met gildes en uitsluiten, en de rol verwijderen. De aantallen studenten en meetellende evaluaties zijn op de demodata gelijk aan die van de Python-app. Bekeken op een virtueel scherm; **nog niet door de gebruiker**
 - 2026-12-31 – verschillen met de Python-app: bij *Namen typen of plakken* komen de namen één voor één in een lijst (Enter, of *Plakken* voor een gekopieerde lijst), omdat er nog geen tekstvak met meer regels is; de waarschuwing bij een onbekende naam staat daar direct bij, zonder extra vinkje; de uitleg zonder coaches of gildemeesters zegt dat beoordelaars vanzelf bijkomen (019, F11); verwijder je jezelf, dan zegt de vraag dat je eigen evaluaties blijven meetellen
+- 2026-12-31 – Beheer › Studenten gebouwd: de lijst met keuzelijsten die meteen bewaren, het formulier voor bewerken en toevoegen, en verbergen. In het Overzicht staan de knop "+ Student toevoegen" en het icoontje om jezelf coach of gildemeester te maken. Bekeken op een virtueel scherm; **nog niet door de gebruiker**
+- 2026-12-31 – verschillen met de Python-app: "+ Student toevoegen" opent meteen het formulier, omdat dat nu de enige manier is; een nieuwe student wordt pas bij Verversen aan Portflow gekoppeld, niet direct bij opslaan; een coach zonder die rol en een semester dat niet in de lijst staat, blijven in het formulier staan en verdwijnen dus niet bij opslaan; datums typ je als 01-09-2026

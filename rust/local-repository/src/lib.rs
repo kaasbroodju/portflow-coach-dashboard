@@ -5,6 +5,7 @@ mod database;
 mod management;
 mod overview;
 mod staff;
+mod student_details;
 mod students;
 mod upgrade;
 

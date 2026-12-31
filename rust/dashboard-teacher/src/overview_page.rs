@@ -1,24 +1,44 @@
 //! The overview of all students with their progress (spec 001; spec 019, F4-F9; spec 023; spec 028).
 
+mod list;
 mod table;
 mod toolbar;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use domain::{Column, Filters, LEF, Overview, OverviewStore, Period, Sort, StoreError};
+use domain::{
+    Column, Count, Filters, LEF, Overview, OverviewStore, Period, Sort, StoreError, StudentChoices,
+    StudentDetailsStore, StudentTable,
+};
 use gpui::prelude::*;
 use gpui::{
-    Context, Div, Entity, Focusable, FontWeight, ScrollHandle, SharedString,
-    UniformListScrollHandle, Window, div, px,
+    Context, Div, Entity, EventEmitter, Focusable, FontWeight, ScrollHandle, SharedString,
+    Stateful, UniformListScrollHandle, Window, div, px,
 };
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use sync::Scope;
-use ui::{TextField, theme};
+use ui::{Emphasis, TextField, button, theme};
 
-/// "0" when the filters are unfolded (spec 028, F5).
-const COMPACT: &str = "filters_compact_overview";
+/// The setting that is "0" when the filters are unfolded (spec 028, F5).
+fn compact_key(table: StudentTable) -> &'static str {
+    match table {
+        StudentTable::Overview => "filters_compact_overview",
+        StudentTable::List => "filters_compact_students",
+    }
+}
+
+/// What the table asks of the page around it.
+pub enum TableEvent {
+    /// A student changed.
+    Changed,
+    Add,
+    /// Opens the form of this student.
+    Edit(i64),
+    /// Opens the page where the choices of this column are managed (spec 022, F2).
+    Manage(Column),
+}
 
 /// The period of the user, or else the running semester (spec 001, F22).
 pub fn current_period(store: &dyn OverviewStore) -> Period {
@@ -35,7 +55,7 @@ pub fn automatic_scope(store: &dyn OverviewStore) -> Scope {
     let Ok(overview) = load(store) else {
         return Scope::Everyone;
     };
-    let filters = Filters::from_saved(&store.saved_filters(), &overview);
+    let filters = Filters::from_saved(&store.saved_filters(StudentTable::Overview), &overview);
     let students = overview.shown(&filters, "").into_iter();
     Scope::Screen(students.map(|row| row.id).collect())
 }
@@ -52,8 +72,14 @@ enum Line {
     Student(usize),
 }
 
+/// A table of students, with filters: the overview, or the list with their basic data.
 pub struct OverviewPage {
-    store: Arc<dyn OverviewStore>,
+    table: StudentTable,
+    store: Arc<dyn StudentDetailsStore>,
+    /// What the lists in the cells offer. Only for the student list.
+    choices: list::Choices,
+    /// The next load keeps every student in place (spec 022, F3).
+    keeps_places: bool,
     /// None until it is loaded for the first time.
     overview: Option<Overview>,
     is_loading: bool,
@@ -75,8 +101,14 @@ pub struct OverviewPage {
     list_scroll: UniformListScrollHandle,
 }
 
+impl EventEmitter<TableEvent> for OverviewPage {}
+
 impl OverviewPage {
-    pub fn new(store: Arc<dyn OverviewStore>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        table: StudentTable,
+        store: Arc<dyn StudentDetailsStore>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let search = cx.new(|cx| TextField::new("Zoek op naam, project of gilde", cx));
         cx.observe(&search, |this, search, cx| {
             if search.read(cx).text() != this.searched {
@@ -85,6 +117,9 @@ impl OverviewPage {
         })
         .detach();
         let mut page = Self {
+            table,
+            choices: list::Choices::default(),
+            keeps_places: false,
             overview: None,
             is_loading: false,
             is_outdated: false,
@@ -92,8 +127,8 @@ impl OverviewPage {
             sort: Sort::default(),
             search,
             searched: String::new(),
-            is_compact: store.setting(COMPACT).as_deref() != Some("0"),
-            column_choices: store.column_choices(),
+            is_compact: store.setting(compact_key(table)).as_deref() != Some("0"),
+            column_choices: store.column_choices(table),
             colours_off: store.colours_off(),
             columns: Vec::new(),
             lines: Vec::new(),
@@ -115,18 +150,31 @@ impl OverviewPage {
         }
         self.is_loading = true;
         let store = self.store.clone();
+        let table = self.table;
         let is_first = self.overview.is_none();
         let loading = cx.background_spawn(async move {
             let overview = load(&*store).map_err(|error| error.to_string())?;
-            let filters = is_first.then(|| Filters::from_saved(&store.saved_filters(), &overview));
-            Ok::<_, String>((overview, filters))
+            let filters =
+                is_first.then(|| Filters::from_saved(&store.saved_filters(table), &overview));
+            let choices = match table {
+                StudentTable::Overview => StudentChoices::default(),
+                StudentTable::List => store.student_choices().map_err(|error| error.to_string())?,
+            };
+            Ok::<_, String>((overview, filters, choices))
         });
         cx.spawn(async move |this, cx| {
             let loaded = loading.await;
             let _ = this.update(cx, |this, cx| {
                 this.is_loading = false;
+                let mut keeps_places = false;
                 match loaded {
-                    Ok((overview, filters)) => {
+                    Ok((overview, filters, choices)) => {
+                        let ids = |overview: &Overview| -> Vec<i64> {
+                            overview.students.iter().map(|row| row.id).collect()
+                        };
+                        let is_same = this.overview.as_ref().map(ids) == Some(ids(&overview));
+                        keeps_places = std::mem::take(&mut this.keeps_places) && is_same;
+                        this.choices = list::Choices::new(choices);
                         this.filters = filters.unwrap_or(this.filters).valid(&overview);
                         this.overview = Some(overview);
                         this.problem = None;
@@ -136,7 +184,11 @@ impl OverviewPage {
                         this.problem = Some(problem.into());
                     }
                 }
-                this.arrange(cx);
+                if keeps_places {
+                    cx.notify();
+                } else {
+                    this.arrange(cx);
+                }
                 if std::mem::take(&mut this.is_outdated) {
                     this.reload(cx);
                 }
@@ -152,7 +204,7 @@ impl OverviewPage {
         let Some(overview) = &self.overview else {
             return;
         };
-        self.columns = overview.columns(&self.column_choices);
+        self.columns = overview.columns(self.table, &self.column_choices);
         let places = overview.students.iter().enumerate();
         let places: HashMap<i64, usize> = places.map(|(place, row)| (row.id, place)).collect();
         let shown = overview.shown(&self.filters, &self.searched);
@@ -172,6 +224,11 @@ impl OverviewPage {
             let students = students.map(|row| Line::Student(places[&row.id]));
             self.lines.extend(students);
         }
+    }
+
+    pub fn counts(&self) -> Option<[Count; 3]> {
+        let overview = self.overview.as_ref()?;
+        (!overview.students.is_empty()).then(|| overview.counts())
     }
 
     /// In the order of the table, each student once. None when there are no students at all.
@@ -199,7 +256,7 @@ impl OverviewPage {
             Some(overview) => filters.valid(overview),
             None => filters,
         };
-        let result = self.store.save_filters(&self.filters.changed());
+        let result = self.store.save_filters(self.table, &self.filters.changed());
         self.saved(result);
         self.arrange(cx);
     }
@@ -214,12 +271,27 @@ impl OverviewPage {
         }
         self.saved(result);
         self.arrange(cx);
+        cx.emit(TableEvent::Changed);
+    }
+
+    /// Saves a change of one student, and shows it.
+    fn change(&mut self, result: Result<(), StoreError>, cx: &mut Context<Self>) {
+        let is_saved = result.is_ok();
+        self.saved(result);
+        if is_saved {
+            self.keeps_places = true;
+            self.reload(cx);
+            cx.emit(TableEvent::Changed);
+        }
+        cx.notify();
     }
 
     fn toggle_column(&mut self, column: Column, cx: &mut Context<Self>) {
         let is_on = self.columns.contains(&column);
-        self.column_choices.insert(column.key(), !is_on);
-        let result = self.store.save_column_choices(&self.column_choices);
+        self.column_choices.insert(column.key(self.table), !is_on);
+        let result = self
+            .store
+            .save_column_choices(self.table, &self.column_choices);
         self.saved(result);
         self.arrange(cx);
     }
@@ -238,7 +310,7 @@ impl OverviewPage {
     fn toggle_compact(&mut self, cx: &mut Context<Self>) {
         self.is_compact = !self.is_compact;
         let compact = if self.is_compact { "1" } else { "0" };
-        let result = self.store.set_setting(COMPACT, compact);
+        let result = self.store.set_setting(compact_key(self.table), compact);
         self.saved(result);
         cx.notify();
     }
@@ -259,7 +331,7 @@ fn card() -> Div {
 }
 
 /// Spec 001, F20.
-fn no_students() -> Div {
+fn no_students(add: Stateful<Div>) -> Div {
     let title = div()
         .text_size(px(18.))
         .font_weight(FontWeight::SEMIBOLD)
@@ -275,6 +347,14 @@ fn no_students() -> Div {
         .gap(px(10.))
         .child(title)
         .child(div().text_color(theme::text_muted()).child(hint))
+        .child(div().flex().child(add))
+}
+
+/// Spec 004, F2.
+fn add_button(cx: &mut Context<OverviewPage>) -> Stateful<Div> {
+    button("+ Student toevoegen", Emphasis::Primary)
+        .flex_none()
+        .on_click(cx.listener(|_, _, _, cx| cx.emit(TableEvent::Add)))
 }
 
 impl Render for OverviewPage {
@@ -287,7 +367,7 @@ impl Render for OverviewPage {
         });
         let content = self.overview.as_ref().map(|overview| {
             if overview.students.is_empty() {
-                return no_students();
+                return no_students(add_button(cx));
             }
             card()
                 .flex_1()

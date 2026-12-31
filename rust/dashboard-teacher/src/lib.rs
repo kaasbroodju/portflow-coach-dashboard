@@ -8,6 +8,7 @@ mod settings_page;
 mod shell;
 mod staff_page;
 mod start;
+mod students_page;
 #[cfg(test)]
 mod tests;
 

@@ -2,7 +2,9 @@
 
 use std::ops::Range;
 
-use domain::{Cell, CellColour, Column, Filters, LEF, Overview, SortKey, StudentRow, Who};
+use domain::{
+    Cell, CellColour, Column, Filters, LEF, Overview, SortKey, StudentRow, StudentTable, Who,
+};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, Axis, Context, Div, FontWeight, Pixels, Stateful, Window, div, px, uniform_list,
@@ -21,20 +23,27 @@ const HIDE: f32 = 44.;
 const SIDE: f32 = 24.;
 
 /// What the column needs; a column with longer texts also grows along with the window.
-fn width(column: Column) -> (f32, bool) {
-    match column {
+fn width(column: Column, table: StudentTable) -> (f32, bool) {
+    // A list to choose from needs room for its arrow.
+    let extra = if table == StudentTable::List { 34. } else { 0. };
+    let (width, grows) = match column {
+        Column::Tribe => (52., true),
+        Column::Portflow => (150., false),
         Column::Semester => (52., false),
         Column::Role => (52., false),
         Column::Guild => (90., false),
         Column::Coach | Column::GuildMaster => (110., true),
-        Column::Squad | Column::CoachFull | Column::GuildMasterFull => (170., true),
+        Column::Squad | Column::SquadFull | Column::CoachFull | Column::GuildMasterFull => {
+            (170., true)
+        }
         Column::Track => (100., true),
         Column::Custom(_) => (80., true),
-    }
+    };
+    (width + extra, grows)
 }
 
 /// The header and the lines have the same cells, so that the columns line up.
-fn name_cell() -> Div {
+pub(super) fn name_cell() -> Div {
     div()
         .flex_basis(px(NAME))
         .flex_grow(2.)
@@ -46,18 +55,18 @@ fn skill_cell() -> Div {
     div().w(px(SKILL)).flex_none().flex().justify_center()
 }
 
-fn column_cell(column: Column) -> Div {
-    let (width, grows) = width(column);
+pub(super) fn column_cell(column: Column, table: StudentTable) -> Div {
+    let (width, grows) = width(column, table);
     let cell = div()
         .flex_basis(px(width))
         .flex_shrink_0()
         .min_w_0()
         .pl(px(8.))
-        .truncate();
+        .overflow_hidden();
     if grows { cell.flex_grow(1.) } else { cell }
 }
 
-fn line() -> Div {
+pub(super) fn line() -> Div {
     div()
         .w_full()
         .h(LINE)
@@ -124,8 +133,15 @@ impl OverviewPage {
         if self.lines.is_empty() {
             return self.empty_table(overview, cx).into_any_element();
         }
-        let extra = self.columns.iter().map(|column| width(*column).0);
-        let needed = 2. * SIDE + NAME + SKILL * LEF.len() as f32 + extra.sum::<f32>() + HIDE;
+        let extra = self
+            .columns
+            .iter()
+            .map(|column| width(*column, self.table).0);
+        let skills = match self.table {
+            StudentTable::Overview => SKILL * LEF.len() as f32 + HIDE,
+            StudentTable::List => 0.,
+        };
+        let needed = 2. * SIDE + NAME + skills + extra.sum::<f32>();
         let list = uniform_list(
             "students",
             self.lines.len(),
@@ -198,26 +214,31 @@ impl OverviewPage {
     }
 
     fn header(&self, overview: &Overview, cx: &Context<Self>) -> Div {
-        let skills = LEF.iter().enumerate().map(|(place, skill)| {
-            let line = div()
-                .absolute()
-                .top_0()
-                .left(px(1.))
-                .right(px(1.))
-                .h(px(3.))
-                .bg(theme::category(skill.category));
-            let title = self.sort_button(SortKey::Skill(place), skill.code, skill.name, cx);
-            skill_cell()
-                .h_full()
-                .relative()
-                .items_center()
-                .child(line)
-                .child(title)
-        });
+        let is_overview = self.table == StudentTable::Overview;
+        let skills = LEF
+            .iter()
+            .enumerate()
+            .filter(|_| is_overview)
+            .map(|(place, skill)| {
+                let line = div()
+                    .absolute()
+                    .top_0()
+                    .left(px(1.))
+                    .right(px(1.))
+                    .h(px(3.))
+                    .bg(theme::category(skill.category));
+                let title = self.sort_button(SortKey::Skill(place), skill.code, skill.name, cx);
+                skill_cell()
+                    .h_full()
+                    .relative()
+                    .items_center()
+                    .child(line)
+                    .child(title)
+            });
         let columns = self.columns.iter().map(|column| {
             let full = overview.column_title(*column);
             let title = match column {
-                Column::Semester => "Sem".into(),
+                Column::Semester if is_overview => "Sem".into(),
                 _ => full.clone(),
             };
             let hint = match column {
@@ -232,7 +253,13 @@ impl OverviewPage {
                 }
                 _ => full,
             };
-            column_cell(*column).child(self.sort_button(SortKey::Column(*column), title, hint, cx))
+            let sort = self.sort_button(SortKey::Column(*column), title, hint, cx);
+            column_cell(*column, self.table)
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .when(!is_overview, |cell| cell.children(self.pencil(*column, cx)))
+                .child(sort)
         });
         line()
             .border_t_0()
@@ -244,7 +271,9 @@ impl OverviewPage {
             .child(name_cell().child(self.sort_button(SortKey::Name, "Student", "Student", cx)))
             .children(skills)
             .children(columns)
-            .child(div().w(px(HIDE)).flex_none())
+            .when(is_overview, |line| {
+                line.child(div().w(px(HIDE)).flex_none())
+            })
     }
 
     /// Spec 001, F18.
@@ -312,6 +341,9 @@ impl OverviewPage {
                     )
                     .into_any_element()
             }
+            Some(Line::Student(student)) if self.table == StudentTable::List => self
+                .listed(place, &overview.students[*student], cx)
+                .into_any_element(),
             Some(Line::Student(student)) => self
                 .student(place, &overview.students[*student], cx)
                 .into_any_element(),
@@ -352,24 +384,15 @@ impl OverviewPage {
         let cells = row.progress.cells.iter().enumerate();
         let cells = cells.map(|(skill, cell)| skill_cell().child(self.level(place, skill, cell)));
         let columns = self.columns.iter().map(|column| {
-            let cell = column_cell(*column);
-            if *column == Column::Guild && !row.guilds.is_empty() {
-                let guilds = row.guilds.iter().map(|member| {
-                    let colour = theme::stored(&member.guild.colour);
-                    let dot = div()
-                        .size(px(9.))
-                        .rounded_full()
-                        .bg(colour.unwrap_or_else(theme::dot_grey));
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(5.))
-                        .child(dot)
-                        .child(member.guild.code.clone())
-                });
-                return cell.flex().gap(px(8.)).children(guilds);
+            let cell = column_cell(*column, self.table);
+            if let Some(offer) = self.offer(place, row, *column, cx) {
+                return cell.flex().items_center().gap(px(4.)).children(offer);
             }
-            cell.child(row.text(*column).unwrap_or_else(|| "–".into()))
+            if *column == Column::Guild && !row.guilds.is_empty() {
+                return cell.child(guild_dots(row));
+            }
+            cell.truncate()
+                .child(row.text(*column).unwrap_or_else(|| "–".into()))
         });
         let selector = format!("student {}", row.name);
         line()
@@ -453,6 +476,24 @@ impl OverviewPage {
             .debug_selector(|| format!("{shown} van {total} studenten"))
             .child(format!("{shown} van {total} studenten"))
     }
+}
+
+/// Spec 048, F2.
+pub(super) fn guild_dots(row: &StudentRow) -> Div {
+    let guilds = row.guilds.iter().map(|member| {
+        let colour = theme::stored(&member.guild.colour);
+        let dot = div()
+            .size(px(9.))
+            .rounded_full()
+            .bg(colour.unwrap_or_else(theme::dot_grey));
+        div()
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .child(dot)
+            .child(member.guild.code.clone())
+    });
+    div().flex().gap(px(8.)).children(guilds)
 }
 
 /// Spec 019, F4, F5.

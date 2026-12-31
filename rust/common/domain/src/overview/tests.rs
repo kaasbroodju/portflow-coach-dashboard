@@ -14,7 +14,11 @@ const USER: &str = "Marieke Ploeg";
 fn person(name: &str) -> Person {
     let first_name = name.split(' ').next().unwrap().into();
     let name = name.into();
-    Person { name, first_name }
+    Person {
+        id: 0,
+        name,
+        first_name,
+    }
 }
 
 fn guild(id: i64, code: &str, name: &str) -> Guild {
@@ -86,8 +90,10 @@ fn student(id: i64, name: &str, semester: Option<u8>, levels: &[(&str, &str)]) -
         squad: None,
         squad_role: None,
         track: None,
+        tribe: None,
         guilds: vec![],
         coach: None,
+        is_linked: true,
         has_access: true,
         is_hidden: false,
         progress: rules.progress(about, &evaluations),
@@ -215,7 +221,7 @@ fn an_unknown_user_coaches_nobody() {
 fn the_choices_of_who() {
     let overview = overview();
     let labels: Vec<_> = overview
-        .who_choices()
+        .who_choices(StudentTable::Overview)
         .into_iter()
         .map(|choice| choice.1)
         .collect();
@@ -375,7 +381,7 @@ fn an_empty_column_shows_only_when_the_user_wants_it() {
         Column::Semester,
         Column::GuildMaster,
     ];
-    assert_eq!(overview.columns(&none), standard);
+    assert_eq!(overview.columns(StudentTable::Overview, &none), standard);
     let choices = HashMap::from([
         ("role".to_string(), true),
         ("coach".to_string(), true),
@@ -389,9 +395,12 @@ fn an_empty_column_shows_only_when_the_user_wants_it() {
         Column::Coach,
         Column::GuildMaster,
     ];
-    assert_eq!(overview.columns(&choices), chosen);
+    assert_eq!(overview.columns(StudentTable::Overview, &choices), chosen);
     overview.students.retain(|row| row.id == 5);
-    assert_eq!(overview.columns(&none), [Column::Custom(3)]);
+    assert_eq!(
+        overview.columns(StudentTable::Overview, &none),
+        [Column::Custom(3)]
+    );
 }
 
 #[test]
@@ -455,4 +464,77 @@ fn a_choice_that_is_gone_becomes_the_standard() {
         ..Filters::default()
     };
     assert_eq!(filters, expected);
+}
+
+#[test]
+fn columns_of_the_student_list() {
+    let mut overview = overview();
+    overview.students[1].is_linked = false;
+    overview.students[2].has_access = false;
+    let columns = overview.columns(StudentTable::List, &HashMap::new());
+    assert_eq!(columns[..2], [Column::Semester, Column::SquadFull]);
+    assert_eq!(columns.last(), Some(&Column::Custom(3)));
+    let off = HashMap::from([("squadrole".to_string(), false)]);
+    assert!(
+        !overview
+            .columns(StudentTable::List, &off)
+            .contains(&Column::Role)
+    );
+    let text = |row: usize, column| overview.students[row].text(column).unwrap_or_default();
+    assert_eq!(text(0, Column::SquadFull), "05 Kompas");
+    assert_eq!(text(2, Column::SquadFull), "(Stage)");
+    let portflow = [0, 1, 2].map(|row| text(row, Column::Portflow));
+    assert_eq!(
+        portflow,
+        ["Gekoppeld", "Niet gekoppeld", "Portfolio niet gedeeld"]
+    );
+}
+
+#[test]
+fn only_hidden_students_and_the_counts() {
+    let mut overview = overview();
+    overview.students[4].is_hidden = true;
+    let filters = Filters {
+        who: Who::OnlyHidden,
+        ..Filters::default()
+    };
+    let shown = overview.shown(&filters, "");
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].name, "Eva Bos");
+    assert_eq!(Filters::from_saved(&filters.changed(), &overview), filters);
+    let counts = overview
+        .counts()
+        .map(|count| (count.value, count.needs_attention));
+    assert_eq!(counts, [(6, false), (1, false), (3, true)]);
+}
+
+/// Translated from tests/test_make_me.py.
+#[test]
+fn offers_to_become_guild_master_without_replacing_anyone() {
+    let mut overview = overview();
+    let mut offer = |own: &[Guild], guilds: &[(Guild, Option<&str>)]| {
+        overview.own_guilds = own.to_vec();
+        let mut row = overview.students[4].clone();
+        let guilds = guilds.iter();
+        row.guilds = guilds
+            .map(|(guild, master)| member(guild.clone(), *master))
+            .collect();
+        overview.guild_master_offer(&row).map(|offer| offer.text())
+    };
+    let (own, other) = (front_end(), security());
+    let becomes = Some("Maak mij gildemeester van FE".to_string());
+    let joins = Some("Koppel aan FE, met mij als gildemeester".to_string());
+    let taken = (other.clone(), Some("X"));
+    let one = [own.clone()];
+    assert_eq!(offer(&one, &[taken.clone(), (own.clone(), None)]), becomes);
+    assert_eq!(offer(&one, std::slice::from_ref(&taken)), joins);
+    assert_eq!(offer(&one, &[]), joins);
+    assert_eq!(offer(&one, &[(own.clone(), Some("Y"))]), None);
+    assert_eq!(offer(&[], &[(own.clone(), None)]), None);
+    let both = [other, own.clone()];
+    assert_eq!(offer(&both, &[]), None);
+    assert_eq!(offer(&both, &[(own.clone(), None)]), becomes);
+    overview.user = None;
+    overview.own_guilds = vec![own];
+    assert_eq!(overview.guild_master_offer(&overview.students[4]), None);
 }

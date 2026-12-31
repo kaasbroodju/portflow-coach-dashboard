@@ -249,7 +249,7 @@ fn assessors(db: &Connection, skills: &[Skill]) -> rusqlite::Result<Vec<Assessor
 }
 
 /// The person with this name, who is added if needed, and whether the role is new.
-fn give_role(
+pub(crate) fn give_role(
     db: &Transaction,
     name: &str,
     split: Option<(&str, &str)>,

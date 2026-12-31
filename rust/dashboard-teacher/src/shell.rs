@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_channel::Receiver;
-use domain::{ListKind, ManagementStore, Role, StaffStore};
+use domain::{
+    Column, ListKind, ManagementStore, Role, StaffStore, StudentDetailsStore, StudentTable,
+};
 use gpui::prelude::*;
 use gpui::{
     App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyBinding, SharedString,
@@ -16,10 +18,11 @@ use ui::{FONT, Icon, Popover, icon, monospace, theme, tooltip};
 
 use crate::connection_panel::{ConnectionPanel, TASKBAR, dot_colour};
 use crate::management_page::{self, ManagementPage};
-use crate::overview_page::{OverviewPage, automatic_scope};
+use crate::overview_page::{OverviewPage, TableEvent, automatic_scope};
 use crate::parts::ListChanged;
 use crate::settings_page::{PeriodChanged, SettingsPage};
 use crate::staff_page::{self, StaffPage};
+use crate::students_page::StudentsPage;
 
 const TICK: Duration = Duration::from_secs(30);
 
@@ -37,6 +40,7 @@ pub fn bind_keys(cx: &mut App) {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     Overview,
+    Students,
     Management(ListKind),
     Staff(Role),
     Settings,
@@ -44,7 +48,8 @@ enum Page {
 
 impl Page {
     /// Under "Beheer", in this order.
-    const MANAGEMENT: [Self; 5] = [
+    const MANAGEMENT: [Self; 6] = [
+        Self::Students,
         Self::Management(ListKind::Semesters),
         Self::Management(ListKind::Guilds),
         Self::Staff(Role::GuildMaster),
@@ -55,6 +60,7 @@ impl Page {
     fn title(self) -> &'static str {
         match self {
             Self::Overview => "Overzicht",
+            Self::Students => "Studenten",
             Self::Management(kind) => management_page::title(kind),
             Self::Staff(role) => staff_page::title(role),
             Self::Settings => "Instellingen",
@@ -64,6 +70,7 @@ impl Page {
     fn icon(self) -> Icon {
         match self {
             Self::Overview => Icon::Home,
+            Self::Students => Icon::Users,
             Self::Management(ListKind::Semesters) => Icon::Calendar,
             Self::Management(ListKind::Guilds) => Icon::Flag,
             Self::Management(ListKind::Squads) => Icon::Folder,
@@ -82,6 +89,7 @@ pub struct Shell {
     page: Page,
     panel: Entity<ConnectionPanel>,
     overview: Entity<OverviewPage>,
+    students: Entity<StudentsPage>,
     management: Entity<ManagementPage>,
     staff: Entity<StaffPage>,
     /// The pages under "Beheer" are in sight.
@@ -93,7 +101,7 @@ pub struct Shell {
 
 impl Shell {
     pub fn new(
-        store: Arc<impl ManagementStore + StaffStore + 'static>,
+        store: Arc<impl ManagementStore + StaffStore + StudentDetailsStore + 'static>,
         connection: Connection,
         fetcher: Fetcher,
         changes: Receiver<()>,
@@ -127,17 +135,49 @@ impl Shell {
         .detach();
         let settings = cx.new(|cx| SettingsPage::new(store.clone(), connection.clone(), cx));
         cx.subscribe(&settings, |this, _, _: &PeriodChanged, cx| {
-            this.overview.update(cx, OverviewPage::reload);
+            this.reload_students(cx);
         })
         .detach();
+        let overview = cx.new(|cx| OverviewPage::new(StudentTable::Overview, store.clone(), cx));
+        cx.subscribe(&overview, |this, _, event: &TableEvent, cx| match event {
+            TableEvent::Changed => this.students.update(cx, StudentsPage::reload),
+            TableEvent::Add => {
+                this.open(Page::Students, cx);
+                this.students.update(cx, StudentsPage::add);
+            }
+            TableEvent::Edit(_) | TableEvent::Manage(_) => {}
+        })
+        .detach();
+        let students = cx.new(|cx| StudentsPage::new(store.clone(), cx));
+        cx.subscribe(&students, |this, _, _: &ListChanged, cx| {
+            this.overview.update(cx, OverviewPage::reload);
+            this.management.update(cx, ManagementPage::reload);
+        })
+        .detach();
+        let table = students.read(cx).table().clone();
+        cx.subscribe(&table, |this, _, event: &TableEvent, cx| {
+            let TableEvent::Manage(column) = event else {
+                return;
+            };
+            let page = match column {
+                Column::Semester => Page::Management(ListKind::Semesters),
+                Column::Guild => Page::Management(ListKind::Guilds),
+                Column::Coach | Column::CoachFull => Page::Staff(Role::Coach),
+                Column::GuildMaster | Column::GuildMasterFull => Page::Staff(Role::GuildMaster),
+                _ => Page::Management(ListKind::Squads),
+            };
+            this.open(page, cx);
+        })
+        .detach();
+        cx.observe(&students, |_, _, cx| cx.notify()).detach();
         let management = cx.new(|cx| ManagementPage::new(store.clone(), cx));
         cx.subscribe(&management, |this, _, _: &ListChanged, cx| {
-            this.overview.update(cx, OverviewPage::reload);
+            this.reload_students(cx);
         })
         .detach();
         let staff = cx.new(|cx| StaffPage::new(store.clone(), cx));
         cx.subscribe(&staff, |this, _, _: &ListChanged, cx| {
-            this.overview.update(cx, OverviewPage::reload);
+            this.reload_students(cx);
         })
         .detach();
         // The top bar shows which part of the page is open.
@@ -151,7 +191,8 @@ impl Shell {
             fetching: fetcher.status(),
             page: Page::Overview,
             panel: cx.new(|cx| ConnectionPanel::new(connection.clone(), cx)),
-            overview: cx.new(|cx| OverviewPage::new(store, cx)),
+            overview,
+            students,
             management,
             staff,
             is_management_open: false,
@@ -165,11 +206,16 @@ impl Shell {
 
     fn reload(&mut self, cx: &mut Context<Self>) {
         self.reload_status(cx);
-        self.overview.update(cx, OverviewPage::reload);
+        self.reload_students(cx);
         self.management.update(cx, ManagementPage::reload);
         if let Page::Staff(_) = self.page {
             self.staff.update(cx, StaffPage::reload);
         }
+    }
+
+    fn reload_students(&mut self, cx: &mut Context<Self>) {
+        self.overview.update(cx, OverviewPage::reload);
+        self.students.update(cx, StudentsPage::reload);
     }
 
     fn reload_status(&mut self, cx: &mut Context<Self>) {
@@ -183,6 +229,7 @@ impl Shell {
     fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
         match page {
+            Page::Students => self.students.update(cx, StudentsPage::open),
             Page::Management(kind) => self
                 .management
                 .update(cx, |management, cx| management.open(kind, cx)),
@@ -194,15 +241,25 @@ impl Shell {
     }
 
     fn search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open(Page::Overview, cx);
-        self.overview
-            .update(cx, |overview, cx| overview.focus_search(window, cx));
+        // The student list has its own search field.
+        let is_in_list = self.page == Page::Students && self.students.read(cx).subpage().is_none();
+        let table = if is_in_list {
+            self.students.read(cx).table().clone()
+        } else {
+            self.open(Page::Overview, cx);
+            self.overview.clone()
+        };
+        table.update(cx, |table, cx| table.focus_search(window, cx));
     }
 
-    /// On the overview only the students in the table, elsewhere everyone (spec 041, F1, F4).
+    /// On a page with a table only the students in it, elsewhere everyone (spec 041, F1, F4).
     fn refresh(&mut self, full: bool, cx: &mut Context<Self>) {
         let on_screen = match self.page {
             Page::Overview => self.overview.read(cx).students_on_screen(),
+            Page::Students => {
+                let table = self.students.read(cx).table();
+                table.read(cx).students_on_screen()
+            }
             Page::Management(_) | Page::Staff(_) | Page::Settings => None,
         };
         let scope = on_screen.map_or(Scope::Everyone, Scope::Screen);
@@ -315,6 +372,7 @@ impl Shell {
     fn title(&self, cx: &Context<Self>) -> SharedString {
         let title = self.page.title();
         let subpage = match self.page {
+            Page::Students => self.students.read(cx).subpage(),
             Page::Management(_) => self.management.read(cx).subpage(),
             Page::Staff(_) => self.staff.read(cx).subpage(),
             Page::Overview | Page::Settings => return title.into(),
@@ -464,6 +522,7 @@ impl Render for Shell {
         let button_width = if is_wide { px(260.) } else { px(200.) };
         let page = match self.page {
             Page::Overview => self.overview.clone().into_any_element(),
+            Page::Students => self.students.clone().into_any_element(),
             Page::Management(_) => self.management.clone().into_any_element(),
             Page::Staff(_) => self.staff.clone().into_any_element(),
             Page::Settings => self.settings.clone().into_any_element(),

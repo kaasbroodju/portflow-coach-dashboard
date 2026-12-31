@@ -3,7 +3,9 @@
 
 use std::collections::HashMap;
 
-use domain::{CellColour, Column, Filters, LEF, Overview, OverviewStore, Period, Settings, Who};
+use domain::{
+    CellColour, Column, Filters, LEF, Overview, OverviewStore, Period, Settings, StudentTable, Who,
+};
 use jiff::civil::date;
 use local_repository::Database;
 use rusqlite::Connection;
@@ -81,7 +83,7 @@ fn students_with_everything_about_them() {
 
     let bram = &overview.students[1];
     let shown: Vec<_> = overview
-        .columns(&HashMap::new())
+        .columns(StudentTable::Overview, &HashMap::new())
         .into_iter()
         .map(|column| bram.text(column).unwrap_or_default())
         .collect();
@@ -169,36 +171,62 @@ fn hides_a_student_and_shows_them_again() {
 #[test]
 fn remembers_the_filters() {
     let case = Case::new();
-    assert!(case.database.saved_filters().is_empty());
+    assert!(
+        case.database
+            .saved_filters(StudentTable::Overview)
+            .is_empty()
+    );
     let filters = Filters {
         who: Who::Coached,
         semester: Some(3),
         ..Filters::default()
     };
-    case.database.save_filters(&filters.changed()).unwrap();
-    let saved = Filters::from_saved(&case.database.saved_filters(), &case.overview());
+    case.database
+        .save_filters(StudentTable::Overview, &filters.changed())
+        .unwrap();
+    let saved = Filters::from_saved(
+        &case.database.saved_filters(StudentTable::Overview),
+        &case.overview(),
+    );
     assert_eq!(saved, filters);
     for broken in ["", "geen json", "[1]", r#"{"semester": 3}"#] {
         case.database
             .set_setting("filters_overview", broken)
             .unwrap();
-        assert!(case.database.saved_filters().is_empty(), "{broken}");
+        assert!(
+            case.database
+                .saved_filters(StudentTable::Overview)
+                .is_empty(),
+            "{broken}"
+        );
     }
 }
 
 #[test]
 fn remembers_the_columns() {
     let case = Case::new();
-    assert!(case.database.column_choices().is_empty());
+    assert!(
+        case.database
+            .column_choices(StudentTable::Overview)
+            .is_empty()
+    );
     let choices = HashMap::from([("coach".to_string(), true), ("guild".to_string(), false)]);
-    case.database.save_column_choices(&choices).unwrap();
-    assert_eq!(case.database.column_choices(), choices);
+    case.database
+        .save_column_choices(StudentTable::Overview, &choices)
+        .unwrap();
+    assert_eq!(
+        case.database.column_choices(StudentTable::Overview),
+        choices
+    );
 
     // A list from before 2026-12-02: Gilde and the columns of spec 082 keep their standard.
     case.database
         .set_setting("overview_visible_columns", r#"["coach"]"#)
         .unwrap();
-    let columns = case.overview().columns(&case.database.column_choices());
+    let columns = case.overview().columns(
+        StudentTable::Overview,
+        &case.database.column_choices(StudentTable::Overview),
+    );
     assert!(columns.contains(&Column::Guild) && columns.contains(&Column::Coach));
     assert!(!columns.contains(&Column::GuildMaster));
 }
@@ -221,5 +249,34 @@ fn the_semester_period_of_the_user() {
     assert_eq!(
         case.database.setting("semester_start").as_deref(),
         Some("2026-09-01")
+    );
+}
+
+#[test]
+fn the_student_list_remembers_its_own_choices() {
+    let case = Case::new();
+    let list = StudentTable::List;
+    let off = |keys: &[&str]| keys.iter().map(|key| (key.to_string(), false)).collect();
+    let standard: HashMap<_, _> = off(&["coachfull", "guildmasterfull"]);
+    assert_eq!(case.database.column_choices(list), standard);
+    let mut choices = off(&["track", "portflow"]);
+    case.database.save_column_choices(list, &choices).unwrap();
+    assert_eq!(case.database.column_choices(list), choices);
+    // As the Python app stored it at first.
+    let old = r#"["track"]"#;
+    case.database
+        .set_setting("list_hidden_columns", old)
+        .unwrap();
+    choices.remove("portflow");
+    choices.extend(standard);
+    assert_eq!(case.database.column_choices(list), choices);
+
+    let filters = HashMap::from([("semester".to_string(), "3".to_string())]);
+    case.database.save_filters(list, &filters).unwrap();
+    assert_eq!(case.database.saved_filters(list), filters);
+    assert!(
+        case.database
+            .saved_filters(StudentTable::Overview)
+            .is_empty()
     );
 }

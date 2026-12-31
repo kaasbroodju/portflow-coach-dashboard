@@ -1,12 +1,12 @@
 //! Searching, filtering, the legend and choosing columns (spec 001, F3, F13-F17, F19, F23).
 
-use domain::{Filters, Grouping, Overview};
+use domain::{Filters, Grouping, Overview, StudentTable};
 use gpui::prelude::*;
 use gpui::{Context, Div, SharedString, Stateful, div, px};
 use ui::theme::{self, Label};
 use ui::{Icon, Popover, Select, icon};
 
-use super::OverviewPage;
+use super::{OverviewPage, add_button};
 
 /// The kinds of cells that have a colour: as stored, an example, the "?" in it, and the text.
 pub const KINDS: [(&str, &str, bool, &str); 5] = [
@@ -96,7 +96,7 @@ impl OverviewPage {
             .child(label)
             .child(if self.is_compact { "▸" } else { "▾" })
             .on_click(cx.listener(|this, _, _, cx| this.toggle_compact(cx)));
-        let who = overview.who_choices().into_iter();
+        let who = overview.who_choices(self.table).into_iter();
         let who = who.map(|(who, label)| (who, label.into())).collect();
         let who = self.select("wie", who, self.filters.who, cx, |filters, who| {
             filters.who = who;
@@ -129,7 +129,8 @@ impl OverviewPage {
             .gap(px(10.))
             .child(search)
             .child(who)
-            .child(fold);
+            .child(fold)
+            .child(add_button(cx));
         div()
             .flex_none()
             .px(px(24.))
@@ -255,7 +256,11 @@ impl OverviewPage {
 
     /// The legend; a tick turns the colour of those cells on or off (spec 001, F23).
     fn legend_line(&self, overview: &Overview, cx: &mut Context<Self>) -> Div {
-        let items = KINDS.map(|(kind, example, has_mark, label)| {
+        let kinds: &[_] = match self.table {
+            StudentTable::Overview => &KINDS,
+            StudentTable::List => &[],
+        };
+        let items = kinds.iter().map(|&(kind, example, has_mark, label)| {
             let (colour, mark) = colours(kind);
             let example = div()
                 .px(px(6.))
@@ -279,6 +284,7 @@ impl OverviewPage {
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_colour(kind, cx)))
         });
+        let items: Vec<_> = items.collect();
         let legend = div()
             .flex_1()
             .flex()
@@ -302,19 +308,19 @@ impl OverviewPage {
 
     /// Spec 001, F3. It stays open, to choose more than one column.
     fn column_menu(&self, overview: &Overview, cx: &mut Context<Self>) -> Popover {
-        let columns = overview.all_columns().into_iter().map(|column| {
+        let columns = overview.all_columns(self.table).into_iter().map(|column| {
             let title = overview.column_title(column);
             (column, title, self.columns.contains(&column))
         });
         let columns: Vec<_> = columns.collect();
-        let page = cx.entity();
+        let (page, table) = (cx.entity(), self.table);
         let button = small_button("Kolommen").child("Kolommen");
         Popover::new("kolommen", button, move |_, _, _| {
             let lines = columns.into_iter().map(|(column, title, is_on)| {
                 let page = page.clone();
                 let name = format!("kolom {title}");
                 div()
-                    .id(SharedString::from(column.key()))
+                    .id(SharedString::from(column.key(table)))
                     .debug_selector(|| name)
                     .px(px(8.))
                     .py(px(5.))

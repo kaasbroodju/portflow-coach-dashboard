@@ -120,18 +120,20 @@ impl SettingsPage {
             choice.is_none_or(|browser| self.installed.contains(&browser)) || *choice == self.chosen
         });
         let choices: Vec<Option<Browser>> = choices.collect();
-        let labels = choices.iter().map(|choice| match choice {
-            None if self.chosen.is_none() && !self.installed.is_empty() => {
-                format!("Automatisch (nu {})", self.used).into()
+        let labels = choices.iter().map(|choice| -> SharedString {
+            match choice {
+                None if self.chosen.is_none() && !self.installed.is_empty() => {
+                    format!("Automatisch (nu {})", self.used).into()
+                }
+                None => "Automatisch".into(),
+                Some(browser) => browser.name().into(),
             }
-            None => "Automatisch".into(),
-            Some(browser) => browser.name().into(),
         });
         let place = choices.iter().position(|choice| *choice == self.chosen);
         let page = cx.entity();
         let select = Select::new(
             "inlogbrowser",
-            labels.collect(),
+            labels.collect::<Vec<SharedString>>(),
             place.unwrap_or_default(),
             move |place, _, cx| {
                 page.update(cx, |this, cx| {
@@ -164,11 +166,13 @@ impl SettingsPage {
         let setting = self.auto_refresh;
         let mut places = INTERVALS.iter();
         let place = places.position(|(minutes, _)| *minutes == setting.minutes);
-        let labels = INTERVALS.iter().map(|(_, label)| (*label).into());
+        let labels = INTERVALS
+            .iter()
+            .map(|(_, label)| SharedString::from(*label));
         let page = cx.entity();
         let select = Select::new(
             "interval",
-            labels.collect(),
+            labels.collect::<Vec<SharedString>>(),
             place.unwrap_or_default(),
             move |place, _, cx| {
                 let minutes = INTERVALS[place].0;
