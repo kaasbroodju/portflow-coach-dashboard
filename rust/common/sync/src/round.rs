@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use domain::{
-    FeedbackItem, FetchError, Fetched, Kind, NewEvaluation, Outcome, RequestResults, ReviewRequest,
-    StoreError, Token, TrackedStudent, moment, skill_of_goal,
+    FeedbackItem, FetchError, Fetched, Kind, NewEvaluation, Outcome, RequestResults, Review,
+    ReviewRequest, StoreError, Token, TrackedStudent, moment, skill_of_goal,
 };
 use jiff::Timestamp;
 
@@ -45,6 +45,7 @@ type Statuses = HashMap<i64, String>;
 struct Checked {
     signature: Option<String>,
     requests: Option<Vec<ReviewRequest>>,
+    reviews: Option<Vec<Review>>,
 }
 
 pub struct Round<'a> {
@@ -76,6 +77,7 @@ impl Round<'_> {
         (self.progress)(0, students.len());
         let mut checked = self.check(&students)?;
         for (index, student) in students.iter().enumerate() {
+            self.save_general_texts(student, &checked)?;
             if !self.full && is_unchanged(student, &checked) {
                 store.mark_checked(student.id, self.now())?;
                 skipped += 1;
@@ -101,6 +103,23 @@ impl Round<'_> {
         store.set_setting(setting::LAST_CHANGED, &changed)?;
         store.set_setting(setting::LAST_FAILED, &failed)?;
         Ok(store.set_setting(setting::LAST_FETCH, &self.now().to_string())?)
+    }
+
+    /// Also of a student who did not change: these texts are no part of the fingerprint's data.
+    fn save_general_texts(
+        &self,
+        student: &TrackedStudent,
+        checked: &HashMap<i64, Checked>,
+    ) -> Result<(), StoreError> {
+        for (portfolio, _) in &student.portfolios {
+            let Some(checked) = checked.get(portfolio) else {
+                continue;
+            };
+            let (requests, reviews) = (checked.requests.as_deref(), checked.reviews.as_deref());
+            let store = &self.parts.store;
+            store.save_general_texts(student.id, *portfolio, requests, reviews)?;
+        }
+        Ok(())
     }
 
     fn now(&self) -> Timestamp {
@@ -164,9 +183,9 @@ impl Round<'_> {
             let portflow = &self.parts.portflow;
             let reviews = unless_unauthorized(portflow.reviews(self.token, *portfolio))?;
             let requests = unless_unauthorized(portflow.review_requests(self.token, *portfolio))?;
-            let requests = requests.ok();
+            let (reviews, requests) = (reviews.ok(), requests.ok());
             let signature = match (&reviews, &requests) {
-                (Ok(reviews), Some(requests)) => Some(signature(reviews, requests)),
+                (Some(reviews), Some(requests)) => Some(signature(reviews, requests)),
                 _ => None,
             };
             Ok((
@@ -174,6 +193,7 @@ impl Round<'_> {
                 Checked {
                     signature,
                     requests,
+                    reviews,
                 },
             ))
         });

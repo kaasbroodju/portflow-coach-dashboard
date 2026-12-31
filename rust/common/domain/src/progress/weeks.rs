@@ -4,7 +4,7 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 
 use crate::period::{date_text, day};
-use crate::{Assessment, PendingEvaluation, Period, Progress, Skill};
+use crate::{Assessment, PendingEvaluation, Period, Progress, Selection, Skill};
 
 /// From below to above in a week.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -23,6 +23,8 @@ pub struct Block {
     /// "OC 1", or "OC ?" while it is not assessed.
     pub label: String,
     pub details: String,
+    /// What a click shows.
+    pub selection: Selection,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,6 +103,13 @@ fn achieved(skill: Skill, evaluation: &Assessment) -> Block {
         kind: BlockKind::Achieved,
         label: format!("{} {level}", skill.code),
         details,
+        selection: match evaluation.request_id {
+            Some(id) => Selection::request(id),
+            None => Selection {
+                requests: Vec::new(),
+                loose: vec![evaluation.id],
+            },
+        },
     }
 }
 
@@ -123,5 +132,9 @@ fn handed_in(skill: Skill, pending: &PendingEvaluation) -> Block {
         },
         label: format!("{} ?", skill.code),
         details,
+        selection: pending
+            .request_id
+            .map(Selection::request)
+            .unwrap_or_default(),
     }
 }

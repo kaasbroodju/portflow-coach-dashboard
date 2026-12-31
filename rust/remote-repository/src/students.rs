@@ -73,6 +73,14 @@ impl PortflowStudents for Portflow {
             Some(Review {
                 id: review["id"].as_i64()?,
                 updated_at: text(&review["updated_at"]),
+                request_id: review["invitation"]["review_request_id"].as_i64(),
+                role: text(&review["role"]),
+                author: text(&review["reviewer"]["name"]),
+                date: match text(&review["invitation"]["submitted_at"]) {
+                    submitted if submitted.is_empty() => text(&review["created_at"]),
+                    submitted => submitted,
+                },
+                comment: text(&review["comment"]),
             })
         };
         all(&self.fetch_pages(&path, token)?, review)
@@ -242,6 +250,7 @@ fn review_request(request: &Value) -> Option<ReviewRequest> {
         id: request["id"].as_i64()?,
         updated_at: text(&request["updated_at"]),
         invitations: counts(),
+        note: text(&request["note"]),
     })
 }
 

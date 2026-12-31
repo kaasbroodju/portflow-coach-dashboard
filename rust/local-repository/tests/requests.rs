@@ -1,7 +1,10 @@
 //! Translated from tests/test_to_review.py, test_student_page.py and test_self_assessment.py, as
 //! far as they are about what is stored. All names are invented.
 
-use domain::{EvaluationStore, LEF, NoSkills, Period, RequestLine, StudentPage};
+use domain::{
+    EvaluationStore, LEF, NoSkills, Period, RequestLine, Review, ReviewRequest, Selection,
+    StudentPage, StudentStore, TextBlock,
+};
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use local_repository::Database;
@@ -134,4 +137,108 @@ fn the_page_follows_the_own_period() {
     assert!(page.has_own_period);
     assert_eq!(page.assessed.len(), 1);
     assert_eq!(page.assessed[0].assessors(), ["Joost Visser"]);
+}
+
+// Translated from tests/test_evaluation_panel.py and test_general_texts.py.
+
+fn review(id: i64, role: &str, author: &str, comment: &str) -> Review {
+    Review {
+        id,
+        request_id: Some(6),
+        role: role.into(),
+        author: author.into(),
+        date: format!("2026-10-2{id}T10:00:00Z"),
+        comment: comment.into(),
+        ..Review::default()
+    }
+}
+
+/// The general texts of request 6, with their authors.
+fn general(case: &Case) -> Vec<(String, String)> {
+    let selection = Selection::request(6);
+    let conversations = case.database.conversations(&LEF, 1, &selection).unwrap();
+    let messages = conversations[0].general.iter();
+    messages
+        .map(|message| {
+            let text: Vec<String> = message.text.iter().map(TextBlock::text).collect();
+            (message.author.clone(), text.join("/"))
+        })
+        .collect()
+}
+
+#[test]
+fn the_texts_of_a_request() {
+    let case = Case::new();
+    case.sql
+        .execute_batch(
+            "UPDATE evaluations SET text = '<p>Plan</p>' WHERE kind = 'self';
+             UPDATE evaluations SET review_request_id = NULL WHERE skill = 'SW'",
+        )
+        .unwrap();
+    let read = |selection: &Selection| case.database.conversations(&LEF, 1, selection).unwrap();
+    let conversations = read(&Selection::request(6));
+    assert_eq!(conversations.len(), 1);
+    let plan = &conversations[0].skills[0];
+    assert_eq!(plan.by_student[0].text[0].text(), "Plan");
+    assert_eq!(plan.by_assessors[0].author, "Marieke Ploeg");
+    assert!(
+        read(&Selection::request(4)).is_empty(),
+        "of another student"
+    );
+
+    let sql = "SELECT id FROM evaluations WHERE skill = 'SW'";
+    let loose = Selection {
+        requests: Vec::new(),
+        loose: vec![case.sql.query_row(sql, [], |row| row.get(0)).unwrap()],
+    };
+    assert_eq!(read(&loose)[0].skills[0].skill.code, "SW");
+}
+
+#[test]
+fn general_texts_are_replaced_per_portfolio() {
+    let case = Case::new();
+    let request = |note: &str| ReviewRequest {
+        id: 6,
+        note: note.into(),
+        ..ReviewRequest::default()
+    };
+    let save = |requests: Option<&[ReviewRequest]>, reviews: Option<&[Review]>| {
+        case.database
+            .save_general_texts(1, 101, requests, reviews)
+            .unwrap();
+    };
+    let own = review(2, "self", "Lotte B.", "<p>Mijn reflectie</p>");
+    let coach = review(1, "coach", "Joost Visser", "<p>Goed</p>");
+    let empty = review(3, "coach", "Joost Visser", "<p></p>");
+    save(
+        Some(&[request("<p>Lees dit</p>")]),
+        Some(&[coach, own, empty]),
+    );
+    let texts = |expected: &[(&str, &str)]| {
+        let general = general(&case);
+        let shown: Vec<_> = general.iter().map(|(a, b)| (&**a, &**b)).collect();
+        assert_eq!(shown, expected);
+    };
+    let (note, own) = (
+        ("Lotte Bakker", "Lees dit"),
+        ("Lotte Bakker", "Mijn reflectie"),
+    );
+    texts(&[note, own, ("Joost Visser", "Goed")]);
+    save(None, None);
+    texts(&[note, own, ("Joost Visser", "Goed")]);
+    save(Some(&[request("")]), Some(&[]));
+    texts(&[]);
+}
+
+#[test]
+fn the_note_of_a_request_to_the_user() {
+    let case = Case::new();
+    case.request(6, 11, "not_started");
+    case.sql
+        .execute_batch("UPDATE received_requests SET note = '<p>Mijn planning</p>'")
+        .unwrap();
+    assert_eq!(
+        general(&case),
+        [("Lotte Bakker".into(), "Mijn planning".into())]
+    );
 }

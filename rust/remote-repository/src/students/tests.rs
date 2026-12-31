@@ -131,6 +131,36 @@ fn shared_portfolios_go_on_until_an_empty_page() {
     assert_eq!(asked.iter().count(), 3);
 }
 
+/// Translated from tests/test_general_texts.py.
+#[test]
+fn the_general_texts_of_a_request() {
+    let reviews = json!([{
+        "id": 1, "role": "self", "comment": "<p>Algemeen</p>", "updated_at": "2026-11-01T10:00:00Z",
+        "created_at": "2026-11-02T10:00:00Z", "reviewer": {"id": 5, "name": "Anna de Boer"},
+        "invitation": {"review_request_id": 7, "submitted_at": "2026-11-25T10:00:00Z"},
+    }, {"id": 2, "created_at": "2026-11-02T10:00:00Z", "comment": null}]);
+    let requests = json!([{"id": 7, "note": "<p>Zie mijn retro</p>"}, {"id": 8, "note": null}]);
+    let (portflow, _asked) = server(vec![(200, reviews), (200, requests)]);
+    let reviews = portflow.reviews(&token(), 1).unwrap();
+    let expected = Review {
+        id: 1,
+        updated_at: "2026-11-01T10:00:00Z".into(),
+        request_id: Some(7),
+        role: "self".into(),
+        author: "Anna de Boer".into(),
+        date: "2026-11-25T10:00:00Z".into(),
+        comment: "<p>Algemeen</p>".into(),
+    };
+    assert_eq!(reviews[0], expected);
+    assert_eq!(
+        (&*reviews[1].date, &*reviews[1].comment),
+        ("2026-11-02T10:00:00Z", "")
+    );
+    let requests = portflow.review_requests(&token(), 1).unwrap();
+    let notes: Vec<&str> = requests.iter().map(|request| &*request.note).collect();
+    assert_eq!(notes, ["<p>Zie mijn retro</p>", ""]);
+}
+
 #[test]
 fn a_review_without_an_id_makes_the_list_of_no_use() {
     let (portflow, _) = server(vec![(200, json!([{"id": 1}, {"id": "x"}]))]);

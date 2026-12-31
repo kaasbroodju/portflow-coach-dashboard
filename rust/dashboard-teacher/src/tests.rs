@@ -1372,3 +1372,91 @@ fn refreshes_only_the_shown_student(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(*portflow.fetched.lock().unwrap(), [102]);
 }
+
+// Translated from tests/test_evaluation_panel.py and test_general_texts.py.
+
+#[gpui::test]
+fn reads_the_evaluations_behind_a_cell(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (database, lotte, sem) = with_requests(data.path());
+    let written = |text: &str, evaluation| NewEvaluation {
+        text: Some(text.into()),
+        ..evaluation
+    };
+    let given = Some(("1", "Joost Visser"));
+    let title = "OC eerste keer";
+    let evaluations = vec![
+        written(
+            "<p>Overzicht</p>",
+            evaluation("OC", "2026-09-22", 6, title, None),
+        ),
+        written(
+            "<p>Goed</p>",
+            evaluation("OC", "2026-10-01", 6, title, given),
+        ),
+    ];
+    fetched(&database, lotte, evaluations);
+    let open_request = evaluation("OC", "2026-10-07", 7, "OC voor mij", None);
+    fetched(&database, sem, vec![open_request]);
+    let review = Review {
+        id: 1,
+        request_id: Some(6),
+        role: "self".into(),
+        date: "2026-09-22T10:00:00Z".into(),
+        comment: "<p>Algemeen</p>".into(),
+        ..Review::default()
+    };
+    database
+        .save_general_texts(lotte, 11, None, Some(&[review]))
+        .unwrap();
+
+    let (_, cx) = open(data.path(), false, cx);
+    // The cells must not be behind the panel.
+    cx.simulate_resize(size(px(2000.), px(1000.)));
+    cx.run_until_parked();
+    assert!(!is_there(cx, "zijpaneel"));
+    click(cx, "cel 0 KO");
+    assert!(!is_there(cx, "zijpaneel"), "nothing to read");
+    click(cx, "cel 0 OC");
+    for shown in [
+        "gesprek OC eerste keer",
+        "Algemene toelichting",
+        "Lotte Bakker · zelfevaluatie · 22-9-2026",
+        "Lotte Bakker · zelfevaluatie · niveau 2 · 22-9-2026",
+        "Joost Visser · overig · niveau 1 · 1-10-2026",
+    ] {
+        assert!(is_there(cx, shown), "{shown}");
+    }
+    // The page stays usable: another cell takes its place.
+    click(cx, "cel 1 OC");
+    assert!(is_there(cx, "gesprek OC voor mij") && is_there(cx, "Nog niet beoordeeld."));
+    assert!(!is_there(cx, "gesprek OC eerste keer"));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(!is_there(cx, "zijpaneel"));
+}
+
+#[gpui::test]
+fn reads_the_evaluations_on_the_page_of_a_student(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    with_requests(data.path());
+    let (_, cx) = open(data.path(), false, cx);
+    heighten(cx);
+    click(cx, "naam Lotte Bakker");
+    for (place, title) in [
+        ("blok W4 OC 1", "gesprek OC eerste keer"),
+        ("open PL voor een ander", "gesprek PL voor een ander"),
+        ("beoordeeld OC eerste keer", "gesprek OC eerste keer"),
+        ("niveau BD", "gesprek BD voor mij"),
+    ] {
+        let place = cx.debug_bounds(place).unwrap().origin + point(px(5.), px(5.));
+        cx.simulate_click(place, Modifiers::none());
+        cx.run_until_parked();
+        assert!(is_there(cx, title), "{title}");
+        click(cx, "paneel sluiten");
+        assert!(!is_there(cx, "zijpaneel"));
+    }
+    click(cx, "blok W4 OC 1");
+    click(cx, "terug");
+    assert!(!is_there(cx, "zijpaneel"), "it belongs to the page");
+}

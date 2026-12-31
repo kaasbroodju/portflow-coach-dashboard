@@ -23,6 +23,7 @@ use sync::Scope;
 use ui::{Emphasis, TextField, button, theme};
 
 use crate::parts::Loading;
+use crate::reading_panel::ReadEvaluations;
 
 /// The setting that is "0" when the filters are unfolded (spec 028, F5).
 fn compact_key(table: StudentTable) -> &'static str {
@@ -39,6 +40,8 @@ pub enum TableEvent {
     Add,
     /// Opens the page of this student (spec 032, F1).
     Open(i64),
+    /// Shows the texts of evaluations.
+    Read(ReadEvaluations),
     /// Opens the form of this student.
     Edit(i64),
     /// Opens the page where the choices of this column are managed (spec 022, F2).

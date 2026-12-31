@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use domain::{
     AssessedRequest, Block, BlockKind, Category, EvaluationStore, LEF, Period, RequestLine,
-    SelfAssessment, StudentPage as Student, StudentRow, Week, date_text, open_requests, weeks,
+    Selection, SelfAssessment, StudentPage as Student, StudentRow, Week, date_text, open_requests,
+    weeks,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -19,6 +20,7 @@ use crate::evaluation_parts::{
 };
 use crate::overview_page::current_period;
 use crate::parts::{Loading, card, heading, muted, problem_line};
+use crate::reading_panel::ReadEvaluations;
 
 /// The name in front of the skills.
 const NAME: f32 = 220.;
@@ -50,6 +52,25 @@ pub struct StudentPage {
 }
 
 impl EventEmitter<EditStudent> for StudentPage {}
+impl EventEmitter<ReadEvaluations> for StudentPage {}
+
+/// Makes that a click shows the texts, if there is something to show (spec 037, F3).
+fn readable(
+    shown: Stateful<Div>,
+    student: i64,
+    selection: Selection,
+    cx: &Context<StudentPage>,
+) -> Stateful<Div> {
+    if selection.is_empty() {
+        return shown;
+    }
+    shown
+        .cursor_pointer()
+        .on_click(cx.listener(move |_, _, _, cx| {
+            let selection = selection.clone();
+            cx.emit(ReadEvaluations { student, selection });
+        }))
+}
 
 impl StudentPage {
     pub fn new(store: Arc<dyn EvaluationStore>) -> Self {
@@ -148,7 +169,8 @@ impl StudentPage {
             .child(edit);
         let levels = row.progress.cells.iter().enumerate().map(|(place, cell)| {
             let selector = format!("niveau {}", cell.skill.code);
-            skill_place().child(level_cell(place, selector, cell, &self.colours_off))
+            let level = level_cell(place, selector, cell, &self.colours_off);
+            skill_place().child(readable(level, id, cell.selection(), cx))
         });
         let has_assessment = !row.progress.full_assessments.is_empty();
         let name = name_place()
@@ -170,7 +192,7 @@ impl StudentPage {
             .text_size(px(14.))
             .child(skill_header())
             .child(levels)
-            .child(assessment_line(student.self_assessment.as_ref()));
+            .child(assessment_line(id, student.self_assessment.as_ref(), cx));
         card()
             .flex_none()
             .p(px(24.))
@@ -181,7 +203,7 @@ impl StudentPage {
             .child(muted(facts(row)))
             .child(table)
             .child(heading("Evaluaties per week"))
-            .child(week_chart(&weeks(&row.progress, student.period)))
+            .child(week_chart(id, &weeks(&row.progress, student.period), cx))
     }
 }
 
@@ -252,7 +274,11 @@ fn skill_header() -> Div {
 }
 
 /// Spec 059, F3, F4.
-fn assessment_line(assessment: Option<&SelfAssessment>) -> Div {
+fn assessment_line(
+    student: i64,
+    assessment: Option<&SelfAssessment>,
+    cx: &Context<StudentPage>,
+) -> Div {
     let label = tag("Assessment", theme::assessment());
     let Some(assessment) = assessment else {
         let empty = "Nog geen zelfassessment ingeleverd";
@@ -284,7 +310,11 @@ fn assessment_line(assessment: Option<&SelfAssessment>) -> Div {
             });
         skill_place().child(shown)
     });
-    table_line().child(name).children(levels)
+    let request = Selection::request(assessment.request_id);
+    let name = name.debug_selector(|| "assessment".into());
+    table_line()
+        .child(readable(name, student, request, cx))
+        .children(levels)
 }
 
 /// Neutral: the colours of the other cells stand for the number of evaluations.
@@ -308,7 +338,7 @@ fn block_colour(block: &Block) -> Rgba {
     }
 }
 
-fn week_chart(weeks: &[Week]) -> AnyElement {
+fn week_chart(student: i64, weeks: &[Week], cx: &Context<StudentPage>) -> AnyElement {
     let tallest = weeks.iter().map(|week| week.blocks.len()).max();
     let tallest = tallest.unwrap_or_default();
     if tallest == 0 {
@@ -323,7 +353,7 @@ fn week_chart(weeks: &[Week]) -> AnyElement {
         let blocks = week.blocks.iter().enumerate().rev();
         let blocks = blocks.map(|(height, block)| {
             let selector = format!("blok W{} {}", week.number, block.label);
-            div()
+            let shown = div()
                 .id(("block", height))
                 .debug_selector(|| selector)
                 .w_full()
@@ -339,7 +369,8 @@ fn week_chart(weeks: &[Week]) -> AnyElement {
                     shown.text_color(theme::card())
                 })
                 .child(block.label.clone())
-                .tooltip(tooltip([block.details.clone()]))
+                .tooltip(tooltip([block.details.clone()]));
+            readable(shown, student, block.selection.clone(), cx)
         });
         let stack = div()
             .h(px((tallest + 1) as f32 * (BLOCK + 2.)))
@@ -499,14 +530,23 @@ impl Render for StudentPage {
             Shown::There(student) => {
                 let open = open_requests(&student.row);
                 let open = open.iter().enumerate();
-                let open = open.map(|(place, line)| open_line(place, line)).collect();
+                let id = student.row.id;
+                let open = open.map(|(place, line)| {
+                    let request = line.request_id.map(Selection::request);
+                    let shown = open_line(place, line);
+                    readable(shown, id, request.unwrap_or_default(), cx)
+                });
+                let open = open.collect();
                 let open = list_card(
                     "Openstaande evaluaties",
                     open,
                     "Er staan geen evaluaties open.",
                 );
                 let assessed = student.assessed.iter().enumerate();
-                let assessed = assessed.map(|(place, request)| assessed_line(place, request));
+                let assessed = assessed.map(|(place, request)| {
+                    let shown = assessed_line(place, request);
+                    readable(shown, id, Selection::request(request.request_id), cx)
+                });
                 let assessed = list_card(
                     "Beoordeelde evaluaties",
                     assessed.collect(),

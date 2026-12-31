@@ -10,8 +10,8 @@ use jiff::tz::TimeZone;
 
 use crate::period::{date_text, day};
 use crate::{
-    AssessedRequest, OverviewStore, PendingEvaluation, Period, SelfAssessment, Skill, StoreError,
-    StudentRow, moment,
+    AssessedRequest, Conversation, OverviewStore, PendingEvaluation, Period, Selection,
+    SelfAssessment, Skill, StoreError, StudentRow, moment,
 };
 
 const NO_TITLE: &str = "Evaluatieverzoek";
@@ -253,4 +253,11 @@ pub trait EvaluationStore: OverviewStore {
         period: Period,
         student: i64,
     ) -> Result<Option<StudentPage>, StoreError>;
+    /// The chosen evaluations of a student with their texts, the newest first (spec 037).
+    fn conversations(
+        &self,
+        skills: &[Skill],
+        student: i64,
+        selection: &Selection,
+    ) -> Result<Vec<Conversation>, StoreError>;
 }

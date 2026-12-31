@@ -666,3 +666,26 @@ fn only_the_newest_self_assessment_of_the_period() {
     assert_eq!(newest.request_id, 92);
     assert_eq!(newest.skills[4].given, None);
 }
+
+#[test]
+fn a_cell_opens_all_its_evaluations() {
+    let progress = progress_of(
+        STUDENT,
+        &[
+            handed_in("OC", "2026-09-22", 7, ""),
+            answer("OC", "1", "2026-10-01", 7, ""),
+            answer("OC", "2", "2026-10-20", 7, ""),
+            Evaluation {
+                id: 5,
+                ..assessed("OC", "2", "2026-10-21")
+            },
+            handed_in("OC", "2026-11-22", 11, ""),
+        ],
+    );
+    let selection = progress.cell("OC").unwrap().selection();
+    assert_eq!(
+        (selection.requests, selection.loose),
+        (vec![7, 11], vec![5])
+    );
+    assert!(progress.cell("KO").unwrap().selection().is_empty());
+}

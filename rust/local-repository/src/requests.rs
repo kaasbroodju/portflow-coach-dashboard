@@ -3,9 +3,11 @@
 use std::collections::{BTreeSet, HashMap};
 
 use domain::{
-    EvaluationStore, OpenRequest, Period, Requester, RequestsToMe, Settings, Skill, StoreError,
-    Student, StudentPage, is_behind,
+    Conversation, EvaluationStore, GeneralComment, OpenRequest, Period, Requester, RequestsToMe,
+    Roles, Selection, Settings, Skill, StoreError, StoredTexts, Student, StudentPage,
+    WrittenEvaluation, is_behind,
 };
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::Database;
 use crate::database::all;
@@ -106,4 +108,101 @@ impl EvaluationStore for Database {
             row,
         }))
     }
+
+    fn conversations(
+        &self,
+        skills: &[Skill],
+        student: i64,
+        selection: &Selection,
+    ) -> Result<Vec<Conversation>, StoreError> {
+        let mut connection = self.connection();
+        let db = connection.transaction()?;
+        let sql = "SELECT name FROM students WHERE id = ?1";
+        let name = db.query_row(sql, [student], |row| row.get(0)).optional()?;
+        let Some(student_name) = name else {
+            return Ok(Vec::new());
+        };
+        let sql = "SELECT name, is_coach, is_guild_master FROM staff";
+        let staff = all(&db, sql, |row| {
+            Ok(Roles {
+                name: row.get(0)?,
+                is_coach: row.get(1)?,
+                is_guild_master: row.get(2)?,
+            })
+        })?;
+        let mut texts = StoredTexts {
+            student_name,
+            staff,
+            ..StoredTexts::default()
+        };
+        for request in &selection.requests {
+            let of_request = written(&db, student, "review_request_id", *request)?;
+            texts.evaluations.extend(of_request);
+            if let Some(note) = note(&db, student, *request)? {
+                texts.notes.insert(*request, note);
+            }
+            texts.comments.extend(comments(&db, student, *request)?);
+        }
+        for id in &selection.loose {
+            texts.evaluations.extend(written(&db, student, "id", *id)?);
+        }
+        Ok(texts.conversations(skills))
+    }
+}
+
+fn written(
+    db: &Connection,
+    student: i64,
+    column: &str,
+    id: i64,
+) -> rusqlite::Result<Vec<WrittenEvaluation>> {
+    let sql = format!(
+        "SELECT student_id, id, skill, kind, level, date, assessor, review_request_id,
+                review_request_title, review_request_status, open_reviewers, text
+         FROM evaluations WHERE student_id = ?1 AND {column} = ?2"
+    );
+    let mut query = db.prepare(&sql)?;
+    let rows = query.query_map(params![student, id], |row| {
+        let text: Option<String> = row.get(11)?;
+        Ok(WrittenEvaluation {
+            evaluation: evaluation(row)?,
+            text: text.unwrap_or_default(),
+        })
+    })?;
+    rows.collect()
+}
+
+/// A request to the user has its note already before the student is fetched again.
+fn note(db: &Connection, student: i64, request: i64) -> rusqlite::Result<Option<String>> {
+    let stored: Option<Option<String>> = db
+        .query_row(
+            "SELECT note FROM (
+                 SELECT 1 AS place, note FROM request_notes
+                 WHERE review_request_id = ?1 AND student_id = ?2
+                 UNION ALL
+                 SELECT 2, note FROM received_requests WHERE review_request_id = ?1
+             ) ORDER BY place LIMIT 1",
+            params![request, student],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(stored.flatten())
+}
+
+/// The student first, and then the assessors.
+fn comments(db: &Connection, student: i64, request: i64) -> rusqlite::Result<Vec<GeneralComment>> {
+    let mut query = db.prepare(
+        "SELECT role = 'self', author, date, text FROM review_comments
+         WHERE review_request_id = ?1 AND student_id = ?2 ORDER BY role != 'self', date, review_id",
+    )?;
+    let rows = query.query_map(params![request, student], |row| {
+        Ok(GeneralComment {
+            request_id: request,
+            is_student: row.get(0)?,
+            author: row.get(1)?,
+            date: row.get(2)?,
+            text: row.get(3)?,
+        })
+    })?;
+    rows.collect()
 }

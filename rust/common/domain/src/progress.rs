@@ -10,6 +10,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 pub use assessed::{AssessedRequest, AssessedSkill, SelfAssessed, SelfAssessment};
 pub use weeks::{Block, BlockKind, Week, weeks};
 
+use crate::conversation::Selection;
 use crate::names::normalize_name;
 use crate::period::Period;
 use crate::skills::{Category, Skill};
@@ -140,6 +141,21 @@ pub struct Cell {
 }
 
 impl Cell {
+    /// What a click on the cell shows (spec 037, F3).
+    pub fn selection(&self) -> Selection {
+        let mut selection = Selection::default();
+        for evaluation in &self.evaluations {
+            match evaluation.request_id {
+                Some(id) => selection.add_request(id),
+                None => selection.loose.push(evaluation.id),
+            }
+        }
+        if let Some(id) = self.pending.as_ref().and_then(|pending| pending.request_id) {
+            selection.add_request(id);
+        }
+        selection
+    }
+
     /// None when there is no level that is a number.
     pub fn highest(&self) -> Option<u32> {
         let levels = self.evaluations.iter();

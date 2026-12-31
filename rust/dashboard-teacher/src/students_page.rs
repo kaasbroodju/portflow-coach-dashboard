@@ -77,7 +77,7 @@ impl StudentsPage {
             TableEvent::Add => this.add(cx),
             TableEvent::Edit(id) => this.edit(*id, cx),
             // For the window, which knows the other pages.
-            TableEvent::Open(_) | TableEvent::Manage(_) => {}
+            TableEvent::Open(_) | TableEvent::Read(_) | TableEvent::Manage(_) => {}
         })
         .detach();
         cx.observe(&table, |_, _, cx| cx.notify()).detach();

@@ -98,6 +98,8 @@ struct FakeStore {
     no_access: Mutex<Vec<i64>>,
     checked: Mutex<Vec<i64>>,
     behind: Mutex<Vec<i64>>,
+    /// The portfolio, and whether there were requests and reviews.
+    texts: Mutex<Vec<(i64, bool, bool)>>,
     broken: Mutex<bool>,
 }
 
@@ -170,6 +172,17 @@ impl StudentStore for FakeStore {
                     .insert(id, evaluations.clone());
             }
         }
+        Ok(())
+    }
+    fn save_general_texts(
+        &self,
+        _: i64,
+        portfolio: i64,
+        requests: Option<&[ReviewRequest]>,
+        reviews: Option<&[Review]>,
+    ) -> Result<(), StoreError> {
+        let saved = (portfolio, requests.is_some(), reviews.is_some());
+        self.texts.lock().unwrap().push(saved);
         Ok(())
     }
     fn mark_checked(&self, student: i64, _: Timestamp) -> Result<(), StoreError> {
@@ -402,6 +415,7 @@ fn review(id: i64, updated_at: &str) -> Review {
     Review {
         id,
         updated_at: updated_at.into(),
+        ..Review::default()
     }
 }
 
@@ -416,6 +430,7 @@ fn request(id: i64, not_started: i64, in_progress: i64, denied: i64) -> ReviewRe
         id,
         updated_at: String::new(),
         invitations: Some(counts),
+        ..ReviewRequest::default()
     }
 }
 
@@ -725,6 +740,21 @@ fn after_a_failure_the_student_is_fetched_again() {
     case.fetched();
     case.refresh(false);
     assert_eq!(case.fetched(), [101]);
+}
+
+// Translated from tests/test_general_texts.py.
+#[test]
+fn the_general_texts_of_everyone_are_stored() {
+    let case = Case::three();
+    case.store.texts.lock().unwrap().clear();
+    set(&case.portflow.reviews, 102, Err(FetchError::Failed));
+    case.refresh(false);
+    assert_eq!(case.fetched(), [102], "the others did not change");
+    let texts = case.store.texts.lock().unwrap();
+    assert_eq!(
+        *texts,
+        [(101, true, true), (102, true, false), (103, true, true)]
+    );
 }
 
 // Requests (spec 046) --------------------------------------------------------

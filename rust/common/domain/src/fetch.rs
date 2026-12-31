@@ -77,19 +77,29 @@ impl InvitationCounts {
 }
 
 /// A review request that a student sent, to anyone.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReviewRequest {
     pub id: i64,
     pub updated_at: String,
     /// None when Portflow left one out.
     pub invitations: Option<InvitationCounts>,
+    /// What the student wrote with it: HTML, or empty.
+    pub note: String,
 }
 
 /// A review that was submitted, by the student or by an assessor.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Review {
     pub id: i64,
     pub updated_at: String,
+    pub request_id: Option<i64>,
+    /// As Portflow gives it: "self" for the student.
+    pub role: String,
+    pub author: String,
+    /// When it was submitted.
+    pub date: String,
+    /// About the request as a whole: HTML, or empty.
+    pub comment: String,
 }
 
 /// One review request, with the people and the goals in it.
@@ -200,6 +210,15 @@ pub trait StudentStore: Settings {
         student: i64,
         outcome: &Outcome,
         now: Timestamp,
+    ) -> Result<(), StoreError>;
+    /// Replaces the notes with the requests and the general comments in the reviews of a portfolio
+    /// (spec 037, F7). None, after an error, keeps what is stored.
+    fn save_general_texts(
+        &self,
+        student: i64,
+        portfolio: i64,
+        requests: Option<&[ReviewRequest]>,
+        reviews: Option<&[Review]>,
     ) -> Result<(), StoreError>;
     /// Nothing changed for this student, so what is stored is up to date (spec 047, F5).
     fn mark_checked(&self, student: i64, now: Timestamp) -> Result<(), StoreError>;

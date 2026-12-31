@@ -1,6 +1,7 @@
 //! Terms, skills and progress rules. Knows no window, SQL or HTTP.
 
 mod connection;
+mod conversation;
 mod fetch;
 mod linking;
 mod management;
@@ -10,12 +11,17 @@ mod own_columns;
 mod period;
 mod progress;
 mod requests;
+mod rich_text;
 mod skills;
 mod staff;
 mod student_details;
 
 pub use connection::{
     ConnectionStore, Ownership, PortflowAccount, Session, Settings, StoreError, Token, TokenCheck,
+};
+pub use conversation::{
+    Conversation, GeneralComment, Message, Roles, Selection, SkillConversation, StoredTexts,
+    WrittenEvaluation,
 };
 pub use fetch::{
     FeedbackItem, FetchError, Fetched, Goal, InvitationCounts, NewEvaluation, Outcome,
@@ -47,6 +53,7 @@ pub use requests::{
     EvaluationStore, NoSkills, OpenRequest, RequestLine, Requester, RequestsToMe, StudentPage,
     colleague_requests, open_requests,
 };
+pub use rich_text::{Span, TextBlock, has_text, rich_text};
 pub use skills::{Category, LEF, Skill, skill_of_goal};
 pub use staff::{Assessor, MemberDetails, Role, Staff, StaffMember, StaffStore, names_from_lines};
 pub use student_details::{

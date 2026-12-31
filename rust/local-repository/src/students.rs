@@ -3,8 +3,8 @@
 use std::collections::{HashMap, HashSet};
 
 use domain::{
-    Category, Kind, NewEvaluation, Outcome, ReceivedRequest, SharedStudent, Skill, StoreError,
-    StudentStore, TrackedStudent, is_behind, name_key, normalize_name,
+    Category, Kind, NewEvaluation, Outcome, ReceivedRequest, Review, ReviewRequest, SharedStudent,
+    Skill, StoreError, StudentStore, TrackedStudent, has_text, is_behind, name_key, normalize_name,
 };
 use jiff::Timestamp;
 use rusqlite::{Connection, Transaction, params};
@@ -162,6 +162,54 @@ impl StudentStore for Database {
                 }
                 let sql = "UPDATE students SET has_access = 1, fetched_at = ?1 WHERE id = ?2";
                 db.execute(sql, params![now.to_string(), student])?;
+            }
+        }
+        Ok(db.commit()?)
+    }
+
+    fn save_general_texts(
+        &self,
+        student: i64,
+        portfolio: i64,
+        requests: Option<&[ReviewRequest]>,
+        reviews: Option<&[Review]>,
+    ) -> Result<(), StoreError> {
+        let mut connection = self.connection();
+        let db = connection.transaction()?;
+        if let Some(requests) = requests {
+            let sql = "DELETE FROM request_notes WHERE student_id = ?1 AND portfolio_id = ?2";
+            db.execute(sql, params![student, portfolio])?;
+            for request in requests.iter().filter(|request| has_text(&request.note)) {
+                db.execute(
+                    "INSERT OR REPLACE INTO request_notes
+                         (review_request_id, student_id, portfolio_id, note)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![request.id, student, portfolio, request.note],
+                )?;
+            }
+        }
+        if let Some(reviews) = reviews {
+            let sql = "DELETE FROM review_comments WHERE student_id = ?1 AND portfolio_id = ?2";
+            db.execute(sql, params![student, portfolio])?;
+            for review in reviews.iter().filter(|review| has_text(&review.comment)) {
+                let Some(request) = review.request_id else {
+                    continue;
+                };
+                db.execute(
+                    "INSERT OR REPLACE INTO review_comments (review_id, student_id, portfolio_id,
+                         review_request_id, role, author, date, text)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        review.id,
+                        student,
+                        portfolio,
+                        request,
+                        review.role,
+                        review.author,
+                        review.date,
+                        review.comment,
+                    ],
+                )?;
             }
         }
         Ok(db.commit()?)

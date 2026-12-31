@@ -103,6 +103,7 @@ Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van
 | 004 (F3–F12), 015 (F5), 011 (Notities), 017 (F4) | `tests/test_student_intake.py`; `test_portflow_link.py`: `TestManualLink` | Regels: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher`; het tekstvak met meer regels: `rust/common/ui` | `test_after_excel_import`: de Excel-import is uitgesteld |
 | 024 (zonder E1), 026, 049 (F1), 072 (zonder de pagina's Evaluaties en Aanwezigheid), 001 (F8), 022 (F2), 027 (Kolommen, Keuzelijsten) | `tests/test_columns_choices.py`, `test_custom_in_edit.py`, `test_tribe.py` | Regels: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | `TestExcelImport`: de Excel-import is uitgesteld; `test_migration_of_text_values`: dat is van vóór versie 0.9.0; `test_reset_refills_standard`: volgt met Alles verwijderen (014, fase 6) |
 | 030, 052, 032, 059 (F2–F5), 041 (F10), 083 (F3, F5) | `tests/test_to_review.py`, `test_colleague_requests.py`, `test_student_page.py`, `test_self_assessment.py` | Regels: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Zie *Evaluaties: wat nog niet over is* |
+| 037 (zonder F5, F9, F10) | `tests/test_evaluation_panel.py`; `test_general_texts.py`: `TestParsing`, `TestFetchRound`, `TestPanel` | Veilige opmaak en het gesprek per verzoek: `rust/common/domain`; het ophalen: `rust/common/sync` en `rust/remote-repository`; opslag: `rust/local-repository`; het venster: `rust/common/ui` en `rust/dashboard-teacher` | `test_evidence_dot_…` volgt met de bewijsstukken (034); `TestEvaluationPage` met de evaluatiepagina (039); `TestAdvice` met het AI-overzicht (040, fase 4); namen verbergen (033) in fase 5 |
 
 #### Studenten: wat nog niet over is
 
@@ -115,8 +116,8 @@ Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van
 
 | Onderdeel | Fase |
 |---|---|
-| Klikken op een blokje, een cel of een verzoek opent het zijpaneel met de teksten (037) | 3 |
-| Klikken op een verzoek opent de pagina ervan (039); tot die tijd opent een regel op *Evaluaties* de studentpagina | 3 |
+| Klikken op een verzoek opent de pagina ervan (039); tot die tijd opent een regel op *Evaluaties* de studentpagina, en een regel op de studentpagina het zijpaneel | 3 |
+| Klikken op een genoemd bewijsstuk in een tekst (039, F6) | 3 |
 | Bewijsstukken onder de weken (034) | 3 |
 | De voortgangstabel, de weekgrafiek en andere onderdelen op *Evaluaties* (029, 056, 057, 065, 068), soorten in de legenda uitzetten (051) | 5 |
 | Notities (058) en exporteren (054) op de studentpagina | 6 |
@@ -125,7 +126,6 @@ Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van
 
 | Onderdeel | Fase |
 |---|---|
-| Klikken op een cel (037) | 3 |
 | Andere kleurschema's (044, 046 F9), kolomvolgorde (068, 082), blokken kiezen (066), namen verbergen (033), zijbalk inklappen (061), het gebruikersmenu (069) | 5 |
 | Potlood voor notities (058) | 6 |
 
@@ -250,3 +250,5 @@ Beantwoord op 2026-12-31: vaste tien vaardigheden, eerst samenvoegen met upstrea
 - 2026-12-31 – fase 2 is gebouwd
 - 2026-12-31 – begonnen met fase 3, het leesdeel: de pagina *Evaluaties* met *Te beoordelen door mij* en *door collega* en het aantal in de zijbalk (030, 052), en de studentpagina (032) met de regel *Assessment* (059). Bekeken op een virtueel scherm met verzonnen gegevens; **nog niet met de echte gegevens van de gebruiker**
 - 2026-12-31 – verschillen met de Python-app: de keuze "wie" staat bij *Te beoordelen door collega*, het enige onderdeel dat haar nu gebruikt; op de studentpagina staan semester, project, rol, gilde en coach in één regel boven de tabel in plaats van in kolommen; zijn de verzoeken aan de gebruiker nog nooit opgehaald, dan heeft elke openstaande evaluatie op de studentpagina het label "aan jou", net als de blauwe cellen in de tabel
+- 2026-12-31 – het zijpaneel (037): een klik op een cel, een blokje of een verzoek toont de teksten van de student en de beoordelaars, met de algemene toelichting. De ophaalronde bewaart die algemene teksten nu ook, ook van studenten bij wie niets veranderde. Bekeken op een virtueel scherm met verzonnen gegevens; **nog niet met de echte Portflow**
+- 2026-12-31 – verschillen met de Python-app: tekst in het paneel is niet te selecteren of te kopiëren, want GPUI heeft daar geen onderdeel voor; cursieve tekst staat er gewoon recht, omdat de cursieve DM Sans niet is meegeleverd

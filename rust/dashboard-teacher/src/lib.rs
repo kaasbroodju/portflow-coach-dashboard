@@ -8,6 +8,7 @@ mod evaluations_page;
 mod management_page;
 mod overview_page;
 mod parts;
+mod reading_panel;
 mod settings_page;
 mod shell;
 mod staff_page;

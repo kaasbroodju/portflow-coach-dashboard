@@ -11,6 +11,7 @@ use ui::{Icon, Scrollbar, icon, theme, tooltip};
 
 use super::{Line, OverviewPage, TableEvent};
 use crate::evaluation_parts::{level_cell, tag};
+use crate::reading_panel::ReadEvaluations;
 
 const LINE: Pixels = px(36.);
 const NAME: f32 = 260.;
@@ -335,8 +336,21 @@ impl OverviewPage {
         let cells = cells.map(|(skill, cell)| {
             let id = place * LEF.len() + skill;
             let selector = format!("cel {place} {}", cell.skill.code);
-            skill_cell().child(level_cell(id, selector, cell, &self.colours_off))
+            let level = level_cell(id, selector, cell, &self.colours_off);
+            let selection = cell.selection();
+            if selection.is_empty() {
+                return skill_cell().child(level);
+            }
+            let student = row.id;
+            let read = cx.listener(move |_, _, _, cx| {
+                cx.emit(TableEvent::Read(ReadEvaluations {
+                    student,
+                    selection: selection.clone(),
+                }));
+            });
+            skill_cell().child(level.cursor_pointer().on_click(read))
         });
+        let cells: Vec<Div> = cells.collect();
         let columns = self.columns.iter().map(|column| {
             let cell = column_cell(*column, self.table);
             if let Some(offer) = self.offer(place, row, *column, cx) {

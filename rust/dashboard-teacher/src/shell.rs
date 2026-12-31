@@ -10,8 +10,8 @@ use domain::{
 };
 use gpui::prelude::*;
 use gpui::{
-    App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyBinding, SharedString,
-    Stateful, Window, actions, div, px,
+    App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyBinding, KeyDownEvent,
+    SharedString, Stateful, Window, actions, div, px,
 };
 use login::{Connection, State};
 use sync::{Fetcher, Scope};
@@ -24,6 +24,7 @@ use crate::evaluations_page::EvaluationsPage;
 use crate::management_page::{self, ManagementPage};
 use crate::overview_page::{OverviewPage, TableEvent, automatic_scope};
 use crate::parts::{ListChanged, OpenStudent};
+use crate::reading_panel::{ReadEvaluations, ReadingPanel};
 use crate::settings_page::{PeriodChanged, SettingsPage};
 use crate::staff_page::{self, StaffPage};
 use crate::student_page::{EditStudent, StudentPage};
@@ -110,6 +111,7 @@ pub struct Shell {
     overview: Entity<OverviewPage>,
     evaluations: Entity<EvaluationsPage>,
     student: Entity<StudentPage>,
+    reading: Entity<ReadingPanel>,
     /// The page from which the student was opened.
     came_from: Page,
     /// The form was opened from the page of the student, and goes back to it.
@@ -184,6 +186,7 @@ impl Shell {
                 this.students.update(cx, StudentsPage::add);
             }
             TableEvent::Open(student) => this.open_student(*student, cx),
+            TableEvent::Read(asked) => this.read(asked, cx),
             TableEvent::Edit(_) | TableEvent::Manage(_) => {}
         })
         .detach();
@@ -200,6 +203,10 @@ impl Shell {
             this.edits_shown_student = true;
             this.students
                 .update(cx, |students, cx| students.edit(event.0, cx));
+        })
+        .detach();
+        cx.subscribe(&student, |this, _, asked: &ReadEvaluations, cx| {
+            this.read(asked, cx);
         })
         .detach();
         cx.observe(&student, |_, _, cx| cx.notify()).detach();
@@ -276,6 +283,7 @@ impl Shell {
             overview,
             evaluations,
             student,
+            reading: cx.new(|_| ReadingPanel::new(store.clone())),
             came_from: Page::Overview,
             edits_shown_student: false,
             students,
@@ -325,6 +333,7 @@ impl Shell {
     fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
         self.edits_shown_student = false;
+        self.reading.update(cx, ReadingPanel::close);
         match page {
             Page::Student => self.student.update(cx, StudentPage::reload),
             Page::Students => self.students.update(cx, StudentsPage::open),
@@ -341,6 +350,10 @@ impl Shell {
         }
         self.is_management_open |= Page::MANAGEMENT.contains(&page);
         cx.notify();
+    }
+
+    fn read(&mut self, asked: &ReadEvaluations, cx: &mut Context<Self>) {
+        self.reading.update(cx, |panel, cx| panel.open(asked, cx));
     }
 
     fn open_student(&mut self, student: i64, cx: &mut Context<Self>) {
@@ -718,6 +731,12 @@ impl Render for Shell {
         div()
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &Search, window, cx| this.search(window, cx)))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape" {
+                    this.reading.update(cx, ReadingPanel::close);
+                }
+            }))
+            .relative()
             .size_full()
             .flex()
             .bg(theme::page())
@@ -726,5 +745,6 @@ impl Render for Shell {
             .font_family(FONT)
             .child(self.sidebar(cx))
             .child(main)
+            .child(self.reading.clone())
     }
 }
