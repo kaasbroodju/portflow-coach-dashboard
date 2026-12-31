@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use async_channel::Receiver;
 use gpui::prelude::*;
-use gpui::{Context, Div, FontWeight, Rgba, SharedString, Window, div, px};
+use gpui::{Context, Div, Entity, FontWeight, Rgba, SharedString, Window, div, px};
 use login::{Browser, Connection, Dot, State, Status};
-use ui::{Emphasis, button, theme};
+use ui::{Emphasis, TextField, button, theme};
 
 const TICK: Duration = Duration::from_secs(30);
 
@@ -18,6 +18,17 @@ pub struct ConnectionPage {
     /// "Verbinding verbreken" was clicked once and asks for a second click.
     confirm_disconnect: bool,
     problem: Option<SharedString>,
+    paste: Paste,
+    token: Entity<TextField>,
+    portfolio_id: Entity<TextField>,
+}
+
+/// The reserve route: a token from another browser (spec 003, F5).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Paste {
+    Closed,
+    Open,
+    Checking,
 }
 
 impl ConnectionPage {
@@ -50,6 +61,9 @@ impl ConnectionPage {
             connection,
             confirm_disconnect: false,
             problem: None,
+            paste: Paste::Closed,
+            token: cx.new(|cx| TextField::new(TOKEN_HINT, cx)),
+            portfolio_id: cx.new(|cx| TextField::new("bijvoorbeeld 23588", cx)),
         }
     }
 
@@ -79,6 +93,39 @@ impl ConnectionPage {
         if self.connection.choose_browser(browser).is_err() {
             self.problem = Some("De keuze kon niet worden bewaard.".into());
         }
+        cx.notify();
+    }
+
+    fn paste_token(&mut self, cx: &mut Context<Self>) {
+        let connection = self.connection.clone();
+        let token = self.token.read(cx).text().to_string();
+        let portfolio_id = self.portfolio_id.read(cx).text().to_string();
+        self.paste = Paste::Checking;
+        self.problem = None;
+        cx.notify();
+        let checked =
+            cx.background_spawn(async move { connection.paste_token(&token, Some(&portfolio_id)) });
+        cx.spawn(async move |this, cx| {
+            let checked = checked.await;
+            let _ = this.update(cx, |this, cx| {
+                match checked {
+                    Ok(()) => this.close_paste(cx),
+                    Err(problem) => {
+                        this.paste = Paste::Open;
+                        this.problem = Some(problem.into());
+                    }
+                }
+                this.reload(cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Does not leave the token on the screen.
+    fn close_paste(&mut self, cx: &mut Context<Self>) {
+        self.paste = Paste::Closed;
+        self.token.update(cx, TextField::clear);
+        self.portfolio_id.update(cx, TextField::clear);
         cx.notify();
     }
 
@@ -170,6 +217,41 @@ impl ConnectionPage {
             })
     }
 
+    fn paste(&self, cx: &mut Context<Self>) -> Div {
+        let form = div().flex().flex_col().gap(px(8.));
+        if self.paste == Paste::Closed {
+            return form.items_start().child(
+                button("Lukt het niet? Token plakken", Emphasis::Plain).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.paste = Paste::Open;
+                        cx.notify();
+                    },
+                )),
+            );
+        }
+        let hint = |text| div().text_color(theme::text_muted()).child(text);
+        let row = div().flex().gap(px(8.));
+        let row = if self.paste == Paste::Checking {
+            row.child(hint("Token controleren…"))
+        } else {
+            row.child(
+                button("Token gebruiken", Emphasis::Primary)
+                    .on_click(cx.listener(|this, _, _, cx| this.paste_token(cx))),
+            )
+            .child(
+                button("Sluiten", Emphasis::Plain)
+                    .on_click(cx.listener(|this, _, _, cx| this.close_paste(cx))),
+            )
+        };
+        form.child("Token")
+            .child(self.token.clone())
+            .child(hint("Uit de ontwikkelaarstools van je browser: Network → een verzoek naar drieam.app → Authorization, zonder het woord Bearer."))
+            .child("Eigen portfolio-id")
+            .child(self.portfolio_id.clone())
+            .child(hint("Alleen nodig als de app het nog niet kent."))
+            .child(row)
+    }
+
     fn browsers(&self, cx: &mut Context<Self>) -> Div {
         let choices = [
             None,
@@ -211,6 +293,7 @@ impl ConnectionPage {
     }
 }
 
+const TOKEN_HINT: &str = "eyJ…";
 const TASKBAR: &str = if cfg!(target_os = "macos") {
     "het Dock"
 } else {
@@ -235,6 +318,7 @@ impl Render for ConnectionPage {
             .or(self.status.message.clone().map(Into::into));
         let card = div()
             .w(px(560.))
+            .flex_none()
             .p(px(32.))
             .flex()
             .flex_col()
@@ -252,18 +336,25 @@ impl Render for ConnectionPage {
             }))
             .child(self.details())
             .child(self.actions(cx))
-            .child(self.browsers(cx));
-        div()
-            .size_full()
+            .child(self.browsers(cx))
+            .when(!self.status.busy, |card| card.child(self.paste(cx)));
+        let page = div()
+            .min_h_full()
+            .py(px(32.))
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
             .gap(px(24.))
+            .child(div().text_size(px(22.)).child(">_ portflow"))
+            .child(card);
+        div()
+            .id("page")
+            .size_full()
+            .overflow_y_scroll()
             .bg(theme::page())
             .text_color(theme::text())
             .text_size(px(15.))
-            .child(div().text_size(px(22.)).child(">_ portflow"))
-            .child(card)
+            .child(page)
     }
 }

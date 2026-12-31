@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use domain::{ConnectionStore, Ownership, PortflowAccount, Token, TokenCheck};
-use gpui::{Modifiers, TestAppContext, VisualTestContext};
+use gpui::{ClipboardItem, Modifiers, TestAppContext, VisualTestContext};
 use local_repository::Database;
 use login::{Browser, CaptureRequest, Captured, LoginBrowser, LoginError, LoginErrorKind};
 use tempfile::TempDir;
@@ -134,4 +134,28 @@ fn works_on_a_copy_of_the_python_database(cx: &mut TestAppContext) {
     assert_eq!(own.setting("of_python").as_deref(), Some("1"));
     assert_eq!(own.token(), Some(Token::new(TOKEN)));
     assert_eq!(std::fs::read(&python).unwrap(), before);
+}
+
+#[gpui::test]
+fn a_token_can_be_pasted(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), false, cx);
+    click(cx, "Lukt het niet? Token plakken");
+    click(cx, "eyJ…");
+    cx.simulate_input("geen token");
+    click(cx, "Token gebruiken");
+    assert!(cx.debug_bounds("message").is_some());
+    assert!(own_database(data.path()).token().is_none());
+
+    click(cx, "eyJ…");
+    cx.write_to_clipboard(ClipboardItem::new_string(format!("{TOKEN}\n")));
+    cx.simulate_keystrokes("secondary-a secondary-v tab");
+    cx.simulate_input("23588");
+    click(cx, "Token gebruiken");
+    assert_eq!(own_database(data.path()).token(), Some(Token::new(TOKEN)));
+    assert!(
+        cx.debug_bounds("Token gebruiken").is_none(),
+        "the form is closed"
+    );
+    assert!(cx.debug_bounds("message").is_none());
 }

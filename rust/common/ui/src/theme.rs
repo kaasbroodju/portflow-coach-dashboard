@@ -61,3 +61,8 @@ pub fn dot_green() -> Rgba {
 pub fn dot_orange() -> Rgba {
     rgb(0xd69a3c)
 }
+
+/// Behind selected text.
+pub fn selection() -> Rgba {
+    gpui::rgba(0x5b7fb840)
+}
