@@ -3,6 +3,7 @@
 mod connection;
 mod fetch;
 mod names;
+mod overview;
 mod period;
 mod progress;
 mod skills;
@@ -16,6 +17,10 @@ pub use fetch::{
     StudentStore, TrackedStudent, is_behind, moment,
 };
 pub use names::{name_key, normalize_name};
+pub use overview::{
+    Choice, Column, CustomColumn, Filters, Group, Grouping, Guild, Overview, OverviewStore, Person,
+    Sort, SortKey, Squad, StudentGuild, StudentRow, Who,
+};
 pub use period::Period;
 pub use progress::{
     Assessment, Cell, CellColour, Evaluation, Kind, NotCounted, PendingEvaluation, Progress, Rules,

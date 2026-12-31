@@ -2,6 +2,7 @@
 
 mod connection;
 mod database;
+mod overview;
 mod students;
 mod upgrade;
 

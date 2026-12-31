@@ -97,10 +97,21 @@ impl TextField {
     }
 
     pub fn clear(&mut self, cx: &mut Context<Self>) {
-        self.content = SharedString::default();
-        self.selected_range = 0..0;
+        self.set_text("", cx);
+    }
+
+    /// With the cursor at the end.
+    pub fn set_text(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.content = text.into();
+        self.selected_range = self.content.len()..self.content.len();
         self.selection_reversed = false;
         self.marked_range = None;
+        cx.notify();
+    }
+
+    pub fn select_everything(&mut self, cx: &mut Context<Self>) {
+        self.selected_range = 0..self.content.len();
+        self.selection_reversed = false;
         cx.notify();
     }
 

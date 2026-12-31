@@ -2,6 +2,11 @@
 
 use jiff::civil::{Date, date};
 
+use crate::{Settings, StoreError};
+
+const START: &str = "semester_start";
+const END: &str = "semester_end";
+
 /// The first and the last day. The start may lie after the end: then nothing counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Period {
@@ -15,6 +20,33 @@ pub(crate) fn day(text: &str) -> Option<Date> {
 }
 
 impl Period {
+    /// What the user saved. None as long as they did not: then the running semester counts.
+    pub fn saved(settings: &(impl Settings + ?Sized)) -> Option<Self> {
+        let saved = |key| settings.setting(key)?.parse().ok();
+        Some(Self {
+            start: saved(START)?,
+            end: saved(END)?,
+        })
+    }
+
+    pub fn save(self, settings: &(impl Settings + ?Sized)) -> Result<(), StoreError> {
+        settings.set_setting(START, &self.start.to_string())?;
+        settings.set_setting(END, &self.end.to_string())
+    }
+
+    /// From two dates that the user typed. The error is for them to read.
+    pub fn from_text(start: &str, end: &str) -> Result<Self, &'static str> {
+        let day =
+            |text: &str| Date::strptime("%d-%m-%Y", text.trim()).or_else(|_| text.trim().parse());
+        let (Ok(start), Ok(end)) = (day(start), day(end)) else {
+            return Err("Vul een geldige begin- en einddatum in, bijvoorbeeld 01-09-2026.");
+        };
+        if start > end {
+            return Err("De begindatum ligt na de einddatum. Pas een van de twee aan.");
+        }
+        Ok(Self { start, end })
+    }
+
     /// The running semester: 1 September - 31 January, or 1 February - 31 August.
     pub fn running_semester(today: Date) -> Self {
         let year = today.year();
@@ -73,6 +105,16 @@ mod tests {
             Period { start, end }
         );
         assert_eq!(own(Some("februari"), Some("31-01-2027")), PERIOD);
+    }
+
+    #[test]
+    fn typed_by_the_user() {
+        let period = Period::from_text(" 01-09-2026", "31-01-2027 ");
+        assert_eq!(period, Ok(PERIOD));
+        assert_eq!(Period::from_text("2026-09-01", "2027-01-31"), Ok(PERIOD));
+        assert!(Period::from_text("2027-02-01", "2026-09-01").is_err());
+        assert!(Period::from_text("31-02-2026", "2026-09-01").is_err());
+        assert!(Period::from_text("", "").is_err());
     }
 
     #[test]

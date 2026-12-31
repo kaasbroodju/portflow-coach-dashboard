@@ -89,13 +89,26 @@ Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van
 | Spec | Python-tests | Vertaald naar | Nog niet, en waarom |
 |---|---|---|---|
 | 003 | `tests/test_portflow.py` | `rust/common/login`; de opslag van het token in `rust/local-repository` | `TestRoutes` met de schermen; `test_missing_playwright_…` vervalt, want Playwright verdwijnt; de twee tests over de profielfoto horen bij spec 060 (fase 5) |
-| 045 | `tests/test_browsers.py`, het kiezen en besturen van de inlogbrowser | `rust/common/login` | De instellingenpagina volgt; de tests over de dashboardbrowser vervallen (open vraag 1) |
+| 045 | `tests/test_browsers.py`, het kiezen en besturen van de inlogbrowser | `rust/common/login` | De tests over de dashboardbrowser vervallen (open vraag 1) |
 | 074 (F9–F12) | `tests/test_naar_portflow.py`: `LoginWindowTest` en `ConnectionTest` | `rust/common/login` | Alles over het openen en indienen van evaluaties (F1–F8) volgt in fase 3, net als het venster dat na indienen naar de achtergrond gaat (F9) |
 | 001 (F6, F7, F10–F12, F18, F22), 083 (F3), 059 (F1), 046 (F1, F11) | `tests/test_progress.py` en de delen over de regels in `test_own_period.py`, `test_self_assessment.py` en `test_submitted_to.py` | `rust/common/domain` | De weergave met peilmomenten (044) volgt in fase 5, de berekening van *semester behaald* (054) in fase 6 |
 | 005, 041, 046 (F10, F11), 047 | `tests/test_fetch.py`, `test_faster_refresh.py`, `test_waiting_skills.py`, `TestFetchStatus` en `TestFetchReviewers` in `test_submitted_to.py`, `TestVisibleFetch` in `test_simple_start.py` | Antwoorden van Portflow lezen: `rust/remote-repository`; opslaan: `rust/local-repository`; de ronde zelf: `rust/common/sync` | Alles over de pagina's volgt met de schermen |
 | 015 (F1, F2, F4), 019 (F1–F3, F11, F14) | `tests/test_portflow_link.py`: `TestAutoLink` en het koppelen bij verversen; `test_simple_start.py`: `TestFirstStart`, `TestNewShares` | `rust/local-repository`, `rust/common/sync` en `rust/dashboard-teacher` | Zelf koppelen en verbergen volgen in fase 2, de tabel met het Overzicht |
-| 063 (F7–F11) | `tests/test_events.py`: `TestAutoRefreshDue` | `rust/common/sync` | De keuze van de studenten met de filters van Overzicht (F8) en de instelling op het scherm volgen; berichten naar de browser (F1–F6) vervallen, want het venster tekent zichzelf opnieuw |
-| 002, 048, 049 | `tests/test_database_upgrade.py` | `rust/local-repository` | `test_pages_open` volgt met de schermen; `test_fetch_round_works` (een ophaalronde op een oude database) is nog niet vertaald |
+| 063 (F7–F11) | `tests/test_events.py`: `TestAutoRefreshDue` | `rust/common/sync`; de keuze van de studenten en de instelling in `rust/dashboard-teacher` | Berichten naar de browser (F1–F6) vervallen, want het venster tekent zichzelf opnieuw |
+| 001 (F1–F7, F9–F11, F13–F20, F22, F23), 019 (F4–F6, F8, F9), 023, 028 | `tests/test_overview_pages.py`: `TestStudentTable`; `test_simple_start.py`: `TestHiding`, `TestEmptyColumns`, `test_no_grouping_…`; uit `test_filters_remembered.py`, `test_filters_fold.py` en `test_own_guilds.py` wat over Overzicht gaat | Regels: `rust/common/domain`; query's: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Zie *Overzicht: wat nog niet over is* |
+| 002, 048, 049 | `tests/test_database_upgrade.py` | `rust/local-repository` | `test_pages_open` volgt met de schermen; van `test_fetch_round_works` is het opslaan vertaald, de ronde zelf staat bij 047 |
+
+#### Overzicht: wat nog niet over is
+
+| Onderdeel | Fase |
+|---|---|
+| Eigen kolommen invullen in de tabel (001, F8) en filteren of groeperen op een eigen keuzelijst (024); de waarden staan er al wel | 2 |
+| Tribe als kolom, filter en groepering (072); mij coach of gildemeester maken (021); de knop "+ Student toevoegen" (004) | 2 |
+| Klikken op een naam (032) of cel (037) | 3 |
+| Andere kleurschema's (044, 046 F9), kolomvolgorde (068, 082), blokken kiezen (066), namen verbergen (033), zijbalk inklappen (061), het gebruikersmenu (069) | 5 |
+| Potlood voor notities (058) | 6 |
+
+De zijbalk toont alleen pagina's die er al zijn. *Instellingen* staat daar zolang het gebruikersmenu er niet is.
 
 De Rust-app opent databases vanaf versie 0.9.0, de eerste release. Drie eenmalige omzettingen van de Python-app volgen met hun spec: een eigen kolom Tribe (072), één lijst met kolommen (082) en de AI-prompt (067, 075).
 
@@ -167,7 +180,7 @@ Op Ubuntu 26.04 met Rust 1.101 bouwen gpui 0.3.0, reqwest 0.13.6, rusqlite 0.44.
 Te beantwoorden vóór de fase waarin ze spelen:
 
 - [x] **1. Dashboardbrowser (fase 1, spec 045).** De keuze in welke browser het dashboard opent, vervalt. Er blijft één instelling: in welke browser het inloggen gebeurt (besluit gebruiker, 2026-12-31).
-- [ ] **2. Lettertype (fase 1, spec 002).** DM Sans staat hier als `woff2`, een formaat voor browsers. Voor GPUI is waarschijnlijk hetzelfde lettertype als `ttf` nodig.
+- [ ] **2. Lettertype (fase 1, spec 002).** DM Sans staat hier als `woff2`, een formaat voor browsers. Voor GPUI is hetzelfde lettertype als `ttf` gemaakt, één bestand per dikte (400, 600 en 800), in `rust/common/ui/assets/fonts/`. De licentie staat dat toe. **Akkoord?**
 - [x] **3. Video (fase 3, spec 038).** Eerst openen in het standaardprogramma van de computer (akkoord 2026-12-31). `gpui-mpv` past bij deze GPUI-versie, maar is heel nieuw (0.1.1) en heeft mpv nodig op elke computer.
 - [ ] **4. Claude (fase 4, spec 040).** De Python-app gebruikt de SDK van Anthropic. Voorstel: in Rust rechtstreeks de API aanroepen met `reqwest`. Of vervalt Claude en blijft alleen Ollama?
 - [ ] **5. Installeren en bijwerken (fase 6, spec 020).** Hoe krijgen gebruikers op macOS en Windows het programma, en hoe voorkomen we de waarschuwing voor niet-ondertekende programma's?
@@ -197,3 +210,7 @@ Beantwoord op 2026-12-31: vaste tien vaardigheden, eerst samenvoegen met upstrea
 - 2026-12-31 – de ophaalronde gebouwd (specs 005, 015, 019, 041, 047 en 063), met de knop *Verversen* voorlopig op het verbindingsscherm. Getest met een nagemaakte Portflow, **nog niet met de echte**. Automatisch verversen haalt tot het Overzicht er is alle zichtbare studenten op
 - 2026-12-31 – de ophaalronde slaat nog niet op: feedbackverzoeken (080) en algemene teksten (037), fase 3; afwijzingen (084), fase 5; de volledige ronde na een nieuwe versie (077), fase 6; aanvullen uit Portflow (079), later. Bij die functies moet de eerste ronde ook ongewijzigde studenten meenemen als dat nodig is
 - 2026-12-31 – twee verschillen met de Python-app: de vingerafdruk van een portfolio (047) wordt anders berekend, dus de eerste ronde op een gekopieerde database haalt iedereen één keer volledig op; en stopt een ronde door een onverwachte fout, dan staat dat er tot de volgende ronde bij, waar de Python-app niets toont
+- 2026-12-31 – de gebruiker meldt dat ook het ophalen bij de echte Portflow werkt
+- 2026-12-31 – het Overzicht gebouwd: zijbalk, bovenbalk met de status van Portflow (met paneel) en *Verversen*, de tabel met filters, zoeken, sorteren, groeperen, kolommen, legenda en verbergen, en een pagina Instellingen (inlogbrowser, automatisch verversen, semesterperiode). Verversen haalt op het Overzicht alleen de studenten in de tabel op (041), automatisch verversen volgt de filters (063, F8). De tabel is vergeleken met de Python-versie op de demodata, met alle combinaties van wie, groepering en drie filters: geen verschillen. Bekeken op een virtueel scherm met verzonnen gegevens; **nog niet door de gebruiker**
+- 2026-12-31 – verschillen met de Python-app op het Overzicht: de kop van de tabel blijft staan bij het scrollen; het aantal studenten staat naast de groepsnaam, omdat het rechts buiten beeld kan vallen; een student in twee gildegroepen telt onderaan één keer; studenten zonder waarde staan bij oplopend sorteren achteraan; de lege toestand verwijst naar Portflow, omdat *Studenten toevoegen* er nog niet is; datums typ je als `01-09-2026`
+- 2026-12-31 – het inlogvenster naar voren halen (003, F18) is niet gebouwd: dat geldt voor macOS en Windows en is op de bouwcomputer niet te testen

@@ -1,6 +1,9 @@
 //! The dashboard for coaches and guild masters.
 
-mod connection_page;
+mod connection_panel;
+mod overview_page;
+mod settings_page;
+mod shell;
 mod start;
 #[cfg(test)]
 mod tests;

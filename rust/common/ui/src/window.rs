@@ -1,7 +1,7 @@
 use gpui::prelude::*;
 use gpui::{App, Bounds, Context, TitlebarOptions, Window, WindowBounds, WindowOptions, px, size};
 
-use crate::text_field;
+use crate::{assets, text_field};
 
 /// Opens the window of a dashboard. The program stops when it is closed, or cannot open.
 pub fn open_main_window<V: Render>(
@@ -9,6 +9,7 @@ pub fn open_main_window<V: Render>(
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
 ) {
+    assets::load_fonts(cx);
     text_field::bind_keys(cx);
     let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
     let options = WindowOptions {

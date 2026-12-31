@@ -10,6 +10,8 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    gpui_platform::application().run(|cx| dashboard.open(cx));
+    gpui_platform::application()
+        .with_assets(ui::Assets)
+        .run(|cx| dashboard.open(cx));
     ExitCode::SUCCESS
 }

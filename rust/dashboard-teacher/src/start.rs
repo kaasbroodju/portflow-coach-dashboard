@@ -14,7 +14,7 @@ use remote_repository::Portflow;
 use sync::Fetcher;
 use ui::open_main_window;
 
-use crate::connection_page::ConnectionPage;
+use crate::shell::{self, Shell};
 
 const DATABASE: &str = "dashboard.sqlite3";
 /// Closing the browser takes at most this long.
@@ -29,6 +29,7 @@ pub fn data_folder() -> PathBuf {
 }
 
 pub struct Dashboard {
+    store: Arc<Database>,
     connection: Connection,
     fetcher: Fetcher,
     changes: Receiver<()>,
@@ -75,7 +76,7 @@ impl Dashboard {
             on_change: Box::new(on_change.clone()),
         });
         let fetcher = Fetcher::new(sync::Parts {
-            store,
+            store: store.clone(),
             portflow,
             session: Arc::new(connection.clone()),
             skills: &LEF,
@@ -88,6 +89,7 @@ impl Dashboard {
             first.start_first();
         });
         Ok(Self {
+            store,
             connection,
             fetcher,
             changes,
@@ -96,6 +98,7 @@ impl Dashboard {
 
     pub fn open(self, cx: &mut App) {
         let Self {
+            store,
             connection,
             fetcher,
             changes,
@@ -106,9 +109,10 @@ impl Dashboard {
             async {}
         })
         .detach();
-        open_main_window("Portflow coach dashboard", cx, move |_, cx| {
+        shell::bind_keys(cx);
+        open_main_window("Portflow coach dashboard", cx, move |window, cx| {
             connection.start_up();
-            ConnectionPage::new(connection, fetcher, changes, cx)
+            Shell::new(store, connection, fetcher, changes, window, cx)
         });
     }
 }

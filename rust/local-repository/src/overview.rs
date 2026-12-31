@@ -1,0 +1,335 @@
+//! What the overview shows, and the choices the user made there (specs 001, 019, 023).
+
+use std::collections::{HashMap, HashSet};
+
+use domain::{
+    Choice, CustomColumn, Evaluation, Guild, Kind, Overview, OverviewStore, Period, Person, Rules,
+    Settings, Skill, Squad, StoreError, Student, StudentGuild, StudentRow, normalize_name,
+};
+use rusqlite::{Connection, Row, params};
+use serde_json::Value;
+
+use crate::Database;
+
+const FILTERS: &str = "filters_overview";
+const COLUMNS: &str = "overview_visible_columns";
+const COLOURS_OFF: &str = "overview_colours_off";
+const USER_NAME: &str = "portflow_user_name";
+
+/// These were not in the list of columns yet when the whole list was stored at once.
+const NOT_IN_OLD_LISTS: [&str; 4] = ["guild", "squad", "semester", "role"];
+
+impl OverviewStore for Database {
+    fn overview(&self, skills: &[Skill], period: Period) -> Result<Overview, StoreError> {
+        let user = self.setting(USER_NAME);
+        let requests_were_fetched = self.setting("requests_last_fetched").is_some();
+        let mut connection = self.connection();
+        // One transaction, so that a fetch round cannot change anything halfway.
+        let db = connection.transaction()?;
+        let to_me = requests_to_me(&db, requests_were_fetched)?;
+        let excluded: Vec<String> = all(&db, "SELECT name_key FROM excluded_assessors", |row| {
+            row.get(0)
+        })?;
+        let excluded = excluded.iter().map(String::as_str);
+        let rules = Rules::new(skills, period, excluded, to_me.as_ref(), user.as_deref());
+        let custom_columns = all(
+            &db,
+            "SELECT id, code, name, description FROM custom_columns ORDER BY position, id",
+            |row| {
+                Ok(CustomColumn {
+                    id: row.get(0)?,
+                    code: row.get(1)?,
+                    name: row.get(2)?,
+                    description: row.get(3)?,
+                })
+            },
+        )?;
+        Ok(Overview {
+            students: students(&db, &rules)?,
+            own_guilds: own_guilds(&db, user.as_deref())?,
+            user,
+            guilds: all(
+                &db,
+                "SELECT id, code, name, color FROM guilds ORDER BY code",
+                |row| guild(row, 0),
+            )?,
+            squads: all(
+                &db,
+                "SELECT id, name, full_name, display_name FROM squads ORDER BY full_name",
+                |row| squad(row, 0),
+            )?,
+            tracks: all(
+                &db,
+                "SELECT i.id, i.code, i.description, i.position FROM choice_items i
+                 JOIN choice_lists l ON l.id = i.list_id AND l.kind = 'track'
+                 ORDER BY i.position, i.id",
+                |row| choice(row, 0),
+            )?,
+            custom_columns,
+        })
+    }
+
+    fn set_hidden(&self, student: i64, is_hidden: bool) -> Result<(), StoreError> {
+        let sql = "UPDATE students SET is_hidden = ?1 WHERE id = ?2";
+        self.connection()
+            .execute(sql, params![is_hidden, student])?;
+        Ok(())
+    }
+
+    fn saved_filters(&self) -> HashMap<String, String> {
+        let Some(Value::Object(filters)) = self.json(FILTERS) else {
+            return HashMap::new();
+        };
+        let filters = filters.into_iter();
+        filters
+            .filter_map(|(key, value)| Some((key, value.as_str()?.to_string())))
+            .collect()
+    }
+
+    fn save_filters(&self, filters: &HashMap<String, String>) -> Result<(), StoreError> {
+        self.set_setting(FILTERS, &serde_json::to_string(filters)?)
+    }
+
+    fn column_choices(&self) -> HashMap<String, bool> {
+        match self.json(COLUMNS) {
+            Some(Value::Object(choices)) => {
+                let choices = choices.into_iter();
+                choices
+                    .filter_map(|(key, is_on)| Some((key, is_on.as_bool()?)))
+                    .collect()
+            }
+            // Before spec 019: the columns that were on. The others were turned off then.
+            Some(Value::Array(on)) => {
+                let extra = [
+                    "coach",
+                    "coach_full",
+                    "guild_master",
+                    "guild_master_full",
+                    "track",
+                ];
+                let mut choices: HashMap<_, _> = extra.map(|key| (key.to_string(), false)).into();
+                let on = on.iter().filter_map(Value::as_str);
+                let on = on.filter(|key| !NOT_IN_OLD_LISTS.contains(key));
+                choices.extend(on.map(|key| (key.to_string(), true)));
+                choices
+            }
+            _ => HashMap::new(),
+        }
+    }
+
+    fn save_column_choices(&self, choices: &HashMap<String, bool>) -> Result<(), StoreError> {
+        self.set_setting(COLUMNS, &serde_json::to_string(choices)?)
+    }
+
+    fn colours_off(&self) -> Vec<String> {
+        let Some(Value::Array(kinds)) = self.json(COLOURS_OFF) else {
+            return Vec::new();
+        };
+        let kinds = kinds.iter().filter_map(Value::as_str);
+        kinds.map(Into::into).collect()
+    }
+
+    fn save_colours_off(&self, kinds: &[String]) -> Result<(), StoreError> {
+        self.set_setting(COLOURS_OFF, &serde_json::to_string(kinds)?)
+    }
+}
+
+impl Database {
+    fn json(&self, key: &str) -> Option<Value> {
+        serde_json::from_str(&self.setting(key)?).ok()
+    }
+}
+
+fn all<T>(
+    db: &Connection,
+    sql: &str,
+    read: impl FnMut(&Row) -> rusqlite::Result<T>,
+) -> rusqlite::Result<Vec<T>> {
+    db.prepare(sql)?.query_map([], read)?.collect()
+}
+
+/// The rows of a query, by the student in their first column.
+fn per_student<T>(
+    db: &Connection,
+    sql: &str,
+    mut read: impl FnMut(&Row) -> rusqlite::Result<T>,
+) -> rusqlite::Result<HashMap<i64, Vec<T>>> {
+    let mut found: HashMap<i64, Vec<T>> = HashMap::new();
+    for (student, value) in all(db, sql, |row| Ok((row.get(0)?, read(row)?)))? {
+        found.entry(student).or_default().push(value);
+    }
+    Ok(found)
+}
+
+/// The requests in which the part of the user is still to do. None when they were never fetched
+/// (spec 046, F1).
+fn requests_to_me(db: &Connection, were_fetched: bool) -> rusqlite::Result<Option<HashSet<i64>>> {
+    let requests: Vec<(i64, String)> = all(
+        db,
+        "SELECT review_request_id, status FROM received_requests",
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    if !were_fetched && requests.is_empty() {
+        return Ok(None);
+    }
+    let open = requests
+        .into_iter()
+        .filter(|(_, status)| matches!(status.as_str(), "not_started" | "in_progress"));
+    Ok(Some(open.map(|(id, _)| id).collect()))
+}
+
+/// The guilds at the name of the user in the list of guild masters (spec 019, F6).
+fn own_guilds(db: &Connection, user: Option<&str>) -> rusqlite::Result<Vec<Guild>> {
+    let user = user.map(normalize_name).filter(|user| !user.is_empty());
+    let guilds: Vec<(String, Guild)> = all(
+        db,
+        "SELECT s.name, g.id, g.code, g.name, g.color FROM staff_guilds sg
+         JOIN staff s ON s.id = sg.staff_id AND s.is_guild_master = 1
+         JOIN guilds g ON g.id = sg.guild_id ORDER BY g.code",
+        |row| Ok((row.get(0)?, guild(row, 1)?)),
+    )?;
+    let mut own: Vec<Guild> = Vec::new();
+    for (master, guild) in guilds {
+        if user == Some(normalize_name(&master)) && !own.contains(&guild) {
+            own.push(guild);
+        }
+    }
+    Ok(own)
+}
+
+fn students(db: &Connection, rules: &Rules) -> rusqlite::Result<Vec<StudentRow>> {
+    let mut evaluations = per_student(
+        db,
+        "SELECT student_id, id, skill, kind, level, date, assessor, review_request_id,
+                review_request_title, review_request_status, open_reviewers
+         FROM evaluations ORDER BY id",
+        evaluation,
+    )?;
+    let mut guilds = per_student(
+        db,
+        "SELECT sg.student_id, g.id, g.code, g.name, g.color, s.name, s.first_name
+         FROM student_guilds sg JOIN guilds g ON g.id = sg.guild_id
+         LEFT JOIN staff s ON s.id = sg.guild_master_id ORDER BY g.code",
+        |row| {
+            Ok(StudentGuild {
+                guild: guild(row, 1)?,
+                master: person(row, 5)?,
+            })
+        },
+    )?;
+    // The value of a choice column is the id of an item: show the code (spec 024).
+    let mut custom = per_student(
+        db,
+        "SELECT v.student_id, v.column_id,
+                CASE c.type WHEN 'choice' THEN COALESCE(i.code, '') ELSE v.value END
+         FROM custom_values v JOIN custom_columns c ON c.id = v.column_id
+         LEFT JOIN choice_lists l ON l.column_id = c.id
+         LEFT JOIN choice_items i ON i.list_id = l.id AND CAST(i.id AS TEXT) = v.value",
+        |row| Ok((row.get(1)?, row.get(2)?)),
+    )?;
+    all(
+        db,
+        "SELECT s.id, s.name, s.semester, s.start_date, s.end_date, s.has_access, s.is_hidden,
+                sq.id, sq.name, sq.full_name, sq.display_name, c.name, c.first_name,
+                t.id, t.code, t.description, t.position, r.id, r.code, r.description, r.position
+         FROM students s
+         LEFT JOIN squads sq ON sq.id = s.squad_id
+         LEFT JOIN staff c ON c.id = s.coach_id
+         LEFT JOIN choice_items t ON t.id = s.track_id
+         LEFT JOIN choice_items r ON r.id = s.squad_role_id
+         ORDER BY s.name COLLATE NOCASE, s.id",
+        |row| {
+            let id = row.get(0)?;
+            let (semester, has_access) = (row.get(2)?, row.get(5)?);
+            let (start, end): (Option<String>, Option<String>) = (row.get(3)?, row.get(4)?);
+            let student = Student {
+                semester,
+                start_date: start.as_deref(),
+                end_date: end.as_deref(),
+                has_access,
+            };
+            let evaluations = evaluations.remove(&id).unwrap_or_default();
+            Ok(StudentRow {
+                id,
+                name: row.get(1)?,
+                semester,
+                squad: optional(row, 7, squad)?,
+                squad_role: optional(row, 17, choice)?,
+                track: optional(row, 13, choice)?,
+                guilds: guilds.remove(&id).unwrap_or_default(),
+                coach: person(row, 11)?,
+                has_access,
+                is_hidden: row.get(6)?,
+                progress: rules.progress(student, &evaluations),
+                custom: custom.remove(&id).unwrap_or_default().into_iter().collect(),
+            })
+        },
+    )
+}
+
+/// From a LEFT JOIN: None when the first of its columns is empty.
+fn optional<T>(
+    row: &Row,
+    from: usize,
+    read: fn(&Row, usize) -> rusqlite::Result<T>,
+) -> rusqlite::Result<Option<T>> {
+    let id: Option<i64> = row.get(from)?;
+    id.map(|_| read(row, from)).transpose()
+}
+
+fn evaluation(row: &Row) -> rusqlite::Result<Evaluation> {
+    let kind: String = row.get(3)?;
+    let reviewers: Option<String> = row.get(10)?;
+    let reviewers = reviewers.and_then(|names| serde_json::from_str(&names).ok());
+    Ok(Evaluation {
+        id: row.get(1)?,
+        skill: row.get(2)?,
+        kind: if kind == "self" {
+            Kind::SelfEvaluation
+        } else {
+            Kind::Assessed
+        },
+        level: row.get(4)?,
+        date: row.get(5)?,
+        assessor: row.get(6)?,
+        request_id: row.get(7)?,
+        request_title: row.get(8)?,
+        request_status: row.get(9)?,
+        open_reviewers: reviewers.unwrap_or_default(),
+    })
+}
+
+fn guild(row: &Row, from: usize) -> rusqlite::Result<Guild> {
+    Ok(Guild {
+        id: row.get(from)?,
+        code: row.get(from + 1)?,
+        name: row.get(from + 2)?,
+        colour: row.get(from + 3)?,
+    })
+}
+
+fn squad(row: &Row, from: usize) -> rusqlite::Result<Squad> {
+    Ok(Squad {
+        id: row.get(from)?,
+        name: row.get(from + 1)?,
+        full_name: row.get(from + 2)?,
+        display_name: row.get(from + 3)?,
+    })
+}
+
+fn choice(row: &Row, from: usize) -> rusqlite::Result<Choice> {
+    Ok(Choice {
+        id: row.get(from)?,
+        code: row.get(from + 1)?,
+        description: row.get(from + 2)?,
+        position: row.get(from + 3)?,
+    })
+}
+
+fn person(row: &Row, from: usize) -> rusqlite::Result<Option<Person>> {
+    let name: Option<String> = row.get(from)?;
+    let first_name: Option<String> = row.get(from + 1)?;
+    Ok(name
+        .zip(first_name)
+        .map(|(name, first_name)| Person { name, first_name }))
+}

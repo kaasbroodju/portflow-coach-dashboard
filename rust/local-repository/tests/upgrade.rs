@@ -1,10 +1,14 @@
 //! Translated from tests/test_database_upgrade.py: every database of a released version opens, twice,
 //! and then has everything a new database has.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use domain::{
+    Kind, LEF, NewEvaluation, Outcome, OverviewStore, Period, SharedStudent, StudentStore,
+};
+use jiff::civil::date;
 use local_repository::Database;
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -177,4 +181,56 @@ fn a_database_from_before_the_first_release_is_refused() {
     let before = fs::read(&path).unwrap();
     assert!(Database::open(&path).is_err());
     assert_eq!(fs::read(&path).unwrap(), before);
+}
+
+/// `test_fetch_round_works`: what a fetch round does with the database. The round itself is tested
+/// in `common/sync`.
+#[test]
+fn a_fetch_round_can_be_stored_and_shown() {
+    let folder = TempDir::new().unwrap();
+    for (version, path) in upgraded(&folder) {
+        let database = Database::open(&path).unwrap();
+        let shared = SharedStudent {
+            portflow_id: 999_001,
+            name: "Test Student".into(),
+            portfolios: vec![777],
+        };
+        let added = database.link_shared(&[shared]).unwrap();
+        assert_eq!(added.len(), 1, "{version}");
+        let evaluation = NewEvaluation {
+            skill: "OC",
+            kind: Kind::Assessed,
+            level: Some("2".into()),
+            date: "2026-10-01".into(),
+            assessor: Some("Nieuwe Beoordelaar".into()),
+            request_id: None,
+            request_title: None,
+            request_status: None,
+            text: None,
+            open_reviewers: vec![],
+        };
+        let outcome = Outcome::Fetched {
+            evaluations: vec![evaluation],
+            signatures: HashMap::from([(777, Some("vingerafdruk".into()))]),
+        };
+        let now = "2026-11-09T13:32:00Z".parse().unwrap();
+        database.save_outcome(added[0], &outcome, now).unwrap();
+        database.add_found_assessors(&LEF, None).unwrap();
+        let tracked = database.tracked_students().unwrap();
+        let tracked = tracked.iter().find(|student| student.id == added[0]);
+        assert!(tracked.unwrap().was_fetched, "{version}");
+
+        let period = Period {
+            start: date(2026, 9, 1),
+            end: date(2027, 1, 31),
+        };
+        let overview = database.overview(&LEF, period).unwrap();
+        let mut students = overview.students.iter();
+        let student = students.find(|student| student.id == added[0]).unwrap();
+        assert_eq!(
+            student.progress.cell("OC").unwrap().text(),
+            "2",
+            "{version}"
+        );
+    }
 }

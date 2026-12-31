@@ -2,23 +2,38 @@
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use domain::{
-    ConnectionStore, FeedbackItem, FetchError, Fetched, Goal, Kind, Ownership, PortflowAccount,
-    PortflowStudents, ReceivedRequest, RequestResults, Review, ReviewRequest, Settings,
-    SharedStudent, StudentStore, Token, TokenCheck,
+    ConnectionStore, FeedbackItem, FetchError, Fetched, Goal, Kind, OverviewStore, Ownership,
+    Period, PortflowAccount, PortflowStudents, ReceivedRequest, RequestResults, Review,
+    ReviewRequest, Settings, SharedStudent, StudentStore, Token, TokenCheck,
 };
 use gpui::{ClipboardItem, Modifiers, TestAppContext, VisualTestContext};
+use jiff::Timestamp;
 use local_repository::Database;
 use login::{Browser, CaptureRequest, Captured, LoginBrowser, LoginError, LoginErrorKind};
+use sync::{AutoRefresh, Scope};
 use tempfile::TempDir;
 
 use crate::Dashboard;
+use crate::overview_page::automatic_scope;
 
 /// Not signed; expires in 2100.
 const TOKEN: &str = "e30.eyJleHAiOjQxMDI0NDQ4MDB9.x";
 
-struct FakePortflow;
+/// Three students, each with one evaluation of today on Overzicht creëren.
+#[derive(Default)]
+struct FakePortflow {
+    /// The portfolios that were fetched.
+    fetched: Mutex<Vec<i64>>,
+}
+
+const STUDENTS: [(i64, &str); 3] = [
+    (101, "Sem Bakker"),
+    (102, "Noor Peters"),
+    (103, "Lars Koster"),
+];
 
 impl PortflowAccount for FakePortflow {
     fn check_token(&self, _: &Token) -> TokenCheck {
@@ -32,16 +47,17 @@ impl PortflowAccount for FakePortflow {
     }
 }
 
-/// One student, with one evaluation on Overzicht creëren.
 impl PortflowStudents for FakePortflow {
     fn shared_students(&self, _: &Token) -> Fetched<Vec<SharedStudent>> {
-        Ok(vec![SharedStudent {
-            portflow_id: 11,
-            name: "Sem Bakker".into(),
-            portfolios: vec![101],
-        }])
+        let students = STUDENTS.map(|(portfolio, name)| SharedStudent {
+            portflow_id: portfolio,
+            name: name.into(),
+            portfolios: vec![portfolio],
+        });
+        Ok(students.into())
     }
-    fn goals(&self, _: &Token, _: i64) -> Fetched<Vec<Goal>> {
+    fn goals(&self, _: &Token, portfolio: i64) -> Fetched<Vec<Goal>> {
+        self.fetched.lock().unwrap().push(portfolio);
         let name = "Overzicht creëren".into();
         Ok(vec![Goal { id: 1, name }])
     }
@@ -49,7 +65,7 @@ impl PortflowStudents for FakePortflow {
         Ok(vec![FeedbackItem {
             kind: Kind::Assessed,
             level: Some("2".into()),
-            date: "2026-10-01".into(),
+            date: Timestamp::now().to_string(),
             assessor: Some("Gerrit Gildemeester".into()),
             request_id: None,
             request_title: None,
@@ -103,13 +119,21 @@ fn open<'a>(
     works: bool,
     cx: &'a mut TestAppContext,
 ) -> (Arc<FakeBrowser>, &'a mut VisualTestContext) {
+    open_with(data, works, Arc::default(), cx)
+}
+
+fn open_with<'a>(
+    data: &Path,
+    works: bool,
+    portflow: Arc<FakePortflow>,
+    cx: &'a mut TestAppContext,
+) -> (Arc<FakeBrowser>, &'a mut VisualTestContext) {
     let browser = Arc::new(FakeBrowser {
         works,
         used: Mutex::default(),
         closed: Mutex::default(),
     });
-    let dashboard =
-        Dashboard::with(data, Arc::new(FakePortflow), browser.clone(), |work| work()).unwrap();
+    let dashboard = Dashboard::with(data, portflow, browser.clone(), |work| work()).unwrap();
     cx.update(|cx| dashboard.open(cx));
     cx.run_until_parked();
     let window = cx.windows()[0];
@@ -137,6 +161,7 @@ fn logs_in_at_the_start_and_can_disconnect(cx: &mut TestAppContext) {
     assert_eq!(*browser.used.lock().unwrap(), [Browser::Chrome]);
     assert_eq!(own_database(data.path()).token(), Some(Token::new(TOKEN)));
 
+    click(cx, "Portflow");
     click(cx, "Verbinding verbreken");
     assert!(own_database(data.path()).token().is_some(), "it asks first");
     click(cx, "Klik nog een keer om te verbreken");
@@ -148,6 +173,7 @@ fn logs_in_at_the_start_and_can_disconnect(cx: &mut TestAppContext) {
 fn a_failed_login_shows_why_and_can_be_done_again(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
     let (browser, cx) = open(data.path(), false, cx);
+    click(cx, "Portflow");
     assert!(cx.debug_bounds("message").is_some());
     click(cx, "Verbinden met Portflow");
     assert_eq!(browser.used.lock().unwrap().len(), 2);
@@ -157,8 +183,11 @@ fn a_failed_login_shows_why_and_can_be_done_again(cx: &mut TestAppContext) {
 fn logs_in_with_the_chosen_browser(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
     let (browser, cx) = open(data.path(), true, cx);
+    click(cx, "Instellingen");
+    click(cx, "inlogbrowser");
     assert!(cx.debug_bounds("Edge").is_none(), "Edge is not installed");
     click(cx, "Firefox");
+    click(cx, "Portflow");
     click(cx, "Opnieuw verbinden");
     assert_eq!(
         *browser.used.lock().unwrap(),
@@ -189,6 +218,7 @@ fn works_on_a_copy_of_the_python_database(cx: &mut TestAppContext) {
 fn a_token_can_be_pasted(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
     let (_, cx) = open(data.path(), false, cx);
+    click(cx, "Portflow");
     click(cx, "Lukt het niet? Token plakken");
     click(cx, "eyJ…");
     cx.simulate_input("geen token");
@@ -214,6 +244,7 @@ fn the_browser_stays_open_unless_turned_off(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
     let (browser, cx) = open(data.path(), true, cx);
     assert_eq!(*browser.closed.lock().unwrap(), 0);
+    click(cx, "Instellingen");
     click(
         cx,
         "Inlogbrowser openhouden om evaluaties direct in Portflow te openen",
@@ -229,8 +260,8 @@ fn the_first_connection_fetches_the_students(cx: &mut TestAppContext) {
     let (_, cx) = open(data.path(), true, cx);
     let own = own_database(data.path());
     let students = own.tracked_students().unwrap();
-    assert_eq!(students[0].name, "Sem Bakker");
-    assert!(students[0].was_fetched);
+    assert_eq!(students.len(), STUDENTS.len());
+    assert!(students.iter().all(|student| student.was_fetched));
     assert!(cx.debug_bounds("failed").is_none());
 
     // Nothing changed since; with Shift everything is fetched again.
@@ -241,4 +272,198 @@ fn the_first_connection_fetches_the_students(cx: &mut TestAppContext) {
     cx.simulate_click(place, Modifiers::shift());
     cx.run_until_parked();
     assert_eq!(changed(), "");
+}
+
+/// The names in the table, from top to bottom.
+fn shown(cx: &mut VisualTestContext) -> Vec<&'static str> {
+    let mut lines: Vec<_> = STUDENTS
+        .iter()
+        .filter_map(|(_, name)| {
+            let selector: &'static str = format!("student {name}").leak();
+            Some((cx.debug_bounds(selector)?.top(), *name))
+        })
+        .collect();
+    lines.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    lines.into_iter().map(|(_, name)| name).collect()
+}
+
+#[gpui::test]
+fn the_overview_shows_the_students_with_their_levels(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    assert_eq!(shown(cx), ["Lars Koster", "Noor Peters", "Sem Bakker"]);
+    assert!(cx.debug_bounds("3 van 3 studenten").is_some());
+    click(cx, "sorteer Student");
+    assert_eq!(shown(cx), ["Sem Bakker", "Noor Peters", "Lars Koster"]);
+
+    let cell = cx.debug_bounds("cel 0 OC").unwrap().center();
+    cx.simulate_mouse_move(cell, None, Modifiers::none());
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("tooltip").is_some(), "the details");
+}
+
+#[gpui::test]
+fn without_a_connection_there_are_no_students_yet(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), false, cx);
+    assert!(cx.debug_bounds("no-students").is_some());
+}
+
+#[gpui::test]
+fn hides_a_student_and_shows_them_again(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    click(cx, "verberg Noor Peters");
+    assert_eq!(shown(cx), ["Lars Koster", "Sem Bakker"]);
+    assert!(cx.debug_bounds("2 van 3 studenten").is_some());
+    click(cx, "wie");
+    click(cx, "Alle studenten");
+    assert_eq!(shown(cx).len(), 3);
+    click(cx, "verberg Noor Peters");
+    click(cx, "wie");
+    click(cx, "Alle studenten die ik niet heb verborgen");
+    assert_eq!(shown(cx).len(), 3);
+
+    for (_, name) in STUDENTS {
+        click(cx, format!("verberg {name}").leak());
+    }
+    assert!(cx.debug_bounds("empty-table").is_some());
+    click(cx, "Toon alle studenten van wie je het portfolio kunt zien");
+    assert_eq!(shown(cx).len(), 3);
+}
+
+#[gpui::test]
+fn searches_while_typing(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    cx.simulate_keystrokes("secondary-k");
+    cx.simulate_input("noor");
+    cx.run_until_parked();
+    assert_eq!(shown(cx), ["Noor Peters"]);
+    assert!(cx.debug_bounds("1 van 3 studenten").is_some());
+    cx.simulate_input("x");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("empty-table").is_some());
+    // The shortcut selects what was there, also from another page.
+    click(cx, "Instellingen");
+    cx.simulate_keystrokes("secondary-k");
+    cx.simulate_input("lars");
+    cx.run_until_parked();
+    assert_eq!(shown(cx), ["Lars Koster"]);
+}
+
+#[gpui::test]
+fn refreshes_only_the_students_on_the_screen(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let portflow = Arc::new(FakePortflow::default());
+    let (_, cx) = open_with(data.path(), true, portflow.clone(), cx);
+    let refresh = |cx: &mut VisualTestContext| {
+        portflow.fetched.lock().unwrap().clear();
+        let place = cx.debug_bounds("Verversen").unwrap().center();
+        cx.simulate_click(place, Modifiers::shift());
+        cx.run_until_parked();
+        portflow.fetched.lock().unwrap().clone()
+    };
+    click(cx, "sorteer Student");
+    assert_eq!(refresh(cx), [101, 102, 103], "in the order of the table");
+    click(cx, "verberg Sem Bakker");
+    cx.simulate_keystrokes("secondary-k");
+    cx.simulate_input("o");
+    cx.run_until_parked();
+    assert_eq!(refresh(cx), [102, 103]);
+    cx.simulate_keystrokes("secondary-k");
+    cx.simulate_input("noor");
+    cx.run_until_parked();
+    assert_eq!(refresh(cx), [102]);
+    click(cx, "Instellingen");
+    let mut everyone = refresh(cx);
+    everyone.sort_unstable();
+    assert_eq!(everyone, [102, 103], "everyone who is not hidden");
+}
+
+#[gpui::test]
+fn remembers_the_choices_in_the_overview(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    assert!(cx.debug_bounds("semester").is_none(), "folded at first");
+    click(cx, "Filters");
+    click(cx, "semester");
+    click(cx, "Semester 3");
+    assert!(cx.debug_bounds("empty-table").is_some());
+    let own = own_database(data.path());
+    assert_eq!(own.saved_filters()["semester"], "3");
+    click(cx, "Filters wissen");
+    assert!(own.saved_filters().is_empty());
+    assert_eq!(shown(cx).len(), 3);
+
+    assert!(cx.debug_bounds("sorteer Coach").is_none());
+    click(cx, "Kolommen");
+    click(cx, "kolom Coach");
+    assert!(cx.debug_bounds("sorteer Coach").is_some());
+    assert!(own.column_choices()["coach"]);
+    click(cx, "Kolommen");
+    click(cx, "1 evaluatie");
+    assert_eq!(own.colours_off(), ["n1"]);
+    click(cx, "1 evaluatie");
+    assert!(own.colours_off().is_empty());
+    assert_eq!(
+        own.setting("filters_compact_overview").as_deref(),
+        Some("0")
+    );
+}
+
+#[gpui::test]
+fn the_semester_period_decides_what_counts(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    click(cx, "Instellingen");
+    let fill = |cx: &mut VisualTestContext, start: &str, end: &str| {
+        click(cx, "begindatum");
+        cx.simulate_keystrokes("secondary-a");
+        cx.simulate_input(start);
+        cx.simulate_keystrokes("tab secondary-a");
+        cx.simulate_input(end);
+        click(cx, "Periode opslaan");
+    };
+    let own = own_database(data.path());
+    fill(cx, "01-02-2021", "01-09-2020");
+    assert!(cx.debug_bounds("period-problem").is_some());
+    assert_eq!(Period::saved(&own), None);
+    fill(cx, "01-09-2020", "31-01-2021");
+    assert!(cx.debug_bounds("period-saved").is_some());
+    assert!(Period::saved(&own).is_some());
+
+    // The evaluation of today does not count any more, so there are no details.
+    click(cx, "Overzicht");
+    let cell = cx.debug_bounds("cel 0 OC").unwrap().center();
+    cx.simulate_mouse_move(cell, None, Modifiers::none());
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("tooltip").is_none());
+}
+
+#[gpui::test]
+fn refreshing_by_itself_follows_the_filters(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    let own = own_database(data.path());
+    let everyone = own.tracked_students().unwrap();
+    let hidden = everyone.iter().find(|student| student.name == "Sem Bakker");
+    own.set_hidden(hidden.unwrap().id, true).unwrap();
+    let Scope::Screen(students) = automatic_scope(&own) else {
+        panic!("not everyone");
+    };
+    assert_eq!(students.len(), 2);
+
+    click(cx, "Instellingen");
+    click(cx, "interval");
+    click(cx, "elke 4 uur");
+    let setting = AutoRefresh::load(&own);
+    assert_eq!((setting.on, setting.minutes), (true, 240));
+    click(
+        cx,
+        "Evaluaties automatisch verversen zolang het dashboard open is",
+    );
+    assert!(!AutoRefresh::load(&own).on);
 }

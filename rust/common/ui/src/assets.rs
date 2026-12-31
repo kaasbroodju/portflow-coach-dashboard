@@ -1,0 +1,117 @@
+//! The icons and the font that come with the program.
+
+use std::borrow::Cow;
+
+use gpui::prelude::*;
+use gpui::{App, AssetSource, Pixels, Result, SharedString, Svg, svg};
+
+pub const FONT: &str = "DM Sans";
+/// For the wordmark, from the computer itself.
+const MONOSPACE: [&str; 7] = [
+    "SF Mono",
+    "Menlo",
+    "Consolas",
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "Noto Sans Mono",
+    "Ubuntu Mono",
+];
+
+/// The first one that this computer has, or else the font of the other texts.
+pub fn monospace(cx: &App) -> &'static str {
+    let installed = cx.text_system().all_font_names();
+    let mut fonts = MONOSPACE.into_iter();
+    fonts
+        .find(|font| installed.iter().any(|name| name == font))
+        .unwrap_or(FONT)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Icon {
+    Eye,
+    EyeOff,
+    Home,
+    Refresh,
+    Sliders,
+}
+
+impl Icon {
+    const ALL: [Self; 5] = [
+        Self::Eye,
+        Self::EyeOff,
+        Self::Home,
+        Self::Refresh,
+        Self::Sliders,
+    ];
+
+    fn path(self) -> &'static str {
+        match self {
+            Self::Eye => "icons/eye.svg",
+            Self::EyeOff => "icons/eye-off.svg",
+            Self::Home => "icons/home.svg",
+            Self::Refresh => "icons/refresh.svg",
+            Self::Sliders => "icons/sliders.svg",
+        }
+    }
+
+    fn drawing(self) -> &'static [u8] {
+        match self {
+            Self::Eye => include_bytes!("../assets/icons/eye.svg"),
+            Self::EyeOff => include_bytes!("../assets/icons/eye-off.svg"),
+            Self::Home => include_bytes!("../assets/icons/home.svg"),
+            Self::Refresh => include_bytes!("../assets/icons/refresh.svg"),
+            Self::Sliders => include_bytes!("../assets/icons/sliders.svg"),
+        }
+    }
+}
+
+/// An icon has the colour of `text_color`, which has to be set on the icon itself.
+pub fn icon(icon: Icon, size: Pixels) -> Svg {
+    svg().path(icon.path()).flex_none().size(size)
+}
+
+/// For `Application::with_assets`.
+pub struct Assets;
+
+impl AssetSource for Assets {
+    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        let icon = Icon::ALL.into_iter().find(|icon| icon.path() == path);
+        Ok(icon.map(|icon| icon.drawing().into()))
+    }
+
+    fn list(&self, folder: &str) -> Result<Vec<SharedString>> {
+        let paths = Icon::ALL.into_iter().map(Icon::path);
+        Ok(paths
+            .filter(|path| path.starts_with(folder))
+            .map(Into::into)
+            .collect())
+    }
+}
+
+/// Without them the texts have the font of the computer.
+pub(crate) fn load_fonts(cx: &App) {
+    let fonts: [&[u8]; 3] = [
+        include_bytes!("../assets/fonts/DMSans-Regular.ttf"),
+        include_bytes!("../assets/fonts/DMSans-SemiBold.ttf"),
+        include_bytes!("../assets/fonts/DMSans-ExtraBold.ttf"),
+    ];
+    let fonts = fonts.map(Into::into).into();
+    if let Err(error) = cx.text_system().add_fonts(fonts) {
+        eprintln!("Het lettertype kan niet worden geladen: {error:#}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_icon_is_there() {
+        for icon in Icon::ALL {
+            let drawing = Assets.load(icon.path()).unwrap().unwrap();
+            assert!(drawing.starts_with(b"<svg"), "{icon:?}");
+        }
+        assert!(Assets.load("icons/none.svg").unwrap().is_none());
+        assert_eq!(Assets.list("icons").unwrap().len(), Icon::ALL.len());
+    }
+}

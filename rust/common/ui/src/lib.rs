@@ -1,14 +1,22 @@
 //! Colours and parts of the interface that both dashboards share.
 
+mod assets;
 mod button;
 mod checkbox;
+mod popover;
+mod scrollbar;
 mod text_field;
 pub mod theme;
+mod tooltip;
 mod welcome;
 mod window;
 
+pub use assets::{Assets, FONT, Icon, icon, monospace};
 pub use button::{Emphasis, button};
 pub use checkbox::checkbox;
+pub use popover::{Close, Popover, Select};
+pub use scrollbar::Scrollbar;
 pub use text_field::TextField;
+pub use tooltip::tooltip;
 pub use welcome::Welcome;
 pub use window::open_main_window;
