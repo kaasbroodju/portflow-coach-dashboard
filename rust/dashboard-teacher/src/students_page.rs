@@ -77,7 +77,7 @@ impl StudentsPage {
             TableEvent::Add => this.add(cx),
             TableEvent::Edit(id) => this.edit(*id, cx),
             // For the window, which knows the other pages.
-            TableEvent::Manage(_) => {}
+            TableEvent::Open(_) | TableEvent::Manage(_) => {}
         })
         .detach();
         cx.observe(&table, |_, _, cx| cx.notify()).detach();
@@ -177,7 +177,7 @@ impl StudentsPage {
         self.show_form(form.map(Some), cx);
     }
 
-    fn edit(&mut self, id: i64, cx: &mut Context<Self>) {
+    pub fn edit(&mut self, id: i64, cx: &mut Context<Self>) {
         let form = Form::edit(id, &*self.store, cx);
         self.show_form(form, cx);
         self.load_shared(false, cx);

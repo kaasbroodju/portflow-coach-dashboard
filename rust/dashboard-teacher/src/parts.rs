@@ -12,6 +12,30 @@ const MOST_AVATARS: usize = 8;
 /// Something changed that other pages show too.
 pub struct ListChanged;
 
+/// Opens the page of this student (spec 032, F1).
+pub struct OpenStudent(pub i64);
+
+/// One load at a time. During a fetch round a page is asked to reload after every student.
+#[derive(Default)]
+pub struct Loading {
+    is_busy: bool,
+    is_outdated: bool,
+}
+
+impl Loading {
+    /// False when it is busy: then `finish` says to load again.
+    pub fn start(&mut self) -> bool {
+        self.is_outdated = self.is_busy;
+        !std::mem::replace(&mut self.is_busy, true)
+    }
+
+    /// Whether something changed during the loading.
+    pub fn finish(&mut self) -> bool {
+        self.is_busy = false;
+        std::mem::take(&mut self.is_outdated)
+    }
+}
+
 /// "1 student", "2 studenten"
 pub fn counted(count: usize, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })

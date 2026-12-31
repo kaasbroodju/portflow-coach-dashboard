@@ -5,6 +5,7 @@ mod database;
 mod management;
 mod overview;
 mod own_columns;
+mod requests;
 mod staff;
 mod student_details;
 mod students;

@@ -3,6 +3,8 @@
 mod choice_lists_page;
 mod columns_page;
 mod connection_panel;
+mod evaluation_parts;
+mod evaluations_page;
 mod management_page;
 mod overview_page;
 mod parts;
@@ -10,6 +12,7 @@ mod settings_page;
 mod shell;
 mod staff_page;
 mod start;
+mod student_page;
 mod students_page;
 #[cfg(test)]
 mod tests;

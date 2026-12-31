@@ -3,10 +3,11 @@
 use domain::{Choice, ColumnKind, Filters, Grouping, Overview, StudentTable};
 use gpui::prelude::*;
 use gpui::{Context, Div, SharedString, Stateful, div, px};
-use ui::theme::{self, Label};
+use ui::theme;
 use ui::{Icon, Popover, Select, icon};
 
 use super::{OverviewPage, add_button};
+use crate::evaluation_parts::colours;
 
 /// The kinds of cells that have a colour: as stored, an example, the "?" in it, and the text.
 pub const KINDS: [(&str, &str, bool, &str); 5] = [
@@ -16,24 +17,6 @@ pub const KINDS: [(&str, &str, bool, &str); 5] = [
     ("pending", "1/", true, "ingediend bij mij"),
     ("pending_other", "1/", true, "ingediend bij collega"),
 ];
-
-/// The colours of a kind, and that of its "?".
-pub fn colours(kind: &str) -> (Label, gpui::Rgba) {
-    let label = match kind {
-        "n0" => theme::no_evaluation(),
-        "n1" => theme::one_evaluation(),
-        "n2" => theme::two_evaluations(),
-        "pending" => return (theme::waits_for_me(), theme::waits_for_me_mark()),
-        "pending_other" => {
-            return (
-                theme::waits_for_colleague(),
-                theme::waits_for_colleague_mark(),
-            );
-        }
-        _ => theme::empty(),
-    };
-    (label, label.text)
-}
 
 type Choices<T> = Vec<(Option<T>, SharedString)>;
 

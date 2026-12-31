@@ -22,6 +22,8 @@ use jiff::tz::TimeZone;
 use sync::Scope;
 use ui::{Emphasis, TextField, button, theme};
 
+use crate::parts::Loading;
+
 /// The setting that is "0" when the filters are unfolded (spec 028, F5).
 fn compact_key(table: StudentTable) -> &'static str {
     match table {
@@ -35,6 +37,8 @@ pub enum TableEvent {
     /// A student changed.
     Changed,
     Add,
+    /// Opens the page of this student (spec 032, F1).
+    Open(i64),
     /// Opens the form of this student.
     Edit(i64),
     /// Opens the page where the choices of this column are managed (spec 022, F2).
@@ -85,9 +89,7 @@ pub struct OverviewPage {
     keeps_places: bool,
     /// None until it is loaded for the first time.
     overview: Option<Overview>,
-    is_loading: bool,
-    /// Something changed during the loading.
-    is_outdated: bool,
+    loading: Loading,
     filters: Filters,
     sort: Sort,
     search: Entity<TextField>,
@@ -125,8 +127,7 @@ impl OverviewPage {
             editing: None,
             keeps_places: false,
             overview: None,
-            is_loading: false,
-            is_outdated: false,
+            loading: Loading::default(),
             filters: Filters::default(),
             sort: Sort::default(),
             search,
@@ -145,14 +146,11 @@ impl OverviewPage {
         page
     }
 
-    /// Reads the students again, outside the thread that draws. During a fetch round this is
-    /// asked for after every student, so one at a time.
+    /// Reads the students again, outside the thread that draws.
     pub fn reload(&mut self, cx: &mut Context<Self>) {
-        if self.is_loading {
-            self.is_outdated = true;
+        if !self.loading.start() {
             return;
         }
-        self.is_loading = true;
         let store = self.store.clone();
         let table = self.table;
         let is_first = self.overview.is_none();
@@ -169,7 +167,6 @@ impl OverviewPage {
         cx.spawn(async move |this, cx| {
             let loaded = loading.await;
             let _ = this.update(cx, |this, cx| {
-                this.is_loading = false;
                 let mut keeps_places = false;
                 match loaded {
                     Ok((overview, filters, choices)) => {
@@ -195,7 +192,7 @@ impl OverviewPage {
                 } else {
                     this.arrange(cx);
                 }
-                if std::mem::take(&mut this.is_outdated) {
+                if this.loading.finish() {
                     this.reload(cx);
                 }
             });

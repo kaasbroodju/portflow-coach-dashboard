@@ -29,16 +29,11 @@ const NOT_IN_OLD_LISTS: [&str; 4] = ["guild", "squad", "semester", "role"];
 impl OverviewStore for Database {
     fn overview(&self, skills: &[Skill], period: Period) -> Result<Overview, StoreError> {
         let user = self.setting(USER_NAME);
-        let requests_were_fetched = self.setting("requests_last_fetched").is_some();
         let mut connection = self.connection();
         // One transaction, so that a fetch round cannot change anything halfway.
         let db = connection.transaction()?;
-        let to_me = requests_to_me(&db, requests_were_fetched)?;
-        let excluded: Vec<String> = all(&db, "SELECT name_key FROM excluded_assessors", |row| {
-            row.get(0)
-        })?;
-        let excluded = excluded.iter().map(String::as_str);
-        let rules = Rules::new(skills, period, excluded, to_me.as_ref(), user.as_deref());
+        let input = RulesInput::read(&db, user.clone())?;
+        let rules = input.rules(skills, period);
         Ok(Overview {
             students: students(&db, &rules)?,
             own_guilds: own_guilds(&db, user.as_deref())?,
@@ -142,6 +137,31 @@ impl OverviewStore for Database {
     }
 }
 
+/// What the rules need from the database.
+pub(crate) struct RulesInput {
+    user: Option<String>,
+    to_me: Option<HashSet<i64>>,
+    excluded: Vec<String>,
+}
+
+impl RulesInput {
+    pub(crate) fn read(db: &Connection, user: Option<String>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            user,
+            to_me: requests_to_me(db)?,
+            excluded: all(db, "SELECT name_key FROM excluded_assessors", |row| {
+                row.get(0)
+            })?,
+        })
+    }
+
+    pub(crate) fn rules<'a>(&'a self, skills: &'a [Skill], period: Period) -> Rules<'a> {
+        let excluded = self.excluded.iter().map(String::as_str);
+        let user = self.user.as_deref();
+        Rules::new(skills, period, excluded, self.to_me.as_ref(), user)
+    }
+}
+
 fn filters_key(table: StudentTable) -> &'static str {
     match table {
         StudentTable::Overview => "filters_overview",
@@ -188,7 +208,13 @@ fn per_student<T>(
 
 /// The requests in which the part of the user is still to do. None when they were never fetched
 /// (spec 046, F1).
-fn requests_to_me(db: &Connection, were_fetched: bool) -> rusqlite::Result<Option<HashSet<i64>>> {
+fn requests_to_me(db: &Connection) -> rusqlite::Result<Option<HashSet<i64>>> {
+    let were_fetched: bool = db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM settings WHERE key = 'requests_last_fetched'
+                        AND value IS NOT NULL)",
+        [],
+        |row| row.get(0),
+    )?;
     let requests: Vec<(i64, String)> = all(
         db,
         "SELECT review_request_id, status FROM received_requests",
@@ -222,7 +248,7 @@ fn own_guilds(db: &Connection, user: Option<&str>) -> rusqlite::Result<Vec<Guild
     Ok(own)
 }
 
-fn students(db: &Connection, rules: &Rules) -> rusqlite::Result<Vec<StudentRow>> {
+pub(crate) fn students(db: &Connection, rules: &Rules) -> rusqlite::Result<Vec<StudentRow>> {
     let mut evaluations = per_student(
         db,
         "SELECT student_id, id, skill, kind, level, date, assessor, review_request_id,
@@ -317,7 +343,7 @@ fn optional<T>(
     id.map(|_| read(row, from)).transpose()
 }
 
-fn evaluation(row: &Row) -> rusqlite::Result<Evaluation> {
+pub(crate) fn evaluation(row: &Row) -> rusqlite::Result<Evaluation> {
     let kind: String = row.get(3)?;
     let reviewers: Option<String> = row.get(10)?;
     let reviewers = reviewers.and_then(|names| serde_json::from_str(&names).ok());

@@ -25,7 +25,8 @@ pub enum Who {
 }
 
 impl Who {
-    fn key(self) -> String {
+    /// As it is stored.
+    pub fn key(self) -> String {
         match self {
             Self::Everyone => "iedereen".into(),
             Self::NotHidden => "zichtbaar".into(),

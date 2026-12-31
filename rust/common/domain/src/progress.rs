@@ -1,9 +1,14 @@
 //! The progress rules of docs/voortgangsregels.md, in this one place.
 
+mod assessed;
 #[cfg(test)]
 mod tests;
+mod weeks;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+
+pub use assessed::{AssessedRequest, AssessedSkill, SelfAssessed, SelfAssessment};
+pub use weeks::{Block, BlockKind, Week, weeks};
 
 use crate::names::normalize_name;
 use crate::period::Period;
@@ -97,13 +102,18 @@ pub struct PendingEvaluation {
 impl PendingEvaluation {
     /// "ingediend bij jou en Ruben de Haan" (spec 046, F3, F11).
     pub fn submitted_to(&self) -> String {
+        format!("ingediend {}", self.with())
+    }
+
+    /// "bij jou en Ruben de Haan"
+    pub fn with(&self) -> String {
         let who = match self.reviewers.split_last() {
             None if self.to_me => "jou".into(),
             None => "een collega".into(),
             Some((only, [])) => only.clone(),
             Some((last, others)) => format!("{} en {last}", others.join(", ")),
         };
-        format!("ingediend bij {who}")
+        format!("bij {who}")
     }
 }
 

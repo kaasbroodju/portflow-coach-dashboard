@@ -1,5 +1,6 @@
 //! Uses the window as people do, with a real database but no real browser or Portflow.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -7,10 +8,10 @@ use std::time::Duration;
 
 use domain::{
     ChoiceListKind, ColumnStore, ConnectionStore, FeedbackItem, FetchError, Fetched, Goal, Kind,
-    LEF, Lists, ManagementStore, OverviewStore, Ownership, Period, PortflowAccount,
-    PortflowStudents, ReceivedRequest, RequestResults, Review, ReviewRequest, Role, Settings,
-    SharedStudent, Staff, StaffStore, StudentDetailsStore, StudentStore, StudentTable, Token,
-    TokenCheck,
+    LEF, Lists, ManagementStore, NewEvaluation, Outcome, OverviewStore, Ownership, Period,
+    PortflowAccount, PortflowStudents, ReceivedRequest, RequestResults, Review, ReviewRequest,
+    Role, Settings, SharedStudent, Staff, StaffStore, StudentDetailsStore, StudentStore,
+    StudentTable, Token, TokenCheck,
 };
 use gpui::{
     ClipboardItem, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
@@ -1129,4 +1130,245 @@ fn a_new_student_is_linked_right_away(cx: &mut TestAppContext) {
     }
     assert_eq!(link(data.path(), "eva kok"), Some(104));
     assert_eq!(link(data.path(), "Tim Vos"), None);
+}
+
+// Translated from tests/test_to_review.py, test_colleague_requests.py, test_student_page.py and
+// test_self_assessment.py, as far as they are about the pages.
+
+fn evaluation(
+    skill: &'static str,
+    date: &str,
+    request: i64,
+    title: &str,
+    given: Option<(&str, &str)>,
+) -> NewEvaluation {
+    let (level, assessor) = given.unzip();
+    NewEvaluation {
+        skill,
+        kind: if given.is_some() {
+            Kind::Assessed
+        } else {
+            Kind::SelfEvaluation
+        },
+        level: Some(level.unwrap_or("2").into()),
+        date: date.into(),
+        assessor: assessor.map(Into::into),
+        request_id: Some(request),
+        request_title: Some(title.into()),
+        request_status: Some(if request < 7 { "scored" } else { "not_started" }.into()),
+        text: None,
+        open_reviewers: Vec::new(),
+    }
+}
+
+fn received(request: i64, title: &str, student: (i64, &str), date: &str) -> ReceivedRequest {
+    ReceivedRequest {
+        request_id: request,
+        invitation_id: None,
+        title: title.into(),
+        student_name: student.1.into(),
+        student_portflow_id: Some(student.0),
+        portfolio_id: None,
+        status: "not_started".into(),
+        created_at: format!("{date}T10:00:00Z"),
+        note: String::new(),
+    }
+}
+
+/// A database from before the window opens: request 7 waits for the user, and request 8 for a
+/// colleague. Gives the ids of Lotte Bakker and Sem de Wit.
+fn with_requests(data: &Path) -> (Database, i64, i64) {
+    let folder = data.join("rust");
+    std::fs::create_dir_all(folder).unwrap();
+    let database = own_database(data);
+    let period = Period {
+        start: jiff::civil::date(2026, 9, 1),
+        end: jiff::civil::date(2027, 1, 31),
+    };
+    period.save(&database).unwrap();
+    for (key, value) in [
+        ("portflow_user_name", "Marieke Ploeg"),
+        ("requests_last_fetched", "2026-11-18T10:00:00Z"),
+    ] {
+        database.set_setting(key, value).unwrap();
+    }
+    let shared = [(11, "Lotte Bakker"), (12, "Sem de Wit")].map(|(id, name)| SharedStudent {
+        portflow_id: id,
+        name: name.into(),
+        portfolios: vec![id],
+    });
+    database.link_shared(&shared).unwrap();
+    let students = database.tracked_students().unwrap();
+    let id = |name| {
+        let student = students.iter().find(|student| student.name == name);
+        student.unwrap().id
+    };
+    let (lotte, sem) = (id("Lotte Bakker"), id("Sem de Wit"));
+    let me = Some(("1", "Marieke Ploeg"));
+    let evaluations = vec![
+        evaluation("OC", "2026-09-22", 6, "OC eerste keer", None),
+        evaluation("OC", "2026-10-01", 6, "OC eerste keer", me),
+        evaluation("BD", "2026-10-07", 7, "BD voor mij", None),
+        evaluation("PL", "2026-10-09", 8, "PL voor een ander", None),
+    ];
+    fetched(&database, lotte, evaluations);
+    fetched(&database, sem, Vec::new());
+    let requests = [
+        received(7, "BD voor mij", (11, "Lotte Bakker"), "2026-10-07"),
+        received(9, "Van buiten", (99, "Noor Smit"), "2026-10-08"),
+    ];
+    database.save_received_requests(&requests).unwrap();
+    (database, lotte, sem)
+}
+
+fn fetched(database: &Database, student: i64, evaluations: Vec<NewEvaluation>) {
+    let outcome = Outcome::Fetched {
+        evaluations,
+        signatures: HashMap::new(),
+    };
+    database
+        .save_outcome(student, &outcome, Timestamp::now())
+        .unwrap();
+}
+
+fn is_there(cx: &mut VisualTestContext, selector: &'static str) -> bool {
+    cx.debug_bounds(selector).is_some()
+}
+
+#[gpui::test]
+fn shows_what_there_is_to_review(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    with_requests(data.path());
+    let (_, cx) = open(data.path(), false, cx);
+    assert!(is_there(cx, "2 te beoordelen"), "the number in the menu");
+    click(cx, "Evaluaties");
+    assert!(is_there(cx, "Te beoordelen door mij · 2"));
+    assert!(is_there(cx, "Te beoordelen door collega · 1"));
+    assert!(
+        is_there(cx, "–"),
+        "nothing is known about someone else's student"
+    );
+    let top = |cx: &mut VisualTestContext, line| cx.debug_bounds(line).unwrap().top();
+    assert!(top(cx, "verzoek BD voor mij") < top(cx, "verzoek Van buiten"));
+
+    // A student who is not in the dashboard has no page.
+    click(cx, "verzoek Van buiten");
+    assert!(is_there(cx, "Te beoordelen door mij · 2"));
+    click(cx, "verzoek PL voor een ander");
+    assert!(is_there(cx, "Openstaande evaluaties · 2"));
+    click(cx, "terug");
+    assert!(is_there(cx, "Te beoordelen door mij · 2"));
+}
+
+#[gpui::test]
+fn who_decides_about_the_requests_to_a_colleague(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (database, lotte, _) = with_requests(data.path());
+    database.set_hidden(lotte, true).unwrap();
+    let none = "Er liggen geen evaluatieverzoeken van deze studenten bij een collega.";
+    {
+        let (_, cx) = open(data.path(), false, cx);
+        click(cx, "Evaluaties");
+        assert!(is_there(cx, none) && is_there(cx, "Te beoordelen door mij · 2"));
+        click(cx, "wie");
+        click(cx, "Alle studenten");
+        assert!(is_there(cx, "Te beoordelen door collega · 1"));
+    }
+    // Remembered, and apart from the overview.
+    assert_eq!(
+        own_database(data.path())
+            .setting("evaluations_who")
+            .as_deref(),
+        Some("iedereen")
+    );
+}
+
+#[gpui::test]
+fn without_a_fetch_the_lists_say_so(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), false, cx);
+    assert!(!is_there(cx, "0 te beoordelen"));
+    click(cx, "Evaluaties");
+    assert!(is_there(
+        cx,
+        "De evaluatieverzoeken die op jouw beoordeling wachten, verschijnen hier na \"Verversen\"."
+    ));
+}
+
+#[gpui::test]
+fn the_page_of_a_student(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    with_requests(data.path());
+    let (_, cx) = open(data.path(), false, cx);
+    heighten(cx);
+    click(cx, "naam Lotte Bakker");
+    for shown in [
+        "1 september 2026 – 31 januari 2027",
+        "niveau OC",
+        "Nog geen zelfassessment ingeleverd",
+        "blok W4 OC 1",
+        "blok W6 BD ?",
+        "Openstaande evaluaties · 2",
+        "aan jou",
+        "beoordeeld OC eerste keer",
+        "door jou",
+    ] {
+        assert!(is_there(cx, shown), "{shown}");
+    }
+    assert!(!is_there(cx, "telt niet mee"));
+    click(cx, "terug");
+    assert!(is_there(cx, "naam Sem de Wit"));
+    click(cx, "naam Sem de Wit");
+    for empty in [
+        "Nog geen evaluaties in deze semesterperiode.",
+        "Er staan geen evaluaties open.",
+        "Nog geen beoordeelde evaluaties in deze semesterperiode.",
+    ] {
+        assert!(is_there(cx, empty), "{empty}");
+    }
+}
+
+#[gpui::test]
+fn the_self_assessment_has_its_own_line(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (database, _, sem) = with_requests(data.path());
+    let given = Some(("1", "Joost Visser"));
+    let evaluations = LEF.iter().flat_map(|skill| {
+        [
+            evaluation(skill.code, "2026-12-01", 5, "", None),
+            evaluation(skill.code, "2026-12-10", 5, "", given),
+        ]
+    });
+    fetched(&database, sem, evaluations.collect());
+    let (_, cx) = open(data.path(), false, cx);
+    heighten(cx);
+    click(cx, "naam Sem de Wit");
+    assert!(is_there(cx, "assessment PL 2 → 1"));
+    assert!(is_there(cx, "Nog geen evaluaties in deze semesterperiode."));
+}
+
+#[gpui::test]
+fn edits_the_student_and_comes_back(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    with_requests(data.path());
+    let (_, cx) = open(data.path(), false, cx);
+    heighten(cx);
+    click(cx, "naam Lotte Bakker");
+    click(cx, "Bewerken");
+    assert!(!is_there(cx, "blok W4 OC 1"));
+    click(cx, "Annuleren");
+    assert!(is_there(cx, "blok W4 OC 1"));
+}
+
+#[gpui::test]
+fn refreshes_only_the_shown_student(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let portflow: Arc<FakePortflow> = Arc::default();
+    let (_, cx) = open_with(data.path(), true, portflow.clone(), cx);
+    click(cx, "naam Noor Peters");
+    portflow.fetched.lock().unwrap().clear();
+    let refresh = cx.debug_bounds("Verversen").unwrap().center();
+    cx.simulate_click(refresh, Modifiers::shift());
+    cx.run_until_parked();
+    assert_eq!(*portflow.fetched.lock().unwrap(), [102]);
 }

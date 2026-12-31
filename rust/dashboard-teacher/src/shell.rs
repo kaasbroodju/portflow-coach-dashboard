@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use async_channel::Receiver;
 use domain::{
-    ChoiceListKind, Column, ColumnStore, ListKind, ManagementStore, PortflowStudents, Role,
-    StaffStore, StudentDetailsStore, StudentTable,
+    ChoiceListKind, Column, ColumnStore, EvaluationStore, ListKind, ManagementStore,
+    PortflowStudents, Role, StaffStore, StudentDetailsStore, StudentTable,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -20,11 +20,13 @@ use ui::{FONT, Icon, Popover, icon, monospace, theme, tooltip};
 use crate::choice_lists_page::ChoiceListsPage;
 use crate::columns_page::ColumnsPage;
 use crate::connection_panel::{ConnectionPanel, TASKBAR, dot_colour};
+use crate::evaluations_page::EvaluationsPage;
 use crate::management_page::{self, ManagementPage};
 use crate::overview_page::{OverviewPage, TableEvent, automatic_scope};
-use crate::parts::ListChanged;
+use crate::parts::{ListChanged, OpenStudent};
 use crate::settings_page::{PeriodChanged, SettingsPage};
 use crate::staff_page::{self, StaffPage};
+use crate::student_page::{EditStudent, StudentPage};
 use crate::students_page::StudentsPage;
 
 const TICK: Duration = Duration::from_secs(30);
@@ -43,6 +45,9 @@ pub fn bind_keys(cx: &mut App) {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     Overview,
+    Evaluations,
+    /// One student, opened from the overview or from the evaluations.
+    Student,
     Students,
     Management(ListKind),
     Staff(Role),
@@ -67,6 +72,8 @@ impl Page {
     fn title(self) -> &'static str {
         match self {
             Self::Overview => "Overzicht",
+            Self::Evaluations => "Evaluaties",
+            Self::Student => "Student",
             Self::Students => "Studenten",
             Self::Management(kind) => management_page::title(kind),
             Self::Staff(role) => staff_page::title(role),
@@ -79,7 +86,8 @@ impl Page {
     fn icon(self) -> Icon {
         match self {
             Self::Overview => Icon::Home,
-            Self::Students => Icon::Users,
+            Self::Evaluations => Icon::Clipboard,
+            Self::Student | Self::Students => Icon::Users,
             Self::Management(ListKind::Semesters) => Icon::Calendar,
             Self::Management(ListKind::Guilds) => Icon::Flag,
             Self::Management(ListKind::Squads) => Icon::Folder,
@@ -100,6 +108,12 @@ pub struct Shell {
     page: Page,
     panel: Entity<ConnectionPanel>,
     overview: Entity<OverviewPage>,
+    evaluations: Entity<EvaluationsPage>,
+    student: Entity<StudentPage>,
+    /// The page from which the student was opened.
+    came_from: Page,
+    /// The form was opened from the page of the student, and goes back to it.
+    edits_shown_student: bool,
     students: Entity<StudentsPage>,
     management: Entity<ManagementPage>,
     staff: Entity<StaffPage>,
@@ -114,7 +128,14 @@ pub struct Shell {
 
 impl Shell {
     pub fn new(
-        store: Arc<impl ColumnStore + ManagementStore + StaffStore + StudentDetailsStore + 'static>,
+        store: Arc<
+            impl ColumnStore
+            + EvaluationStore
+            + ManagementStore
+            + StaffStore
+            + StudentDetailsStore
+            + 'static,
+        >,
         portflow: Arc<dyn PortflowStudents>,
         connection: Connection,
         fetcher: Fetcher,
@@ -154,17 +175,38 @@ impl Shell {
         .detach();
         let overview = cx.new(|cx| OverviewPage::new(StudentTable::Overview, store.clone(), cx));
         cx.subscribe(&overview, |this, _, event: &TableEvent, cx| match event {
-            TableEvent::Changed => this.students.update(cx, StudentsPage::reload),
+            TableEvent::Changed => {
+                this.students.update(cx, StudentsPage::reload);
+                this.reload_evaluations(cx);
+            }
             TableEvent::Add => {
                 this.open(Page::Students, cx);
                 this.students.update(cx, StudentsPage::add);
             }
+            TableEvent::Open(student) => this.open_student(*student, cx),
             TableEvent::Edit(_) | TableEvent::Manage(_) => {}
         })
         .detach();
+        let evaluations = cx.new(|cx| EvaluationsPage::new(store.clone(), cx));
+        cx.subscribe(&evaluations, |this, _, event: &OpenStudent, cx| {
+            this.open_student(event.0, cx);
+        })
+        .detach();
+        // The menu has their number.
+        cx.observe(&evaluations, |_, _, cx| cx.notify()).detach();
+        let student = cx.new(|_| StudentPage::new(store.clone()));
+        cx.subscribe(&student, |this, _, event: &EditStudent, cx| {
+            this.open(Page::Students, cx);
+            this.edits_shown_student = true;
+            this.students
+                .update(cx, |students, cx| students.edit(event.0, cx));
+        })
+        .detach();
+        cx.observe(&student, |_, _, cx| cx.notify()).detach();
         let students =
             cx.new(|cx| StudentsPage::new(store.clone(), portflow, connection.clone(), cx));
         cx.subscribe(&students, |this, _, _: &ListChanged, cx| {
+            this.reload_evaluations(cx);
             this.overview.update(cx, OverviewPage::reload);
             this.management.update(cx, ManagementPage::reload);
         })
@@ -191,7 +233,13 @@ impl Shell {
             this.open(page, cx);
         })
         .detach();
-        cx.observe(&students, |_, _, cx| cx.notify()).detach();
+        cx.observe(&students, |this, students, cx| {
+            if this.edits_shown_student && students.read(cx).subpage().is_none() {
+                this.open(Page::Student, cx);
+            }
+            cx.notify();
+        })
+        .detach();
         let management = cx.new(|cx| ManagementPage::new(store.clone(), cx));
         cx.subscribe(&management, |this, _, _: &ListChanged, cx| {
             this.reload_students(cx);
@@ -226,6 +274,10 @@ impl Shell {
             page: Page::Overview,
             panel: cx.new(|cx| ConnectionPanel::new(connection.clone(), cx)),
             overview,
+            evaluations,
+            student,
+            came_from: Page::Overview,
+            edits_shown_student: false,
             students,
             management,
             staff,
@@ -252,6 +304,14 @@ impl Shell {
     fn reload_students(&mut self, cx: &mut Context<Self>) {
         self.overview.update(cx, OverviewPage::reload);
         self.students.update(cx, StudentsPage::reload);
+        self.reload_evaluations(cx);
+    }
+
+    fn reload_evaluations(&mut self, cx: &mut Context<Self>) {
+        self.evaluations.update(cx, EvaluationsPage::reload);
+        if self.page == Page::Student {
+            self.student.update(cx, StudentPage::reload);
+        }
     }
 
     fn reload_status(&mut self, cx: &mut Context<Self>) {
@@ -264,7 +324,9 @@ impl Shell {
 
     fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
+        self.edits_shown_student = false;
         match page {
+            Page::Student => self.student.update(cx, StudentPage::reload),
             Page::Students => self.students.update(cx, StudentsPage::open),
             Page::Management(kind) => self
                 .management
@@ -275,10 +337,16 @@ impl Shell {
                 self.choice_lists
                     .update(cx, |lists, cx| lists.open(None, cx));
             }
-            Page::Overview | Page::Settings => {}
+            Page::Overview | Page::Evaluations | Page::Settings => {}
         }
         self.is_management_open |= Page::MANAGEMENT.contains(&page);
         cx.notify();
+    }
+
+    fn open_student(&mut self, student: i64, cx: &mut Context<Self>) {
+        self.came_from = self.page;
+        self.open(Page::Student, cx);
+        self.student.update(cx, |page, cx| page.open(student, cx));
     }
 
     /// With the list in sight (spec 024, G4).
@@ -309,6 +377,8 @@ impl Shell {
     fn refresh(&mut self, full: bool, cx: &mut Context<Self>) {
         let on_screen = match self.page {
             Page::Overview => self.overview.read(cx).students_on_screen(),
+            Page::Evaluations => self.evaluations.read(cx).students_on_screen(),
+            Page::Student => self.student.read(cx).student().map(|id| vec![id]),
             Page::Students => {
                 let table = self.students.read(cx).table();
                 table.read(cx).students_on_screen()
@@ -345,7 +415,12 @@ impl Shell {
                     .child("coach dashboard"),
             );
         let item = |page: Page, cx: &mut Context<Self>| {
-            menu_item(page.title(), page.icon(), page == self.page)
+            let active = if self.page == Page::Student {
+                self.came_from
+            } else {
+                self.page
+            };
+            menu_item(page.title(), page.icon(), page == active)
                 .on_click(cx.listener(move |this, _, _, cx| this.open(page, cx)))
         };
         let arrow = if self.is_management_open {
@@ -366,6 +441,10 @@ impl Shell {
         });
         let overview = item(Page::Overview, cx);
         let settings = item(Page::Settings, cx);
+        let count = self.evaluations.read(cx).count();
+        let evaluations = item(Page::Evaluations, cx).when(count > 0, |item| {
+            item.child(div().flex_1()).child(counter(count))
+        });
         div()
             .w(px(260.))
             .h_full()
@@ -375,6 +454,7 @@ impl Shell {
             .bg(theme::sidebar())
             .child(wordmark)
             .child(overview)
+            .child(evaluations)
             .child(management)
             .children(pages)
             .child(settings)
@@ -394,7 +474,26 @@ impl Shell {
             .truncate()
             .text_size(px(size))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(title);
+            .map(|bar| {
+                if self.page != Page::Student {
+                    return bar.child(title);
+                }
+                let back = self.came_from;
+                let link = div()
+                    .id("back")
+                    .debug_selector(|| "terug".into())
+                    .flex_none()
+                    .cursor_pointer()
+                    .text_color(theme::text_muted())
+                    .hover(|style| style.underline())
+                    .child(back.title())
+                    .on_click(cx.listener(move |this, _, _, cx| this.open(back, cx)));
+                bar.flex()
+                    .gap(px(8.))
+                    .child(link)
+                    .child("›")
+                    .child(div().min_w_0().truncate().child(title))
+            });
         let avatar = div()
             .size(px(40.))
             .flex_none()
@@ -434,7 +533,8 @@ impl Shell {
             Page::Staff(_) => self.staff.read(cx).subpage(),
             Page::Columns => self.columns.read(cx).subpage(),
             Page::ChoiceLists => self.choice_lists.read(cx).subpage(),
-            Page::Overview | Page::Settings => return title.into(),
+            Page::Student => return self.student.read(cx).title(),
+            Page::Overview | Page::Evaluations | Page::Settings => return title.into(),
         };
         let path = ["Beheer", title].into_iter();
         let path: Vec<_> = path.chain(subpage).collect();
@@ -500,6 +600,23 @@ impl Shell {
                 }))
             })
     }
+}
+
+/// The number behind a menu item.
+fn counter(count: usize) -> Div {
+    let selector = format!("{count} te beoordelen");
+    div()
+        .debug_selector(|| selector)
+        .min_w(px(22.))
+        .px(px(7.))
+        .flex()
+        .justify_center()
+        .rounded_full()
+        .bg(theme::accent())
+        .text_color(theme::card())
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(count.to_string())
 }
 
 fn menu_item(name: &'static str, picture: Icon, is_active: bool) -> Stateful<Div> {
@@ -581,6 +698,8 @@ impl Render for Shell {
         let button_width = if is_wide { px(260.) } else { px(200.) };
         let page = match self.page {
             Page::Overview => self.overview.clone().into_any_element(),
+            Page::Evaluations => self.evaluations.clone().into_any_element(),
+            Page::Student => self.student.clone().into_any_element(),
             Page::Students => self.students.clone().into_any_element(),
             Page::Management(_) => self.management.clone().into_any_element(),
             Page::Staff(_) => self.staff.clone().into_any_element(),

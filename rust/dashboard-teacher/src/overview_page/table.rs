@@ -2,18 +2,15 @@
 
 use std::ops::Range;
 
-use domain::{
-    Cell, CellColour, Column, Filters, LEF, Overview, SortKey, StudentRow, StudentTable, Who,
-};
+use domain::{Column, Filters, LEF, Overview, SortKey, StudentRow, StudentTable, Who};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, Axis, Context, Div, FontWeight, Pixels, Stateful, Window, div, px, uniform_list,
 };
-use ui::theme::{self, Label};
-use ui::{Icon, Scrollbar, icon, tooltip};
+use ui::{Icon, Scrollbar, icon, theme, tooltip};
 
-use super::toolbar::colours;
-use super::{Line, OverviewPage};
+use super::{Line, OverviewPage, TableEvent};
+use crate::evaluation_parts::{level_cell, tag};
 
 const LINE: Pixels = px(36.);
 const NAME: f32 = 260.;
@@ -75,57 +72,6 @@ pub(super) fn line() -> Div {
         .items_center()
         .border_t_1()
         .border_color(theme::border())
-}
-
-fn tag(text: impl Into<gpui::SharedString>, colours: Label) -> Div {
-    div()
-        .flex_none()
-        .px(px(7.))
-        .rounded_full()
-        .bg(colours.background)
-        .text_color(colours.text)
-        .text_size(px(11.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(text.into())
-}
-
-/// "2026-10-27" becomes "27-10-2026".
-fn shown_date(date: &str) -> String {
-    let day = date.get(..10).and_then(|day| {
-        let day: jiff::civil::Date = day.parse().ok()?;
-        Some(day.strftime("%d-%m-%Y").to_string())
-    });
-    match day {
-        Some(day) => day,
-        None if date.is_empty() => "datum onbekend".into(),
-        None => date.into(),
-    }
-}
-
-/// Spec 001, F9.
-fn details(cell: &Cell) -> Vec<String> {
-    let evaluations = cell.evaluations.iter().map(|evaluation| {
-        let date = shown_date(&evaluation.date);
-        let assessor = evaluation.assessor.as_deref().unwrap_or("onbekend");
-        format!("Niveau {} · {date} · {assessor}", evaluation.level)
-    });
-    let pending = cell.pending.iter().map(|pending| {
-        let title = pending.title.as_deref().filter(|title| !title.is_empty());
-        format!(
-            "? {} · {} {}",
-            title.unwrap_or("Evaluatieverzoek"),
-            pending.submitted_to(),
-            shown_date(&pending.date),
-        )
-    });
-    let lines: Vec<String> = evaluations.chain(pending).collect();
-    if lines.is_empty() {
-        return lines;
-    }
-    [cell.skill.name.to_string()]
-        .into_iter()
-        .chain(lines)
-        .collect()
 }
 
 impl OverviewPage {
@@ -357,16 +303,22 @@ impl OverviewPage {
         sub.extend(row.semester.map(|semester| format!("Sem {semester}")));
         let role = row.squad_role.as_ref();
         let has_assessment = !row.progress.full_assessments.is_empty();
+        let (id, link) = (row.id, format!("naam {}", row.name));
         let name = name_cell()
             .flex()
             .items_center()
             .gap(px(8.))
             .child(
                 div()
+                    .id(("name", place))
+                    .debug_selector(|| link)
                     .min_w_0()
                     .truncate()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(row.name.clone()),
+                    .cursor_pointer()
+                    .hover(|style| style.underline())
+                    .child(row.name.clone())
+                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(TableEvent::Open(id)))),
             )
             .children(role.map(|role| tag(role.code.clone(), theme::role())))
             .when(has_assessment, |name| {
@@ -380,7 +332,11 @@ impl OverviewPage {
                     .child(sub.join(" · ")),
             );
         let cells = row.progress.cells.iter().enumerate();
-        let cells = cells.map(|(skill, cell)| skill_cell().child(self.level(place, skill, cell)));
+        let cells = cells.map(|(skill, cell)| {
+            let id = place * LEF.len() + skill;
+            let selector = format!("cel {place} {}", cell.skill.code);
+            skill_cell().child(level_cell(id, selector, cell, &self.colours_off))
+        });
         let columns = self.columns.iter().map(|column| {
             let cell = column_cell(*column, self.table);
             if let Some(offer) = self.offer(place, row, *column, cx) {
@@ -407,60 +363,6 @@ impl OverviewPage {
             .children(cells)
             .children(columns)
             .child(hide_button(place, row, cx))
-    }
-
-    /// Spec 001, F6, F7, F9.
-    fn level(&self, line: usize, skill: usize, cell: &Cell) -> Stateful<Div> {
-        let kind = match (&cell.pending, cell.colour()) {
-            (Some(pending), _) if pending.to_me => "pending",
-            (Some(_), _) => "pending_other",
-            (None, CellColour::None) => "n0",
-            (None, CellColour::One) => "n1",
-            (None, CellColour::TwoOrMore) => "n2",
-            (None, CellColour::Grey | CellColour::NoAccess) => "",
-        };
-        let (mut colour, mut mark) = colours(kind);
-        if self.has_colour_off(kind) {
-            colour = theme::plain();
-            mark = colour.text;
-        }
-        let text = cell.text();
-        // Only the "?" has a colour of its own.
-        let (levels, has_mark) = match text.strip_suffix('?') {
-            Some(levels) if cell.pending.is_some() => (levels.to_string(), true),
-            _ => (text, false),
-        };
-        let selector = format!("cel {line} {}", cell.skill.code);
-        let label = div()
-            .id(("cell", line * LEF.len() + skill))
-            .debug_selector(|| selector)
-            .min_w(px(38.))
-            .h(px(24.))
-            .px(px(5.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(6.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(colour.text)
-            .child(levels)
-            .when(has_mark, |label| {
-                label.child(
-                    div()
-                        .text_color(mark)
-                        .font_weight(FontWeight::EXTRA_BOLD)
-                        .child("?"),
-                )
-            });
-        let label = if cell.colour() == CellColour::NoAccess {
-            label
-                .font_weight(FontWeight::NORMAL)
-                .text_color(theme::text_faint())
-        } else {
-            label.bg(colour.background)
-        };
-        let details = details(cell);
-        label.when(!details.is_empty(), |label| label.tooltip(tooltip(details)))
     }
 
     pub(super) fn footer(&self, overview: &Overview) -> Div {

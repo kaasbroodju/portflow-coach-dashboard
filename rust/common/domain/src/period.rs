@@ -19,6 +19,32 @@ pub(crate) fn day(text: &str) -> Option<Date> {
     text.get(..10)?.parse().ok()
 }
 
+/// "7-10-2026"
+pub fn date_text(day: Date) -> String {
+    day.strftime("%-d-%-m-%Y").to_string()
+}
+
+const MONTHS: [&str; 12] = [
+    "januari",
+    "februari",
+    "maart",
+    "april",
+    "mei",
+    "juni",
+    "juli",
+    "augustus",
+    "september",
+    "oktober",
+    "november",
+    "december",
+];
+
+/// "7 oktober 2026"
+fn long_date(day: Date) -> String {
+    let month = MONTHS[usize::from(day.month().unsigned_abs()) - 1];
+    format!("{} {month} {}", day.day(), day.year())
+}
+
 /// A date as people type it: "01-09-2026".
 pub(crate) fn typed_day(text: &str) -> Option<Date> {
     let text = text.trim();
@@ -71,6 +97,11 @@ impl Period {
         }
     }
 
+    /// "1 september 2026 – 31 januari 2027"
+    pub fn text(self) -> String {
+        format!("{} – {}", long_date(self.start), long_date(self.end))
+    }
+
     /// An evaluation without a date that can be read counts.
     pub fn contains(self, date: &str) -> bool {
         day(date).is_none_or(|day| self.start <= day && day <= self.end)
@@ -110,6 +141,12 @@ mod tests {
             Period { start, end }
         );
         assert_eq!(own(Some("februari"), Some("31-01-2027")), PERIOD);
+    }
+
+    #[test]
+    fn shown_to_the_user() {
+        assert_eq!(PERIOD.text(), "1 september 2026 – 31 januari 2027");
+        assert_eq!(date_text(date(2026, 10, 7)), "7-10-2026");
     }
 
     #[test]

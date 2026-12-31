@@ -9,6 +9,7 @@ mod overview;
 mod own_columns;
 mod period;
 mod progress;
+mod requests;
 mod skills;
 mod staff;
 mod student_details;
@@ -36,10 +37,15 @@ pub use own_columns::{
     ChoiceList, ChoiceListKind, ColumnDetails, ColumnKind, ColumnStore, CustomColumn, CustomValue,
     Direction, ListedChoice, ListedColumn, check_column, choice_counts, column_counts,
 };
-pub use period::Period;
+pub use period::{Period, date_text};
 pub use progress::{
-    Assessment, Cell, CellColour, Evaluation, Kind, NotCounted, PendingEvaluation, Progress, Rules,
-    Signal, Student, full_assessment_requests,
+    AssessedRequest, AssessedSkill, Assessment, Block, BlockKind, Cell, CellColour, Evaluation,
+    Kind, NotCounted, PendingEvaluation, Progress, Rules, SelfAssessed, SelfAssessment, Signal,
+    Student, Week, full_assessment_requests, weeks,
+};
+pub use requests::{
+    EvaluationStore, NoSkills, OpenRequest, RequestLine, Requester, RequestsToMe, StudentPage,
+    colleague_requests, open_requests,
 };
 pub use skills::{Category, LEF, Skill, skill_of_goal};
 pub use staff::{Assessor, MemberDetails, Role, Staff, StaffMember, StaffStore, names_from_lines};

@@ -486,3 +486,183 @@ fn tells_who_it_waits_for() {
     assert_eq!(text(&other, None, &[]), "ingediend bij een collega");
     assert_eq!(text(&mine, None, &[" "]), "ingediend bij jou");
 }
+
+// Translated from tests/test_student_page.py and test_self_assessment.py.
+
+const USER: &str = "Marieke Ploeg";
+
+fn rules<'a>() -> Rules<'a> {
+    Rules::new(&LEF, PERIOD, ["Oud Student"], None, Some(USER))
+}
+
+/// An assessment of a skill in a request.
+fn answer(skill: &str, level: &str, date: &str, request: i64, title: &str) -> Evaluation {
+    Evaluation {
+        request_id: Some(request),
+        request_title: Some(title.into()),
+        ..assessed(skill, level, date)
+    }
+}
+
+fn blocks(weeks: &[Week], number: usize) -> Vec<&str> {
+    let blocks = weeks[number - 1].blocks.iter();
+    blocks.map(|block| &*block.label).collect()
+}
+
+#[test]
+fn a_block_per_evaluation_in_the_week_of_handing_in() {
+    let progress = progress_of(
+        STUDENT,
+        &[
+            handed_in("OC", "2026-09-22", 7, "Verzoek"),
+            answer("OC", "1", "2026-10-01", 7, "Verzoek"),
+            handed_in("BD", "2026-10-07", 8, "BD eerste keer"),
+        ],
+    );
+    let weeks = weeks(&progress, PERIOD);
+    assert_eq!((weeks.len(), weeks[0].monday), (22, date(2026, 8, 31)));
+    assert_eq!(blocks(&weeks, 4), ["OC 1"], "the week of 21 September");
+    assert_eq!(blocks(&weeks, 6), ["BD ?"], "the week of 5 October");
+    assert_eq!(
+        weeks[3].blocks[0].details,
+        "Overzicht creëren: niveau 1, ingediend 22-9-2026, beoordeeld 1-10-2026 door Joost Hendriks"
+    );
+    assert_eq!(
+        weeks[5].blocks[0].details,
+        "Boodschap delen: ingediend bij jou 7-10-2026, nog niet beoordeeld (BD eerste keer)"
+    );
+}
+
+#[test]
+fn what_is_achieved_lies_below_what_is_open() {
+    let to_me = HashSet::from([4]);
+    let rules = Rules::new(&LEF, PERIOD, [], Some(&to_me), None);
+    let progress = rules.progress(
+        STUDENT,
+        &[
+            handed_in("OC", "2026-10-02", 4, ""),
+            handed_in("KO", "2026-10-02", 3, ""),
+            assessed("RE", "2", "2026-10-01"),
+            assessed("PL", "2", "2026-10-01"),
+        ],
+    );
+    let weeks = weeks(&progress, PERIOD);
+    assert_eq!(blocks(&weeks, 5), ["PL 2", "RE 2", "KO ?", "OC ?"]);
+}
+
+#[test]
+fn no_weeks_when_the_period_ends_before_it_starts() {
+    let period = Period {
+        start: PERIOD.end,
+        end: PERIOD.start,
+    };
+    assert!(weeks(&progress_of(STUDENT, &[]), period).is_empty());
+}
+
+#[test]
+fn assessed_requests_with_levels_who_and_dates() {
+    let requests = rules().assessed_requests(
+        STUDENT,
+        &[
+            handed_in("PL", "2026-11-12", 70, "Plannen 2"),
+            by(USER, answer("PL", "2", "2026-11-20", 70, "Plannen 2")),
+            handed_in("OC", "2026-11-03", 60, "OC en KO"),
+            answer("OC", "1", "2026-11-10", 60, "OC en KO"),
+            answer("KO", "1", "2026-11-10", 60, "OC en KO"),
+        ],
+    );
+    let ids: Vec<i64> = requests.iter().map(|request| request.request_id).collect();
+    assert_eq!(ids, [70, 60], "the newest first");
+    assert_eq!(
+        (requests[0].is_by_me(), requests[1].is_by_me()),
+        (true, false)
+    );
+    let older = &requests[1];
+    let skills = older.skills.iter();
+    let levels = skills.map(|skill| (skill.skill.code, skill.level.as_deref()));
+    let levels: Vec<_> = levels.collect();
+    assert_eq!(levels, [("OC", Some("1")), ("KO", Some("1"))]);
+    assert_eq!(older.assessed, date(2026, 11, 10));
+    assert_eq!(older.submitted, Some(date(2026, 11, 3)));
+    assert_eq!(older.assessors(), ["Joost Hendriks"]);
+}
+
+#[test]
+fn an_assessment_that_does_not_count_says_so() {
+    let without_level = Evaluation {
+        level: None,
+        ..answer("FO", "", "2026-11-12", 52, "Zonder niveau")
+    };
+    let requests = rules().assessed_requests(
+        STUDENT,
+        &[
+            answer("PL", "1", "2026-06-10", 50, "Oud"),
+            by("Oud Student", answer("SW", "2", "2026-11-11", 51, "")),
+            without_level,
+            with_status("not_scored", answer("BD", "2", "2026-11-13", 53, "")),
+        ],
+    );
+    let shown = requests
+        .iter()
+        .map(|request| (request.request_id, &request.skills[0]));
+    let shown: Vec<_> = shown
+        .map(|(id, skill)| (id, skill.level.as_deref(), skill.counts))
+        .collect();
+    assert_eq!(shown, [(53, Some("2"), false), (52, None, false)]);
+    assert_eq!(requests[0].title, "Evaluatieverzoek");
+}
+
+const CHOSEN: [&str; 10] = ["2", "2", "2", "1", "2", "1", "1", "1", "1", "1"];
+
+/// A self-assessment of all ten skills.
+fn self_assessment(request: i64, date: &str) -> Vec<Evaluation> {
+    let skills = LEF.iter().zip(CHOSEN);
+    skills
+        .map(|(skill, level)| Evaluation {
+            level: Some(level.into()),
+            ..handed_in(skill.code, date, request, "Zelfassessment semester 3")
+        })
+        .collect()
+}
+
+#[test]
+fn the_self_assessment_with_both_levels() {
+    let mut evaluations = self_assessment(90, "2026-12-01");
+    let rules = rules();
+    let open = rules.self_assessment(STUDENT, &evaluations).unwrap();
+    assert!(open.skills.iter().all(|skill| skill.given.is_none()));
+    let chosen: Vec<String> = open.skills.iter().map(SelfAssessed::text).collect();
+    assert_eq!(chosen, CHOSEN);
+
+    let assess =
+        |level: &'static str| move |skill: &Skill| answer(skill.code, level, "2026-12-10", 90, "");
+    evaluations.extend(LEF.iter().map(assess("1")));
+    let assessed = rules.self_assessment(STUDENT, &evaluations).unwrap();
+    assert_eq!(assessed.submitted_text(), "ingediend 1-12-2026");
+    let (plan, share) = (&assessed.skills[4], &assessed.skills[5]);
+    assert_eq!((&*plan.text(), plan.differs()), ("2 → 1", true));
+    assert_eq!((&*share.text(), share.differs()), ("1 → 1", false));
+    assert_eq!(
+        plan.details(),
+        "Plannen: student koos niveau 2, Joost Hendriks gaf niveau 1"
+    );
+    // In the list it is one line, without "telt niet mee" (spec 059, F2).
+    let [request] = &rules.assessed_requests(STUDENT, &evaluations)[..] else {
+        panic!("one request");
+    };
+    assert!(request.is_full_assessment && request.skills.iter().all(|skill| skill.counts));
+}
+
+#[test]
+fn only_the_newest_self_assessment_of_the_period() {
+    let rules = rules();
+    let mut evaluations = self_assessment(80, "2026-06-20");
+    assert_eq!(rules.self_assessment(STUDENT, &evaluations), None);
+    evaluations.extend(self_assessment(92, "2027-01-10"));
+    evaluations.extend(self_assessment(91, "2026-12-01"));
+    // Not from an excluded assessor.
+    evaluations.push(by("Oud Student", answer("PL", "1", "2027-01-11", 92, "")));
+    let newest = rules.self_assessment(STUDENT, &evaluations).unwrap();
+    assert_eq!(newest.request_id, 92);
+    assert_eq!(newest.skills[4].given, None);
+}

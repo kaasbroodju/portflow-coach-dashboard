@@ -153,6 +153,37 @@ pub fn category(category: domain::Category) -> Rgba {
     }
 }
 
+/// The block of an evaluation, in the weeks of a student.
+pub fn achieved_block(category: domain::Category) -> Rgba {
+    match category {
+        domain::Category::Product => rgb(0xc3cbdc),
+        domain::Category::Social => rgb(0xcdd6bf),
+        domain::Category::Personal => rgb(0xe3c7b3),
+    }
+}
+
+pub fn with_me_block() -> Rgba {
+    rgb(0x849bc7)
+}
+
+pub fn with_colleague_block() -> Rgba {
+    rgb(0xa58dcb)
+}
+
+/// The code of a skill (spec 062, F1).
+pub fn skill_code(category: domain::Category) -> Label {
+    match category {
+        domain::Category::Product => label(0xe1e5ee, 0x3d4a68),
+        domain::Category::Social => label(0xe6eadf, 0x4a5636),
+        domain::Category::Personal => label(0xf2e5da, 0x74482b),
+    }
+}
+
+/// The level that the assessor gave is not the one that the student chose.
+pub fn different_level() -> Label {
+    label(0xf7e7e1, 0x8e4a37)
+}
+
 /// The background and the text of a label.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Label {
