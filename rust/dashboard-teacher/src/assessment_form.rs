@@ -118,6 +118,10 @@ impl AssessmentForm {
         }
     }
 
+    pub fn draft(&self) -> &Draft {
+        &self.draft
+    }
+
     /// Also called when only the cursor moved.
     fn changed(&mut self, cx: &mut Context<Self>) {
         let draft = self.filled_in(cx);
@@ -295,7 +299,8 @@ fn level_row(code: &'static str, level: u8, is_chosen: bool) -> Stateful<Div> {
 
 impl Render for AssessmentForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let hint = "Een concept op deze laptop; je student ziet het nog niet.";
+        let hint = "Een concept op deze laptop. Onderaan zet je het in Portflow: als concept, om \
+                    verder te bewerken, of definitief ingediend.";
         let no_skills = self.request.no_skills.map(|reason| {
             muted(reason.text())
                 .id("no-skills")

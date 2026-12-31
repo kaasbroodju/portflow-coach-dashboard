@@ -142,7 +142,17 @@ impl LoginBrowser for FakeBrowser {
         }
         outcome
     }
-    fn idle(&self) {}
+    fn open_review(&self, request: &CaptureRequest, ids: PortflowIds) -> Result<(), LoginError> {
+        assert!(matches!(request.window, Window::Kept { show: true, .. }));
+        self.calls.lock().unwrap().push("review");
+        if ids.invitation == 555 {
+            return Ok(());
+        }
+        Err(LoginError::new(LoginErrorKind::Other, "Het lukte niet."))
+    }
+    fn idle(&self) -> bool {
+        false
+    }
     fn close(&self) {
         self.calls.lock().unwrap().push("close");
     }
@@ -695,4 +705,23 @@ fn status_never_contains_token() {
         .paste_token(token.expose(), Some(PORTFOLIO))
         .unwrap();
     assert!(!format!("{:?}", setup.connection.status()).contains(token.expose()));
+}
+
+#[test]
+fn a_review_opens_in_the_login_browser() {
+    let setup = Setup::new();
+    let ids = |invitation| PortflowIds {
+        invitation,
+        portfolio: 101,
+    };
+    let opened = setup.connection.open_review(ids(555));
+    assert_eq!(
+        opened.unwrap(),
+        "Portflow is geopend in het Chrome-venster."
+    );
+    let opened = setup.connection.open_review(ids(1));
+    assert_eq!(opened.unwrap_err(), "Het lukte niet.");
+    setup.browser.installed.lock().unwrap().clear();
+    let opened = setup.connection.open_review(ids(555));
+    assert!(opened.unwrap_err().contains("Geen browser gevonden"));
 }

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use domain::Token;
+use domain::{PortflowIds, Token};
 
 use kept::Kept;
 use page::Session;
@@ -150,8 +150,11 @@ pub trait LoginBrowser: Send + Sync {
     fn installed(&self) -> Vec<Browser>;
     /// Opens the browser on Portflow and waits until it has a token.
     fn capture(&self, request: &CaptureRequest) -> Result<Captured, LoginError>;
-    /// Now and then, while there is nothing to do.
-    fn idle(&self);
+    /// Shows a review in the browser that stays open. `request.window` is `Kept`, and shown.
+    fn open_review(&self, request: &CaptureRequest, ids: PortflowIds) -> Result<(), LoginError>;
+    /// Now and then, while there is nothing to do. Tells whether the user may be working in a
+    /// review.
+    fn idle(&self) -> bool;
     /// Closes the browser that stayed open, if any.
     fn close(&self);
 }
@@ -171,15 +174,18 @@ impl LoginBrowser for InstalledBrowsers {
     }
 
     fn capture(&self, request: &CaptureRequest) -> Result<Captured, LoginError> {
-        let Some(program) = installed::program(request.browser) else {
-            let message = choose(Some(request.browser.id()), &[]).unwrap_err();
-            return Err(LoginError::new(LoginErrorKind::BrowserMissing, message));
-        };
+        let program = installed_program(request)?;
         capture_with(&self.kept, &program, &[], request)
     }
 
-    fn idle(&self) {
-        self.kept.catch_up();
+    fn open_review(&self, request: &CaptureRequest, ids: PortflowIds) -> Result<(), LoginError> {
+        let program = installed_program(request)?;
+        let start = || start(&program, &[], request);
+        self.kept.open_review(request, ids, start)
+    }
+
+    fn idle(&self) -> bool {
+        self.kept.catch_up()
     }
 
     fn close(&self) {
@@ -187,19 +193,32 @@ impl LoginBrowser for InstalledBrowsers {
     }
 }
 
+fn installed_program(request: &CaptureRequest) -> Result<PathBuf, LoginError> {
+    installed::program(request.browser).ok_or_else(|| {
+        let message = choose(Some(request.browser.id()), &[]).unwrap_err();
+        LoginError::new(LoginErrorKind::BrowserMissing, message)
+    })
+}
+
 /// `extra` holds arguments for Chrome and Edge, or preferences for Firefox.
+fn start(
+    program: &Path,
+    extra: &[&str],
+    request: &CaptureRequest,
+) -> Result<Box<dyn Session>, LoginError> {
+    Ok(match request.browser {
+        Browser::Chrome | Browser::Edge => Box::new(chromium::start(program, extra, request)?),
+        Browser::Firefox => Box::new(firefox::start(program, extra, request)?),
+    })
+}
+
 fn capture_with(
     kept: &Kept,
     program: &Path,
     extra: &[&str],
     request: &CaptureRequest,
 ) -> Result<Captured, LoginError> {
-    let start = || -> Result<Box<dyn Session>, LoginError> {
-        Ok(match request.browser {
-            Browser::Chrome | Browser::Edge => Box::new(chromium::start(program, extra, request)?),
-            Browser::Firefox => Box::new(firefox::start(program, extra, request)?),
-        })
-    };
+    let start = || start(program, extra, request);
     if matches!(request.window, Window::Kept { .. }) {
         return kept.capture(request, start);
     }

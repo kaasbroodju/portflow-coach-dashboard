@@ -5,7 +5,9 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use async_channel::Receiver;
-use domain::{LEF, PortflowAccount, PortflowEvidence, PortflowStudents, StoreError};
+use domain::{
+    LEF, PortflowAccount, PortflowEvidence, PortflowReviews, PortflowStudents, StoreError,
+};
 use gpui::App;
 use jiff::Timestamp;
 use local_repository::{Database, FileFolder};
@@ -30,9 +32,21 @@ pub fn data_folder() -> PathBuf {
     )
 }
 
+/// Everything that the dashboard asks from Portflow.
+pub(crate) trait PortflowParts:
+    PortflowAccount + PortflowEvidence + PortflowReviews + PortflowStudents
+{
+}
+
+impl<T: PortflowAccount + PortflowEvidence + PortflowReviews + PortflowStudents> PortflowParts
+    for T
+{
+}
+
 pub struct Dashboard {
     pub(crate) store: Arc<Database>,
     pub(crate) portflow: Arc<dyn PortflowStudents>,
+    pub(crate) reviews: Arc<dyn PortflowReviews>,
     pub(crate) connection: Connection,
     pub(crate) fetcher: Fetcher,
     pub(crate) reader: EvidenceReader,
@@ -55,7 +69,7 @@ impl Dashboard {
 
     pub(crate) fn with(
         data: &Path,
-        portflow: Arc<impl PortflowAccount + PortflowEvidence + PortflowStudents + 'static>,
+        portflow: Arc<impl PortflowParts + 'static>,
         browser: Arc<dyn LoginBrowser>,
         spawn: impl Fn(Work) + Clone + Send + Sync + 'static,
     ) -> Result<Self, StoreError> {
@@ -105,6 +119,7 @@ impl Dashboard {
         });
         Ok(Self {
             store,
+            reviews: portflow.clone(),
             portflow,
             connection,
             fetcher,

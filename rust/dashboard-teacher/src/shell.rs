@@ -23,6 +23,7 @@ use crate::management_page::{self, ManagementPage};
 use crate::overview_page::{OverviewPage, TableEvent, automatic_scope};
 use crate::parts::{ListChanged, OpenStudent};
 use crate::reading_panel::{Read, ReadingPanel};
+use crate::review_sending::SendParts;
 use crate::settings_page::{PeriodChanged, SettingsPage};
 use crate::staff_page::{self, StaffPage};
 use crate::student_page::{EditStudent, StudentPage};
@@ -143,6 +144,7 @@ impl Shell {
             store,
             portflow,
             connection,
+            reviews,
             fetcher,
             reader,
             changes,
@@ -283,7 +285,14 @@ impl Shell {
             reader,
             large: large.clone(),
         };
-        let evaluation = cx.new(|_| EvaluationPage::new(evidence.clone()));
+        let sending = SendParts::new(
+            reviews,
+            &evidence.reader,
+            store.clone(),
+            connection.clone(),
+            fetcher.clone(),
+        );
+        let evaluation = cx.new(|_| EvaluationPage::new(evidence.clone(), sending));
         cx.observe(&evaluation, |_, _, cx| cx.notify()).detach();
         // The top bar shows which part of the page is open.
         cx.observe(&management, |_, _, cx| cx.notify()).detach();
@@ -384,6 +393,11 @@ impl Shell {
 
     /// What is on top of the page, one thing at a time.
     fn close_top(&mut self, cx: &mut Context<Self>) {
+        if self.page == Page::Evaluation
+            && self.evaluation.update(cx, EvaluationPage::close_question)
+        {
+            return;
+        }
         if !self.large.update(cx, LargeFile::close) {
             self.reading.update(cx, ReadingPanel::close);
         }

@@ -75,6 +75,18 @@ fn bearer_token_only_from_portflow_hosts() {
     assert_eq!(token("https://drieam.app/", "Bearer "), None);
 }
 
+#[test]
+fn a_submission_is_recognised() {
+    let api = "https://portfolio.drieam.app/api/v1/portfolios/101/progress-review/reviews";
+    let is_submission = |url: String, status: u16| page::is_submission(&url, &json!(status));
+    assert!(is_submission(format!("{api}/900/submit"), 204));
+    assert!(is_submission(format!("{api}/900/submit?x=1"), 200));
+    assert!(!is_submission(format!("{api}/900/submit"), 422));
+    assert!(!is_submission(format!("{api}/900"), 200));
+    let other = "https://example.org/progress-review/reviews/900/submit";
+    assert!(!is_submission(other.into(), 200));
+}
+
 // A made-up browser ----------------------------------------------------------
 
 type Answer = fn(&Value, &mut VecDeque<Value>) -> Value;

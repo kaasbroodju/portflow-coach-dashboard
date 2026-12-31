@@ -14,6 +14,7 @@ mod own_columns;
 mod period;
 mod progress;
 mod requests;
+mod review;
 mod rich_text;
 mod skills;
 mod staff;
@@ -66,6 +67,10 @@ pub use progress::{
 pub use requests::{
     EvaluationStore, NoSkills, OpenRequest, RequestLine, Requester, RequestsToMe, StudentPage,
     colleague_requests, open_requests,
+};
+pub use review::{
+    Criterion, CriterionEvaluation, Field, InPortflow, LevelId, NewContent, OwnReview, Plan,
+    PortflowReviews, ReviewError, SendSummary, SummaryRow, to_html,
 };
 pub use rich_text::{Span, TextBlock, has_text, mentions, rich_text};
 pub use skills::{Category, LEF, Skill, skill_of_goal};

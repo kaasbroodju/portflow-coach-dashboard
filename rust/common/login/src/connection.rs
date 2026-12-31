@@ -12,7 +12,8 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use domain::{
-    ConnectionStore, Ownership, PortflowAccount, Session, StoreError, Token, TokenCheck, initials,
+    ConnectionStore, Ownership, PortflowAccount, PortflowIds, Session, StoreError, Token,
+    TokenCheck, initials,
 };
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -26,6 +27,7 @@ const REFRESH_BEFORE: SignedDuration = SignedDuration::from_hours(1); // F7
 const RETRY_INTERVAL: SignedDuration = SignedDuration::from_mins(15); // F9
 const VISIBLE_TIMEOUT: Duration = Duration::from_secs(300); // F4
 const HEADLESS_TIMEOUT: Duration = Duration::from_secs(60); // F7
+const FOLLOW_EVERY: Duration = Duration::from_secs(1);
 const DEFAULT_CANVAS_URL: &str = "https://canvas.hu.nl/accounts/1/external_tools/1134";
 const UNREACHABLE: &str = "Portflow is niet bereikbaar. Controleer je internetverbinding.";
 
@@ -258,6 +260,38 @@ impl Connection {
         }
     }
 
+    /// Shows a review of the user in the login browser (spec 074, F7, F8). Gives what to tell the
+    /// user, also in the error. Takes a while, so not for the thread of the window.
+    pub fn open_review(&self, ids: PortflowIds) -> Result<String, String> {
+        if !self.shared().busy {
+            self.0.cancel.store(false, Ordering::SeqCst);
+        }
+        let window = Window::Kept {
+            show: true,
+            may_show: true,
+            old_token: None,
+            on_show: &|| (),
+        };
+        let browser = &self.0.parts.browser;
+        self.with_request(window, |request| {
+            browser.open_review(request, ids)?;
+            let name = request.browser.name();
+            Ok(format!("Portflow is geopend in het {name}-venster."))
+        })
+        .inspect(|_| self.follow_review())
+        .map_err(|error| error.message)
+    }
+
+    /// Until the user submitted it or closed the window.
+    fn follow_review(&self) {
+        let this = self.clone();
+        (self.0.parts.spawn)(Box::new(move || {
+            while this.0.parts.browser.idle() {
+                std::thread::sleep(FOLLOW_EVERY);
+            }
+        }));
+    }
+
     /// The reserve route (F5). The error is a message for the user.
     pub fn paste_token(&self, token: &str, portfolio_id: Option<&str>) -> Result<(), String> {
         let token = Token::new(token.trim());
@@ -411,6 +445,12 @@ impl Connection {
         }
         (self.0.parts.on_change)();
         Ok(())
+    }
+
+    /// The page of Canvas that opens Portflow.
+    pub fn canvas_url(&self) -> String {
+        self.setting(setting::CANVAS_URL)
+            .unwrap_or_else(|| DEFAULT_CANVAS_URL.into())
     }
 
     /// Only for requests to Portflow.
@@ -585,14 +625,20 @@ impl Connection {
     }
 
     fn capture(&self, window: Window) -> Result<Captured, LoginError> {
+        self.with_request(window, |request| self.0.parts.browser.capture(request))
+    }
+
+    fn with_request<T>(
+        &self,
+        window: Window,
+        work: impl FnOnce(&CaptureRequest) -> Result<T, LoginError>,
+    ) -> Result<T, LoginError> {
         let browser = self
             .browser()
             .map_err(|message| LoginError::new(LoginErrorKind::BrowserMissing, message))?;
         let portflow = &self.0.parts.portflow;
-        self.0.parts.browser.capture(&CaptureRequest {
-            canvas_url: self
-                .setting(setting::CANVAS_URL)
-                .unwrap_or_else(|| DEFAULT_CANVAS_URL.into()),
+        work(&CaptureRequest {
+            canvas_url: self.canvas_url(),
             browser,
             profile: self.profile(browser),
             window,

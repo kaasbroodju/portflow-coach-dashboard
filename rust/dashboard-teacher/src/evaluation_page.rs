@@ -19,6 +19,7 @@ use crate::assessment_form::AssessmentForm;
 use crate::evaluation_parts::{assessor_text, bubble, claimed_text, skill_code};
 use crate::evidence_view::{Chosen, EvidenceParts, EvidenceView};
 use crate::parts::{Loading, OpenStudent, card, heading, muted, problem_line};
+use crate::review_sending::{ReviewSending, ReviewSent, SendParts};
 use crate::student_page::fetch_evidence;
 
 /// The share of the left part, in percent.
@@ -50,12 +51,13 @@ struct Divider;
 
 pub struct EvaluationPage {
     parts: EvidenceParts,
+    sending: SendParts,
     id: Option<i64>,
     shown: Shown,
     tab: Tab,
     /// Fetched when their tab opens for the first time.
     evidence: HashMap<i64, Entity<EvidenceView>>,
-    form: Option<Entity<AssessmentForm>>,
+    form: Option<(Entity<AssessmentForm>, Entity<ReviewSending>)>,
     split: f32,
     is_split_saved: bool,
     loading: Loading,
@@ -75,10 +77,11 @@ fn saved_split(saved: Option<String>) -> f32 {
 }
 
 impl EvaluationPage {
-    pub fn new(parts: EvidenceParts) -> Self {
+    pub fn new(parts: EvidenceParts, sending: SendParts) -> Self {
         Self {
             split: saved_split(parts.store.setting(SPLIT)),
             parts,
+            sending,
             id: None,
             shown: Shown::Loading,
             tab: Tab::Explanation,
@@ -107,9 +110,15 @@ impl EvaluationPage {
 
     /// Before another page opens.
     pub fn leave(&mut self, cx: &mut Context<Self>) {
-        if let Some(form) = &self.form {
+        if let Some((form, _)) = &self.form {
             form.update(cx, AssessmentForm::save);
         }
+    }
+
+    /// Whether there was a question on top of the page.
+    pub fn close_question(&mut self, cx: &mut Context<Self>) -> bool {
+        let form = self.form.as_ref();
+        form.is_some_and(|(_, sending)| sending.update(cx, ReviewSending::close))
     }
 
     /// The student and the title, for the top bar.
@@ -176,10 +185,18 @@ impl EvaluationPage {
         let is_first = matches!(self.shown, Shown::Loading);
         if request.state == RequestState::ToFillIn {
             match &self.form {
-                Some(form) => form.update(cx, |form, cx| form.update_request(&request, cx)),
+                Some((form, sending)) => {
+                    form.update(cx, |form, cx| form.update_request(&request, cx));
+                    sending.update(cx, |sending, cx| sending.update_request(&request, cx));
+                }
                 None => {
                     let store = self.parts.store.clone();
-                    self.form = Some(cx.new(|cx| AssessmentForm::new(store, &request, cx)));
+                    let form = cx.new(|cx| AssessmentForm::new(store, &request, cx));
+                    let parts = self.sending.clone();
+                    let sending = cx.new(|_| ReviewSending::new(parts, &request, form.clone()));
+                    cx.subscribe(&sending, |this, _, _: &ReviewSent, cx| this.reload(cx))
+                        .detach();
+                    self.form = Some((form, sending));
                 }
             }
         } else {
@@ -351,7 +368,13 @@ impl EvaluationPage {
 
     fn right(&self, request: &Request) -> AnyElement {
         match &self.form {
-            Some(form) => form.clone().into_any_element(),
+            Some((form, sending)) => div()
+                .flex()
+                .flex_col()
+                .gap(px(20.))
+                .child(form.clone())
+                .child(sending.clone())
+                .into_any_element(),
             None => assessed(request).into_any_element(),
         }
     }

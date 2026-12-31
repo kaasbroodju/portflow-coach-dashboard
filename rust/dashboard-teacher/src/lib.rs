@@ -13,6 +13,7 @@ mod management_page;
 mod overview_page;
 mod parts;
 mod reading_panel;
+mod review_sending;
 mod settings_page;
 mod shell;
 mod staff_page;

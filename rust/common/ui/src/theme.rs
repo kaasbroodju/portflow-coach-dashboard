@@ -50,6 +50,15 @@ pub fn accent() -> Rgba {
     rgb(0xc17661)
 }
 
+/// The text on a button that cannot be undone.
+pub fn caution() -> Rgba {
+    rgb(0x9a4f3b)
+}
+
+pub fn caution_hover() -> Rgba {
+    rgb(0xfbf1ed)
+}
+
 pub fn primary() -> Rgba {
     rgb(0x223b33)
 }

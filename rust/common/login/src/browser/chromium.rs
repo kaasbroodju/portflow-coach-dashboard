@@ -9,11 +9,10 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use domain::Token;
 use serde_json::{Value, json};
 
 use super::client::{BrowserSocket, Client, Closed, Socket};
-use super::page::{self, PORTFOLIO_ID_JS, Session, bearer_token, is_portflow};
+use super::page::{self, Seen, Session, bearer_token, is_portflow, is_submission};
 use super::process::Process;
 use super::{CaptureRequest, LoginError, LoginErrorKind, Window};
 
@@ -199,7 +198,7 @@ impl<S: Socket> Chromium<S> {
 }
 
 impl<S: Socket> Session for Chromium<S> {
-    fn poll(&mut self) -> Result<Option<Token>, Closed> {
+    fn poll(&mut self) -> Result<Option<Seen>, Closed> {
         let Some(event) = self.client.next_event()? else {
             return Ok(None);
         };
@@ -234,10 +233,13 @@ impl<S: Socket> Session for Chromium<S> {
                 let request = &params["request"];
                 let headers = request["headers"].as_object().into_iter().flatten();
                 let headers = headers.filter_map(|(name, value)| Some((&**name, value.as_str()?)));
-                return Ok(bearer_token(
-                    request["url"].as_str().unwrap_or_default(),
-                    headers,
-                ));
+                let url = request["url"].as_str().unwrap_or_default();
+                return Ok(bearer_token(url, headers).map(Seen::Token));
+            }
+            "Network.responseReceived" => {
+                let response = &params["response"];
+                let url = response["url"].as_str().unwrap_or_default();
+                return Ok(is_submission(url, &response["status"]).then_some(Seen::Submitted));
             }
             _ => {}
         }
@@ -268,19 +270,16 @@ impl<S: Socket> Session for Chromium<S> {
         Ok(())
     }
 
-    fn portfolio_id(&mut self) -> Result<Option<String>, Closed> {
+    fn evaluate(&mut self, function: &str) -> Result<Option<String>, Closed> {
         // Another tab may show the portfolio of someone else.
-        let page = match self.temporary {
-            Some(_) => Some(self.page()?.session.clone()),
-            None => None,
-        };
+        let page = self.page()?.session.clone();
         for frame in &self.portflow_frames {
             let of_frame = self.page_of.get(&frame.session).map(String::as_str);
-            if page.is_some() && page.as_deref() != of_frame {
+            if of_frame != Some(&page) {
                 continue;
             }
             let call = json!({
-                "expression": format!("({PORTFOLIO_ID_JS})()"),
+                "expression": format!("({function})()"),
                 "contextId": frame.context,
                 "returnByValue": true,
             });
@@ -288,8 +287,8 @@ impl<S: Socket> Session for Chromium<S> {
                 .client
                 .command("Runtime.evaluate", call, Some(&frame.session))?;
             let answer = answer.unwrap_or_default();
-            if let Some(id) = answer["result"]["value"].as_str() {
-                return Ok(Some(id.into()));
+            if let Some(text) = answer["result"]["value"].as_str() {
+                return Ok(Some(text.into()));
             }
         }
         Ok(None)

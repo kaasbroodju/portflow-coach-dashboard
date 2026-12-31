@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use domain::{FetchError, Fetched, Token};
 use reqwest::blocking::Client;
-use reqwest::redirect::Policy;
+use reqwest::{Method, redirect::Policy};
 use serde_json::Value;
 
 const BASE_URL: &str = "https://portfolio.drieam.app/api/v1";
@@ -53,8 +53,25 @@ impl Portflow {
     }
 
     pub(crate) fn get(&self, path: &str, token: &Token) -> Answer {
+        self.send(Method::GET, path, token, None)
+    }
+
+    /// Once: what changes something in Portflow is never tried again by itself.
+    pub(crate) fn send(
+        &self,
+        method: Method,
+        path: &str,
+        token: &Token,
+        body: Option<&Value>,
+    ) -> Answer {
         let url = format!("{}{path}", self.base_url);
-        let Ok(response) = self.client.get(url).bearer_auth(token.expose()).send() else {
+        let mut request = self.client.request(method, url).bearer_auth(token.expose());
+        if let Some(body) = body {
+            request = request
+                .header("Content-Type", "application/json")
+                .body(body.to_string());
+        }
+        let Ok(response) = request.send() else {
             return Answer {
                 status: None,
                 body: None,

@@ -6,11 +6,10 @@ use std::io;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
 
-use domain::Token;
 use serde_json::{Value, json};
 
 use super::client::{BrowserSocket, Client, Closed, Socket};
-use super::page::{self, PORTFOLIO_ID_JS, Session, bearer_token, is_portflow};
+use super::page::{self, Seen, Session, bearer_token, is_portflow, is_submission};
 use super::process::Process;
 use super::{CaptureRequest, LoginError, LoginErrorKind, Window};
 
@@ -96,6 +95,7 @@ impl<S: Socket> Firefox<S> {
         client.command("session.new", json!({"capabilities": {}}), None)?;
         let events = [
             "network.beforeRequestSent",
+            "network.responseCompleted",
             "browsingContext.contextDestroyed",
         ];
         client.command("session.subscribe", json!({"events": events}), None)?;
@@ -171,7 +171,7 @@ fn portflow_frames(tree: &[Value], found: &mut Vec<Value>) {
 }
 
 impl<S: Socket> Session for Firefox<S> {
-    fn poll(&mut self) -> Result<Option<Token>, Closed> {
+    fn poll(&mut self) -> Result<Option<Seen>, Closed> {
         let Some(event) = self.client.next_event()? else {
             return Ok(None);
         };
@@ -183,18 +183,20 @@ impl<S: Socket> Session for Firefox<S> {
             }
             return Ok(None);
         }
+        let request = &params["request"];
+        let url = request["url"].as_str().unwrap_or_default();
+        if event["method"] == "network.responseCompleted" {
+            let status = &params["response"]["status"];
+            return Ok(is_submission(url, status).then_some(Seen::Submitted));
+        }
         if event["method"] != "network.beforeRequestSent" {
             return Ok(None);
         }
-        let request = &params["request"];
         let headers = request["headers"].as_array().into_iter().flatten();
         let headers = headers.filter_map(|header| {
             Some((header["name"].as_str()?, header["value"]["value"].as_str()?))
         });
-        Ok(bearer_token(
-            request["url"].as_str().unwrap_or_default(),
-            headers,
-        ))
+        Ok(bearer_token(url, headers).map(Seen::Token))
     }
 
     fn load(&mut self, url: &str) -> Result<(), Closed> {
@@ -219,23 +221,24 @@ impl<S: Socket> Session for Firefox<S> {
         Ok(())
     }
 
-    fn portfolio_id(&mut self) -> Result<Option<String>, Closed> {
+    fn evaluate(&mut self, function: &str) -> Result<Option<String>, Closed> {
         let mut tabs = self.tree()?;
-        if let Some(temporary) = &self.temporary {
-            // Another tab may show the portfolio of someone else.
-            tabs.retain(|tab| tab["context"] == *temporary);
+        // Another tab may show the portfolio of someone else.
+        match &self.temporary {
+            Some(temporary) => tabs.retain(|tab| tab["context"] == *temporary),
+            None => tabs.truncate(1),
         }
         let mut frames = Vec::new();
         portflow_frames(&tabs, &mut frames);
         for frame in frames {
             let call = json!({
-                "functionDeclaration": PORTFOLIO_ID_JS,
+                "functionDeclaration": function,
                 "awaitPromise": false,
                 "target": {"context": frame},
             });
             let answer = self.client.command("script.callFunction", call, None)?;
-            if let Some(id) = answer.unwrap_or_default()["result"]["value"].as_str() {
-                return Ok(Some(id.into()));
+            if let Some(text) = answer.unwrap_or_default()["result"]["value"].as_str() {
+                return Ok(Some(text.into()));
             }
         }
         Ok(None)

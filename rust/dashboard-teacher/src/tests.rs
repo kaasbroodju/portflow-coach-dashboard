@@ -7,12 +7,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use domain::{
-    AssessmentStore, ChoiceListKind, CollectedEvidence, ColumnStore, ConnectionStore,
-    DownloadError, EvidenceComment, EvidenceDetail, EvidenceFile, FeedbackItem, FetchError,
-    Fetched, FileLinks, FoundComment, Goal, Kind, LEF, Lists, ManagementStore, NewEvaluation,
-    Outcome, OverviewStore, Ownership, Period, PortflowAccount, PortflowEvidence, PortflowStudents,
-    ReceivedRequest, RequestResults, Review, ReviewRequest, Role, Settings, SharedStudent, Staff,
-    StaffStore, StudentDetailsStore, StudentStore, StudentTable, Token, TokenCheck,
+    AssessmentStore, ChoiceListKind, CollectedEvidence, ColumnStore, ConnectionStore, Criterion,
+    CriterionEvaluation, DownloadError, EvidenceComment, EvidenceDetail, EvidenceFile,
+    FeedbackItem, FetchError, Fetched, FileLinks, FoundComment, Goal, Kind, LEF, LevelId, Lists,
+    ManagementStore, NewEvaluation, Outcome, OverviewStore, OwnReview, Ownership, Period,
+    PortflowAccount, PortflowEvidence, PortflowIds, PortflowReviews, PortflowStudents,
+    ReceivedRequest, RequestResults, Review, ReviewError, ReviewRequest, Role, Settings,
+    SharedStudent, Staff, StaffStore, StudentDetailsStore, StudentStore, StudentTable, SubmitRole,
+    Token, TokenCheck,
 };
 use gpui::{
     ClipboardItem, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
@@ -39,6 +41,8 @@ struct FakePortflow {
     others: Mutex<Vec<(i64, &'static str)>>,
     /// The requests to the user.
     received: Mutex<Vec<ReceivedRequest>>,
+    /// What went to Portflow: "start", "save <p>…</p>", "submit beoordelaar".
+    sent: Mutex<Vec<String>>,
 }
 
 const STUDENTS: [(i64, &str); 3] = [
@@ -98,6 +102,47 @@ impl PortflowStudents for FakePortflow {
     }
     fn received_requests(&self, _: &Token, _: &str) -> Fetched<Vec<ReceivedRequest>> {
         Ok(self.received.lock().unwrap().clone())
+    }
+}
+
+/// A review about BD, with a comment that is there already.
+impl PortflowReviews for FakePortflow {
+    fn start_review(&self, _: &Token, _: i64) -> Result<OwnReview, ReviewError> {
+        self.sent.lock().unwrap().push("start".into());
+        let level = |level: u8| (LevelId::Text(level.to_string()), level.to_string());
+        Ok(OwnReview {
+            id: 900,
+            comment: String::new(),
+            criteria: vec![Criterion {
+                id: 32,
+                name: "Boodschap delen".into(),
+                is_excluded: false,
+                levels: (1..=4).map(level).collect(),
+            }],
+            evaluations: vec![CriterionEvaluation {
+                id: Some(42),
+                criterion: Some(32),
+                level: None,
+                comment: "<p>Oud</p>".into(),
+            }],
+            sub_evaluations: Vec::new(),
+        })
+    }
+    fn save_review(&self, _: &Token, _: i64, review: &OwnReview) -> Result<(), ReviewError> {
+        let saved = format!("save {}", review.evaluations[0].comment);
+        self.sent.lock().unwrap().push(saved);
+        Ok(())
+    }
+    fn submit_review(
+        &self,
+        _: &Token,
+        _: i64,
+        _: &OwnReview,
+        role: SubmitRole,
+    ) -> Result<(), ReviewError> {
+        let submitted = format!("submit {}", role.text());
+        self.sent.lock().unwrap().push(submitted);
+        Ok(())
     }
 }
 
@@ -201,6 +246,8 @@ struct FakeBrowser {
     works: AtomicBool,
     used: Mutex<Vec<Browser>>,
     closed: Mutex<usize>,
+    /// The invitations of the reviews that were opened.
+    reviews: Mutex<Vec<i64>>,
 }
 
 impl LoginBrowser for FakeBrowser {
@@ -217,7 +264,13 @@ impl LoginBrowser for FakeBrowser {
             portfolio_id: Some("23588".into()),
         })
     }
-    fn idle(&self) {}
+    fn open_review(&self, _: &CaptureRequest, ids: PortflowIds) -> Result<(), LoginError> {
+        self.reviews.lock().unwrap().push(ids.invitation);
+        Ok(())
+    }
+    fn idle(&self) -> bool {
+        false
+    }
     fn close(&self) {
         *self.closed.lock().unwrap() += 1;
     }
@@ -241,6 +294,7 @@ fn open_with<'a>(
         works: works.into(),
         used: Mutex::default(),
         closed: Mutex::default(),
+        reviews: Mutex::default(),
     });
     let dashboard = Dashboard::with(data, portflow, browser.clone(), |work| work()).unwrap();
     cx.update(|cx| dashboard.open(cx));
@@ -1833,4 +1887,119 @@ fn the_two_parts_can_be_divided(cx: &mut TestAppContext) {
     assert_eq!(width(cx, "links"), px(400.));
     let saved = database.setting("evaluation_split").unwrap();
     assert!(saved.parse::<f32>().unwrap() < 40., "{saved}");
+}
+
+// Translated from the classes SummaryTest in tests/test_naar_portflow.py and SendCase in
+// tests/test_portflow_send.py, as far as they are about the page.
+
+/// Connected, on the page of request 7, with something filled in for BD.
+fn ready_to_send<'a>(
+    data: &Path,
+    cx: &'a mut TestAppContext,
+) -> (
+    Arc<FakePortflow>,
+    Arc<FakeBrowser>,
+    &'a mut VisualTestContext,
+) {
+    with_mentions(data);
+    let portflow = Arc::new(FakePortflow::default());
+    let request = ReceivedRequest {
+        invitation_id: Some(555),
+        portfolio_id: Some(11),
+        ..received(7, "BD voor mij", (11, "Lotte Bakker"), "2026-10-07")
+    };
+    *portflow.received.lock().unwrap() = vec![request.clone()];
+    let (browser, cx) = open_with(data, true, portflow.clone(), cx);
+    // The first connection fetched, and this Portflow has no evaluations of Lotte.
+    let database = with_mentions(data);
+    database.save_received_requests(&[request]).unwrap();
+    cx.simulate_resize(size(px(1600.), px(3000.)));
+    click(cx, "Evaluaties");
+    click(cx, "verzoek BD voor mij");
+    (portflow, browser, cx)
+}
+
+const EDIT: &str = "Bewerken in Portflow";
+const DRAFT: &str = "Verstuur naar Portflow als concept";
+const SUBMIT: &str = "Indienen in Portflow (definitief)";
+
+fn sent(portflow: &FakePortflow) -> Vec<String> {
+    std::mem::take(&mut portflow.sent.lock().unwrap())
+}
+
+#[gpui::test]
+fn nothing_goes_to_portflow_without_a_yes(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (portflow, _, cx) = ready_to_send(data.path(), cx);
+    click(cx, DRAFT);
+    all_there(cx, &["samenvatting", "regel BD"]);
+    click(cx, "Versturen als concept");
+    assert!(is_there(cx, "samenvatting"), "there is nothing to send yet");
+    click(cx, "Terug");
+    assert!(!is_there(cx, "samenvatting"));
+    click(cx, "niveau BD 2");
+    for action in [EDIT, DRAFT, SUBMIT] {
+        click(cx, action);
+        assert!(is_there(cx, "samenvatting"), "{action}");
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(!is_there(cx, "samenvatting"), "{action}");
+    }
+    assert_eq!(sent(&portflow), ["start"; 4]);
+}
+
+#[gpui::test]
+fn a_draft_goes_to_portflow(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (portflow, browser, cx) = ready_to_send(data.path(), cx);
+    click(cx, "niveau BD 2");
+    click(cx, DRAFT);
+    click(cx, "Versturen als concept");
+    all_there(cx, &["Niets verstuurd: je koos niets om te overschrijven."]);
+    assert_eq!(sent(&portflow), ["start", "start"]);
+    click(cx, DRAFT);
+    click(cx, "overschrijven BD");
+    click(cx, "Versturen als concept");
+    all_there(cx, &["Staat als concept in Portflow.", "verstuurd op"]);
+    assert_eq!(sent(&portflow), ["start", "start", "save <p>Oud</p>"]);
+    assert!(browser.reviews.lock().unwrap().is_empty());
+}
+
+#[gpui::test]
+fn goes_on_in_portflow_after_sending(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (portflow, browser, cx) = ready_to_send(data.path(), cx);
+    click(cx, "Open in Portflow");
+    assert!(is_there(cx, "Portflow is geopend in het Chrome-venster."));
+    assert!(sent(&portflow).is_empty(), "only opening sends nothing");
+    click(cx, "niveau BD 2");
+    click(cx, EDIT);
+    click(cx, "overschrijven BD");
+    click(cx, "Versturen en bewerken");
+    all_there(
+        cx,
+        &[
+            "Staat als concept in Portflow.",
+            "Portflow is geopend in het Chrome-venster.",
+        ],
+    );
+    assert_eq!(*browser.reviews.lock().unwrap(), [555, 555]);
+}
+
+#[gpui::test]
+fn submits_only_once(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (portflow, _, cx) = ready_to_send(data.path(), cx);
+    click(cx, "niveau BD 2");
+    click(cx, SUBMIT);
+    click(cx, "Definitief indienen");
+    all_there(
+        cx,
+        &["Ingediend in Portflow, als beoordelaar.", "verstuurd op"],
+    );
+    // What was there already stays, because the user did not choose to overwrite it.
+    assert!(is_there(cx, "Niet overschreven: BD Boodschap delen."));
+    assert_eq!(sent(&portflow), ["start", "start", "submit beoordelaar"]);
+    click(cx, SUBMIT);
+    assert!(!is_there(cx, "samenvatting") && sent(&portflow).is_empty());
 }

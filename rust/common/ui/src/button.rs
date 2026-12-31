@@ -9,6 +9,8 @@ pub enum Emphasis {
     /// The step that makes most sense now.
     Primary,
     Plain,
+    /// A step that cannot be undone.
+    Caution,
 }
 
 pub fn button(label: impl Into<SharedString>, emphasis: Emphasis) -> Stateful<Div> {
@@ -35,6 +37,11 @@ pub fn button(label: impl Into<SharedString>, emphasis: Emphasis) -> Stateful<Di
             .border_color(theme::border())
             .text_color(theme::text())
             .hover(|style| style.bg(theme::page())),
+        Emphasis::Caution => shape
+            .bg(theme::card())
+            .border_color(theme::accent())
+            .text_color(theme::caution())
+            .hover(|style| style.bg(theme::caution_hover())),
     }
 }
 

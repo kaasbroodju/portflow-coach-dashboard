@@ -3,6 +3,7 @@
 mod account;
 mod client;
 mod evidence;
+mod reviews;
 mod students;
 #[cfg(test)]
 mod testing;
