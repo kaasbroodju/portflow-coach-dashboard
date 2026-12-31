@@ -38,6 +38,7 @@ De app wordt per spec vertaald naar Rust met een eigen venster ([spec 085](../fe
 | Token lezen | **base64** | De vervaltijd staat als base64 in het token |
 | Inlogbrowser besturen | **tungstenite** | Chrome, Edge en Firefox zijn te besturen via een websocket; vervangt Playwright |
 | Inlogbrowser: open profiel herkennen | **rustix** (niet op Windows) | De standaardbibliotheek kan de vergrendeling van Firefox niet lezen |
+| Namen vergelijken | **unicode-normalization** | Zonder accenten vergelijken; de standaardbibliotheek kan dat niet |
 | Tekstveld | **unicode-segmentation** | Per zichtbaar teken bewegen en wissen, ook bij accenten en emoji; GPUI gebruikt hem zelf ook |
 | Venster bijwerken | **async-channel** | Geeft een verandering vanaf een andere draad door aan het venster; GPUI gebruikt hem zelf ook |
 

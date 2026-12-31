@@ -91,6 +91,8 @@ Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van
 | 003 | `tests/test_portflow.py` | `rust/common/login`; de opslag van het token in `rust/local-repository` | `TestRoutes` met de schermen; `test_missing_playwright_…` vervalt, want Playwright verdwijnt; de twee tests over de profielfoto horen bij spec 060 (fase 5) |
 | 045 | `tests/test_browsers.py`, het kiezen en besturen van de inlogbrowser | `rust/common/login` | De instellingenpagina volgt; de tests over de dashboardbrowser vervallen (open vraag 1) |
 | 074 (F9–F12) | `tests/test_naar_portflow.py`: `LoginWindowTest` en `ConnectionTest` | `rust/common/login` | Alles over het openen en indienen van evaluaties (F1–F8) volgt in fase 3, net als het venster dat na indienen naar de achtergrond gaat (F9) |
+| 001 (F6, F7, F10–F12, F18, F22), 083 (F3), 059 (F1), 046 (F1, F11) | `tests/test_progress.py` en de delen over de regels in `test_own_period.py`, `test_self_assessment.py` en `test_submitted_to.py` | `rust/common/domain` | De weergave met peilmomenten (044) volgt in fase 5, de berekening van *semester behaald* (054) in fase 6 |
+| 005 (F14) | `tests/test_fetch.py`: `TestGoalNames` | `rust/common/domain` | De rest volgt met de ophaalronde |
 | 002, 048, 049 | `tests/test_database_upgrade.py` | `rust/local-repository` | `test_pages_open` en `test_fetch_round_works` volgen met de schermen en de ophaalronde |
 
 De Rust-app opent databases vanaf versie 0.9.0, de eerste release. Drie eenmalige omzettingen van de Python-app volgen met hun spec: een eigen kolom Tribe (072), één lijst met kolommen (082) en de AI-prompt (067, 075).
@@ -140,6 +142,7 @@ De Rust-code staat in deze repository in een eigen map `rust/`, met daarin een e
 | `serde_json` | JSON |
 | `jiff` | Tijdzones en datums; de standaardbibliotheek van Rust kent alleen de klok |
 | `base64` | De vervaltijd uit het token lezen |
+| `unicode-normalization` | Namen van doelen en personen vergelijken zonder accenten; de standaardbibliotheek kan dat niet |
 | `unicode-segmentation` | In een tekstveld per zichtbaar teken bewegen en wissen, ook bij accenten en emoji; GPUI gebruikt hem zelf ook |
 | `async-channel` | Het venster laten weten dat de verbinding veranderd is; GPUI gebruikt hem zelf ook |
 | `rustix` (niet op Windows) | Zien of er nog een Firefox openstaat met ons profiel |
@@ -185,3 +188,4 @@ Beantwoord op 2026-12-31: vaste tien vaardigheden, eerst samenvoegen met upstrea
 - 2026-12-31 – tijdens het inloggen staat er op de eigen computer een poort open waarmee Chrome of Edge te besturen is. Bij Firefox was dat al zo; Playwright gebruikte voor Chrome en Edge een directe verbinding zonder poort
 - 2026-12-31 – token plakken toegevoegd (spec 003, F5), met een eigen tekstveld in `common/ui`, gebaseerd op het voorbeeld van GPUI. Het veld is één regel in plaats van drie; na gebruik wordt het leeggemaakt
 - 2026-12-31 – de inlogbrowser blijft open, met het vinkje om dat uit te zetten (spec 074, F9–F12). Gecontroleerd met een echte Chromium en Firefox op de nagemaakte pagina; minimaliseren is nog niet gezien, want het virtuele scherm heeft geen vensterbeheer. Twee verschillen met de Python-app: mislukt of stopt een eerste poging, dan sluit de browser in plaats van open te blijven, en is inloggen nodig tijdens het verversen, dan komt het tabblad met de inlogpagina naar voren in plaats van het eerste tabblad
+- 2026-12-31 – voortgangsregels in `common/domain`, met de lijst van vaardigheden als invoer. Naast de vertaalde tests vergeleken met de Python-versie op 8000 willekeurige, verzonnen studenten: geen verschillen
