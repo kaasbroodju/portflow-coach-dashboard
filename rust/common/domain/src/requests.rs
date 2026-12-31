@@ -10,11 +10,11 @@ use jiff::tz::TimeZone;
 
 use crate::period::{date_text, day};
 use crate::{
-    AssessedRequest, Conversation, EvidenceStore, OverviewStore, PendingEvaluation, Period,
-    Selection, SelfAssessment, Skill, StoreError, StudentRow, moment,
+    AssessedRequest, AssessmentStore, Conversation, EvidenceStore, OverviewStore,
+    PendingEvaluation, Period, Selection, SelfAssessment, Skill, StoreError, StudentRow, moment,
 };
 
-const NO_TITLE: &str = "Evaluatieverzoek";
+pub(crate) const NO_TITLE: &str = "Evaluatieverzoek";
 
 /// Why a request to the user shows no skills (spec 041, F10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -244,7 +244,7 @@ pub struct StudentPage {
 }
 
 /// What the storage has to offer to read evaluations.
-pub trait EvaluationStore: OverviewStore + EvidenceStore {
+pub trait EvaluationStore: OverviewStore + EvidenceStore + AssessmentStore {
     fn requests_to_me(&self) -> Result<RequestsToMe, StoreError>;
     /// None when the student is not there (any more).
     fn student_page(

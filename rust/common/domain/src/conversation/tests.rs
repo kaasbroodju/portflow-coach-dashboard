@@ -99,7 +99,10 @@ fn the_whole_request_per_skill() {
     let [newest, older] = &stored().conversations(&LEF)[..] else {
         panic!("two requests");
     };
-    assert_eq!((&*newest.title, &*older.title), ("Plannen", "OC en KO"));
+    assert_eq!(
+        (newest.title.as_deref(), older.title.as_deref()),
+        (Some("Plannen"), Some("OC en KO"))
+    );
     assert_eq!(older.submitted.map(date_text).as_deref(), Some("22-9-2026"));
     let [oc, ko] = &older.skills[..] else {
         panic!("two skills");
@@ -138,7 +141,10 @@ fn an_evaluation_without_a_request() {
     let conversations = stored.conversations(&LEF);
     let shown = conversations.iter().map(|conversation| {
         let talk = &conversation.skills[0];
-        (&*conversation.title, lines(&talk.by_assessors).remove(0))
+        (
+            conversation.title.as_deref().unwrap_or("Evaluatie"),
+            lines(&talk.by_assessors).remove(0),
+        )
     });
     let shown: Vec<_> = shown.collect();
     assert_eq!(

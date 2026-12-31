@@ -7,12 +7,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use domain::{
-    ChoiceListKind, CollectedEvidence, ColumnStore, ConnectionStore, DownloadError,
-    EvidenceComment, EvidenceDetail, EvidenceFile, FeedbackItem, FetchError, Fetched, FileLinks,
-    FoundComment, Goal, Kind, LEF, Lists, ManagementStore, NewEvaluation, Outcome, OverviewStore,
-    Ownership, Period, PortflowAccount, PortflowEvidence, PortflowStudents, ReceivedRequest,
-    RequestResults, Review, ReviewRequest, Role, Settings, SharedStudent, Staff, StaffStore,
-    StudentDetailsStore, StudentStore, StudentTable, Token, TokenCheck,
+    AssessmentStore, ChoiceListKind, CollectedEvidence, ColumnStore, ConnectionStore,
+    DownloadError, EvidenceComment, EvidenceDetail, EvidenceFile, FeedbackItem, FetchError,
+    Fetched, FileLinks, FoundComment, Goal, Kind, LEF, Lists, ManagementStore, NewEvaluation,
+    Outcome, OverviewStore, Ownership, Period, PortflowAccount, PortflowEvidence, PortflowStudents,
+    ReceivedRequest, RequestResults, Review, ReviewRequest, Role, Settings, SharedStudent, Staff,
+    StaffStore, StudentDetailsStore, StudentStore, StudentTable, Token, TokenCheck,
 };
 use gpui::{
     ClipboardItem, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
@@ -37,6 +37,8 @@ struct FakePortflow {
     fetched: Mutex<Vec<i64>>,
     /// Who shares a portfolio besides the three.
     others: Mutex<Vec<(i64, &'static str)>>,
+    /// The requests to the user.
+    received: Mutex<Vec<ReceivedRequest>>,
 }
 
 const STUDENTS: [(i64, &str); 3] = [
@@ -95,7 +97,7 @@ impl PortflowStudents for FakePortflow {
         Err(FetchError::NotFound)
     }
     fn received_requests(&self, _: &Token, _: &str) -> Fetched<Vec<ReceivedRequest>> {
-        Ok(vec![])
+        Ok(self.received.lock().unwrap().clone())
     }
 }
 
@@ -1347,11 +1349,8 @@ fn shows_what_there_is_to_review(cx: &mut TestAppContext) {
     let top = |cx: &mut VisualTestContext, line| cx.debug_bounds(line).unwrap().top();
     assert!(top(cx, "verzoek BD voor mij") < top(cx, "verzoek Van buiten"));
 
-    // A student who is not in the dashboard has no page.
-    click(cx, "verzoek Van buiten");
-    assert!(is_there(cx, "Te beoordelen door mij · 2"));
     click(cx, "verzoek PL voor een ander");
-    assert!(is_there(cx, "Openstaande evaluaties · 2"));
+    assert!(is_there(cx, "naar student") && is_there(cx, "tab Uitleg"));
     click(cx, "terug");
     assert!(is_there(cx, "Te beoordelen door mij · 2"));
 }
@@ -1541,8 +1540,6 @@ fn reads_the_evaluations_on_the_page_of_a_student(cx: &mut TestAppContext) {
     click(cx, "naam Lotte Bakker");
     for (place, title) in [
         ("blok W4 OC 1", "gesprek OC eerste keer"),
-        ("open PL voor een ander", "gesprek PL voor een ander"),
-        ("beoordeeld OC eerste keer", "gesprek OC eerste keer"),
         ("niveau BD", "gesprek BD voor mij"),
     ] {
         let place = cx.debug_bounds(place).unwrap().origin + point(px(5.), px(5.));
@@ -1631,4 +1628,209 @@ fn without_a_connection_the_page_says_so(cx: &mut TestAppContext) {
     let problem = "Niet verbonden met Portflow: de bewijsstukken zijn niet opgehaald.";
     assert!(is_there(cx, problem));
     assert!(is_there(cx, "open BD voor mij"), "the rest is there");
+}
+
+// Translated from tests/test_evaluation_page.py.
+
+fn mention(id: i64, name: &str) -> String {
+    format!(
+        "<p>Zie <span data-id=\"{id}\" data-label=\"{name}\" \
+         data-mention-type=\"evidence\">@{name}</span></p>"
+    )
+}
+
+fn mentioning_requests() -> Vec<ReceivedRequest> {
+    let request = ReceivedRequest {
+        note: mention(502, "Presentatie"),
+        ..received(7, "BD voor mij", (11, "Lotte Bakker"), "2026-10-07")
+    };
+    let other = received(9, "Van buiten", (99, "Noor Smit"), "2026-10-08");
+    vec![request, other]
+}
+
+/// The student names evidence 501 in the request to the user, and 502 in the note with it.
+fn with_mentions(data: &Path) -> Database {
+    let (database, lotte, _) = with_requests(data);
+    let bd = NewEvaluation {
+        text: Some(mention(501, "Retro")),
+        ..evaluation("BD", "2026-10-07", 7, "BD voor mij", None)
+    };
+    let given = Some(("1", "Joost Visser"));
+    let evaluations = vec![
+        bd,
+        evaluation("OC", "2026-09-22", 6, "OC eerste keer", None),
+        evaluation("OC", "2026-10-01", 6, "OC eerste keer", given),
+        evaluation("PL", "2026-10-09", 8, "PL voor een ander", None),
+    ];
+    fetched(&database, lotte, evaluations);
+    let requests = mentioning_requests();
+    database.save_received_requests(&requests).unwrap();
+    database
+}
+
+fn all_there(cx: &mut VisualTestContext, selectors: &[&'static str]) {
+    for selector in selectors {
+        assert!(is_there(cx, selector), "{selector}");
+    }
+}
+
+#[gpui::test]
+fn the_page_of_a_request(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    with_mentions(data.path());
+    let portflow = Arc::new(FakePortflow::default());
+    *portflow.received.lock().unwrap() = mentioning_requests();
+    let (_, cx) = open_with(data.path(), true, portflow, cx);
+    // The first connection fetched, and this Portflow has no evaluations of Lotte.
+    with_mentions(data.path());
+    cx.simulate_resize(size(px(1600.), px(1500.)));
+    click(cx, "Evaluaties");
+    click(cx, "verzoek BD voor mij");
+    all_there(
+        cx,
+        &[
+            "links",
+            "rechts",
+            "tab Uitleg",
+            "tab Presentatie",
+            "tab Retro",
+            "niveau BD 0",
+        ],
+    );
+    let place = |cx: &mut VisualTestContext, tab| cx.debug_bounds(tab).unwrap().origin.x;
+    assert!(
+        place(cx, "tab Presentatie") < place(cx, "tab Retro"),
+        "note first"
+    );
+
+    click(cx, "tab Retro");
+    all_there(cx, &["bewijsstuk Retro", "Bewijsstuk (tekst)"]);
+    click(cx, "tab Presentatie");
+    all_there(cx, &["bestand bord.png"]);
+
+    click(cx, "naar student");
+    assert!(is_there(cx, "open BD voor mij"));
+    click(cx, "terug");
+    assert!(
+        is_there(cx, "verzoek BD voor mij"),
+        "back to the evaluations"
+    );
+}
+
+#[gpui::test]
+fn the_own_assessment_is_kept(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let database = with_mentions(data.path());
+    let (_, cx) = open(data.path(), false, cx);
+    cx.simulate_resize(size(px(1600.), px(3000.)));
+    click(cx, "Evaluaties");
+    click(cx, "verzoek BD voor mij");
+    assert!(!is_there(cx, "LEF BD 2"));
+    click(cx, "niveau BD 1");
+    click(cx, "niveau BD 2");
+    assert!(is_there(cx, "LEF BD 2") && !is_there(cx, "LEF BD 1"));
+    let field = cx.debug_bounds("Kopiëren BD").unwrap().origin - point(px(-20.), px(40.));
+    cx.simulate_click(field, Modifiers::none());
+    cx.simulate_input("Deelt goed");
+    assert!(!is_there(cx, "Concept bewaard"));
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(is_there(cx, "Concept bewaard"));
+    let draft = || database.stored_request(7).unwrap().unwrap().draft;
+    assert_eq!(draft().skills["BD"].level, Some(2));
+    assert_eq!(draft().skills["BD"].text, "Deelt goed");
+
+    click(cx, "Kopiëren BD");
+    assert!(is_there(cx, "Gekopieerd"));
+    let copied = cx.read_from_clipboard().unwrap().text();
+    assert_eq!(copied.as_deref(), Some("Deelt goed"));
+
+    // Leaving right after a change also keeps it.
+    click(cx, "niveau BD 3");
+    click(cx, "Overzicht");
+    assert_eq!(draft().skills["BD"].level, Some(3));
+    click(cx, "Evaluaties");
+    click(cx, "verzoek BD voor mij");
+    assert!(is_there(cx, "LEF BD 3"));
+}
+
+#[gpui::test]
+fn others_and_assessed_requests_are_read_only(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    with_mentions(data.path());
+    let (_, cx) = open(data.path(), false, cx);
+    cx.simulate_resize(size(px(1600.), px(1500.)));
+    click(cx, "naam Lotte Bakker");
+    click(cx, "beoordeeld OC eerste keer");
+    all_there(
+        cx,
+        &[
+            "Dit verzoek is al beoordeeld.",
+            "Joost Visser · overig · niveau 1 · 1-10-2026",
+        ],
+    );
+    assert!(!is_there(cx, "niveau OC 0"));
+    click(cx, "naar student");
+    click(cx, "open PL voor een ander");
+    all_there(
+        cx,
+        &[
+            "Dit verzoek staat bij een collega; je kunt het hier niet invullen.",
+            "Nog niet beoordeeld.",
+            "De toelichting is alleen zichtbaar voor de beoordelaar.",
+        ],
+    );
+    click(cx, "terug");
+    assert!(is_there(cx, "naam Lotte Bakker"), "back to the overview");
+}
+
+#[gpui::test]
+fn a_request_of_an_unknown_student(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    with_mentions(data.path());
+    let (_, cx) = open(data.path(), false, cx);
+    cx.simulate_resize(size(px(1000.), px(1500.)));
+    click(cx, "Evaluaties");
+    click(cx, "verzoek Van buiten");
+    all_there(cx, &["student onbekend", "Kopiëren algemeen"]);
+    assert!(
+        !is_there(cx, "scheiding"),
+        "below each other in a small window"
+    );
+}
+
+/// Translated from tests/test_evaluation_split.py.
+#[gpui::test]
+fn the_two_parts_can_be_divided(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let database = with_mentions(data.path());
+    let (_, cx) = open(data.path(), false, cx);
+    cx.simulate_resize(size(px(1600.), px(1000.)));
+    click(cx, "Evaluaties");
+    click(cx, "verzoek BD voor mij");
+    let width = |cx: &mut VisualTestContext, part| cx.debug_bounds(part).unwrap().size.width;
+    let drag = |cx: &mut VisualTestContext, by: f32| {
+        let from = cx.debug_bounds("scheiding").unwrap().center();
+        cx.simulate_mouse_down(from, gpui::MouseButton::Left, Modifiers::none());
+        for share in [0.2, 1.] {
+            let to = from + point(px(by * share), px(0.));
+            cx.simulate_mouse_move(to, gpui::MouseButton::Left, Modifiers::none());
+        }
+        let to = from + point(px(by), px(0.));
+        cx.simulate_mouse_up(to, gpui::MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+    };
+    let before = width(cx, "links");
+    drag(cx, -200.);
+    let after = width(cx, "links");
+    assert!(
+        (before - after - px(200.)).abs() < px(3.),
+        "{before} {after}"
+    );
+    drag(cx, 2000.);
+    assert_eq!(width(cx, "rechts"), px(320.));
+    drag(cx, -2000.);
+    assert_eq!(width(cx, "links"), px(400.));
+    let saved = database.setting("evaluation_split").unwrap();
+    assert!(saved.parse::<f32>().unwrap() < 40., "{saved}");
 }

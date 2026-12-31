@@ -69,7 +69,7 @@ pub struct SkillConversation {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conversation {
-    pub title: String,
+    pub title: Option<String>,
     pub submitted: Option<Date>,
     /// About the request as a whole: the note with it, the student, and then the assessors.
     pub general: Vec<Message>,
@@ -130,7 +130,8 @@ impl StoredTexts {
             .into_values()
             .map(|mut group| {
                 group.sort_by_key(|written| (&written.evaluation.date, written.evaluation.id));
-                self.conversation(skills, &group)
+                let request = group[0].evaluation.request_id;
+                self.conversation(skills, request, &group)
             })
             .collect();
         conversations.sort_by_key(|conversation| conversation.submitted);
@@ -138,7 +139,19 @@ impl StoredTexts {
         conversations
     }
 
-    fn conversation(&self, skills: &[Skill], group: &[&WrittenEvaluation]) -> Conversation {
+    /// Of the only request in here; also when it has no evaluations.
+    pub(crate) fn of_request(&self, skills: &[Skill], request: i64) -> Conversation {
+        let mut group: Vec<_> = self.evaluations.iter().collect();
+        group.sort_by_key(|written| (&written.evaluation.date, written.evaluation.id));
+        self.conversation(skills, Some(request), &group)
+    }
+
+    fn conversation(
+        &self,
+        skills: &[Skill],
+        request: Option<i64>,
+        group: &[&WrittenEvaluation],
+    ) -> Conversation {
         let first_day = |kind: Option<Kind>| {
             group
                 .iter()
@@ -167,12 +180,9 @@ impl StoredTexts {
             .iter()
             .filter_map(|written| written.evaluation.request_title.as_deref());
         let title = titles.find(|title| !title.is_empty());
-        let request = group
-            .first()
-            .and_then(|written| written.evaluation.request_id);
         let discussed: Vec<Skill> = talks.iter().map(|talk| talk.skill).collect();
         Conversation {
-            title: title.unwrap_or("Evaluatie").into(),
+            title: title.map(Into::into),
             submitted: first_day(Some(Kind::SelfEvaluation)).or_else(|| first_day(None)),
             general: request.map_or_else(Vec::new, |request| self.general(request, &discussed)),
             skills: talks,

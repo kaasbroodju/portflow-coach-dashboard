@@ -10,6 +10,7 @@ use gpui::{Context, Div, EventEmitter, ScrollHandle, SharedString, Stateful, Win
 use jiff::tz::TimeZone;
 use ui::{Select, theme};
 
+use crate::evaluation_page::OpenEvaluation;
 use crate::evaluation_parts::{list_card, request_line};
 use crate::overview_page::current_period;
 use crate::parts::{Loading, OpenStudent, muted, problem_line};
@@ -34,6 +35,7 @@ pub struct EvaluationsPage {
     scroll: ScrollHandle,
 }
 
+impl EventEmitter<OpenEvaluation> for EvaluationsPage {}
 impl EventEmitter<OpenStudent> for EvaluationsPage {}
 
 fn load(store: &dyn EvaluationStore) -> Result<Loaded, domain::StoreError> {
@@ -149,19 +151,24 @@ impl Loaded {
     }
 }
 
-/// A line opens the page of the student, if they are in the dashboard.
+/// A line opens the page of the request, or of the student when it has none.
 fn lines(lines: &[RequestLine], cx: &Context<EvaluationsPage>) -> Vec<Stateful<Div>> {
     let lines = lines.iter().enumerate();
     lines
         .map(|(place, line)| {
             let shown = request_line(place, line);
-            let Some(student) = line.student else {
+            let (request, student) = (line.request_id, line.student);
+            if request.is_none() && student.is_none() {
                 return shown;
-            };
+            }
             shown
                 .cursor_pointer()
                 .hover(|style| style.bg(theme::page()))
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(OpenStudent(student))))
+                .on_click(cx.listener(move |_, _, _, cx| match (request, student) {
+                    (Some(request), _) => cx.emit(OpenEvaluation(request)),
+                    (None, Some(student)) => cx.emit(OpenStudent(student)),
+                    (None, None) => {}
+                }))
         })
         .collect()
 }

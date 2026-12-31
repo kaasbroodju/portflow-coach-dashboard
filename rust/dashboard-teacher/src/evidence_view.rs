@@ -224,7 +224,14 @@ fn message(id: (&'static str, usize), message: &TalkMessage, what: &str) -> Stat
     if !what.is_empty() {
         about += &format!(" · {what}");
     }
-    bubble(id, &message.author, about, message.version, &message.text)
+    bubble(
+        id,
+        &message.author,
+        about,
+        message.version,
+        &message.text,
+        None,
+    )
 }
 
 /// A feedback request or a remark, with the replies below it.

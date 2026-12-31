@@ -114,6 +114,8 @@ impl ReadingPanel {
 }
 
 fn conversation(place: usize, conversation: &Conversation) -> Stateful<Div> {
+    let name = conversation.title.as_deref().unwrap_or("Evaluatie");
+    let name = SharedString::from(name.to_string());
     let submitted = conversation
         .submitted
         .map(|day| muted(format!("· ingediend {}", date_text(day))).text_size(px(13.)));
@@ -122,11 +124,7 @@ fn conversation(place: usize, conversation: &Conversation) -> Stateful<Div> {
         .flex_wrap()
         .items_center()
         .gap(px(6.))
-        .child(
-            div()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(conversation.title.clone()),
-        )
+        .child(div().font_weight(FontWeight::SEMIBOLD).child(name.clone()))
         .children(submitted);
     let general = (!conversation.general.is_empty()).then(|| {
         let title = "Algemene toelichting";
@@ -134,7 +132,7 @@ fn conversation(place: usize, conversation: &Conversation) -> Stateful<Div> {
             .child(section_title().debug_selector(|| title.into()).child(title))
             .children(messages(&conversation.general))
     });
-    let selector = format!("gesprek {}", conversation.title);
+    let selector = format!("gesprek {name}");
     div()
         .id(("conversation", place))
         .debug_selector(|| selector)
@@ -182,7 +180,14 @@ fn messages(messages: &[Message]) -> Vec<Stateful<Div>> {
     let messages = messages.iter().enumerate();
     let messages = messages.map(|(place, message)| {
         let id = ("message", place);
-        let shown = bubble(id, &message.author, message.about(), None, &message.text);
+        let shown = bubble(
+            id,
+            &message.author,
+            message.about(),
+            None,
+            &message.text,
+            None,
+        );
         if message.is_student {
             return shown.bg(theme::page());
         }

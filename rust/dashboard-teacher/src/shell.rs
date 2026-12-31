@@ -16,6 +16,7 @@ use crate::Dashboard;
 use crate::choice_lists_page::ChoiceListsPage;
 use crate::columns_page::ColumnsPage;
 use crate::connection_panel::{ConnectionPanel, TASKBAR, dot_colour};
+use crate::evaluation_page::{EvaluationPage, OpenEvaluation};
 use crate::evaluations_page::EvaluationsPage;
 use crate::evidence_view::{EvidenceParts, LargeFile};
 use crate::management_page::{self, ManagementPage};
@@ -46,6 +47,8 @@ enum Page {
     Evaluations,
     /// One student, opened from the overview or from the evaluations.
     Student,
+    /// One review request, opened from the evaluations or from the page of a student.
+    Evaluation,
     Students,
     Management(ListKind),
     Staff(Role),
@@ -55,6 +58,11 @@ enum Page {
 }
 
 impl Page {
+    /// Not in the menu: the top bar has the way back.
+    fn is_opened_from_another(self) -> bool {
+        matches!(self, Self::Student | Self::Evaluation)
+    }
+
     /// Under "Beheer", in this order.
     const MANAGEMENT: [Self; 8] = [
         Self::Students,
@@ -72,6 +80,7 @@ impl Page {
             Self::Overview => "Overzicht",
             Self::Evaluations => "Evaluaties",
             Self::Student => "Student",
+            Self::Evaluation => "Evaluatie",
             Self::Students => "Studenten",
             Self::Management(kind) => management_page::title(kind),
             Self::Staff(role) => staff_page::title(role),
@@ -85,6 +94,7 @@ impl Page {
         match self {
             Self::Overview => Icon::Home,
             Self::Evaluations => Icon::Clipboard,
+            Self::Evaluation => Icon::Clipboard,
             Self::Student | Self::Students => Icon::Users,
             Self::Management(ListKind::Semesters) => Icon::Calendar,
             Self::Management(ListKind::Guilds) => Icon::Flag,
@@ -110,7 +120,8 @@ pub struct Shell {
     student: Entity<StudentPage>,
     reading: Entity<ReadingPanel>,
     large: Entity<LargeFile>,
-    /// The page from which the student was opened.
+    evaluation: Entity<EvaluationPage>,
+    /// The page from which the student or the request was opened.
     came_from: Page,
     /// The form was opened from the page of the student, and goes back to it.
     edits_shown_student: bool,
@@ -186,6 +197,10 @@ impl Shell {
             this.open_student(event.0, cx);
         })
         .detach();
+        cx.subscribe(&evaluations, |this, _, event: &OpenEvaluation, cx| {
+            this.open_evaluation(event.0, cx);
+        })
+        .detach();
         // The menu has their number.
         cx.observe(&evaluations, |_, _, cx| cx.notify()).detach();
         let student = cx.new(|_| StudentPage::new(store.clone(), reader.clone()));
@@ -194,6 +209,10 @@ impl Shell {
             this.edits_shown_student = true;
             this.students
                 .update(cx, |students, cx| students.edit(event.0, cx));
+        })
+        .detach();
+        cx.subscribe(&student, |this, _, event: &OpenEvaluation, cx| {
+            this.open_evaluation(event.0, cx);
         })
         .detach();
         cx.subscribe(&student, |this, _, asked: &Read, cx| {
@@ -264,6 +283,8 @@ impl Shell {
             reader,
             large: large.clone(),
         };
+        let evaluation = cx.new(|_| EvaluationPage::new(evidence.clone()));
+        cx.observe(&evaluation, |_, _, cx| cx.notify()).detach();
         // The top bar shows which part of the page is open.
         cx.observe(&management, |_, _, cx| cx.notify()).detach();
         cx.observe(&staff, |_, _, cx| cx.notify()).detach();
@@ -282,6 +303,7 @@ impl Shell {
             student,
             reading: cx.new(|_| ReadingPanel::new(evidence)),
             large,
+            evaluation,
             came_from: Page::Overview,
             edits_shown_student: false,
             students,
@@ -318,6 +340,9 @@ impl Shell {
         if self.page == Page::Student {
             self.student.update(cx, StudentPage::reload);
         }
+        if self.page == Page::Evaluation {
+            self.evaluation.update(cx, EvaluationPage::reload);
+        }
     }
 
     fn reload_status(&mut self, cx: &mut Context<Self>) {
@@ -329,6 +354,9 @@ impl Shell {
     }
 
     fn open(&mut self, page: Page, cx: &mut Context<Self>) {
+        if self.page == Page::Evaluation {
+            self.evaluation.update(cx, EvaluationPage::leave);
+        }
         self.page = page;
         self.edits_shown_student = false;
         self.reading.update(cx, ReadingPanel::close);
@@ -344,7 +372,7 @@ impl Shell {
                 self.choice_lists
                     .update(cx, |lists, cx| lists.open(None, cx));
             }
-            Page::Overview | Page::Evaluations | Page::Settings => {}
+            Page::Overview | Page::Evaluations | Page::Evaluation | Page::Settings => {}
         }
         self.is_management_open |= Page::MANAGEMENT.contains(&page);
         cx.notify();
@@ -362,9 +390,23 @@ impl Shell {
     }
 
     fn open_student(&mut self, student: i64, cx: &mut Context<Self>) {
-        self.came_from = self.page;
+        self.remember_page();
         self.open(Page::Student, cx);
         self.student.update(cx, |page, cx| page.open(student, cx));
+    }
+
+    fn open_evaluation(&mut self, request: i64, cx: &mut Context<Self>) {
+        self.remember_page();
+        self.open(Page::Evaluation, cx);
+        self.evaluation
+            .update(cx, |page, cx| page.open(request, cx));
+    }
+
+    /// The way back goes to a page of the menu, also from a request to its student.
+    fn remember_page(&mut self) {
+        if !self.page.is_opened_from_another() {
+            self.came_from = self.page;
+        }
     }
 
     /// With the list in sight (spec 024, G4).
@@ -397,6 +439,7 @@ impl Shell {
             Page::Overview => self.overview.read(cx).students_on_screen(),
             Page::Evaluations => self.evaluations.read(cx).students_on_screen(),
             Page::Student => self.student.read(cx).student().map(|id| vec![id]),
+            Page::Evaluation => self.evaluation.read(cx).student().map(|id| vec![id]),
             Page::Students => {
                 let table = self.students.read(cx).table();
                 table.read(cx).students_on_screen()
@@ -436,7 +479,7 @@ impl Shell {
                     .child("coach dashboard"),
             );
         let item = |page: Page, cx: &mut Context<Self>| {
-            let active = if self.page == Page::Student {
+            let active = if self.page.is_opened_from_another() {
                 self.came_from
             } else {
                 self.page
@@ -496,7 +539,7 @@ impl Shell {
             .text_size(px(size))
             .font_weight(FontWeight::SEMIBOLD)
             .map(|bar| {
-                if self.page != Page::Student {
+                if !self.page.is_opened_from_another() {
                     return bar.child(title);
                 }
                 let back = self.came_from;
@@ -509,10 +552,12 @@ impl Shell {
                     .hover(|style| style.underline())
                     .child(back.title())
                     .on_click(cx.listener(move |this, _, _, cx| this.open(back, cx)));
+                let student = (self.page == Page::Evaluation).then(|| self.student_link(cx));
                 bar.flex()
                     .gap(px(8.))
                     .child(link)
                     .child("›")
+                    .children(student.into_iter().flatten())
                     .child(div().min_w_0().truncate().child(title))
             });
         let avatar = div()
@@ -545,6 +590,23 @@ impl Shell {
             })
     }
 
+    /// The student of the request in the top bar (spec 039, F1).
+    fn student_link(&self, cx: &Context<Self>) -> [gpui::AnyElement; 2] {
+        let (student, name, _) = self.evaluation.read(cx).path();
+        let link = div()
+            .id("student")
+            .debug_selector(|| "naar student".into())
+            .flex_none()
+            .text_color(theme::text_muted())
+            .child(name)
+            .when_some(student, |link, student| {
+                link.cursor_pointer()
+                    .hover(|style| style.underline())
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_student(student, cx)))
+            });
+        [link.into_any_element(), "›".into_any_element()]
+    }
+
     /// "Beheer › Gildes › Gilde bewerken" (spec 002, F8).
     fn title(&self, cx: &Context<Self>) -> SharedString {
         let title = self.page.title();
@@ -555,6 +617,7 @@ impl Shell {
             Page::Columns => self.columns.read(cx).subpage(),
             Page::ChoiceLists => self.choice_lists.read(cx).subpage(),
             Page::Student => return self.student.read(cx).title(),
+            Page::Evaluation => return self.evaluation.read(cx).path().2,
             Page::Overview | Page::Evaluations | Page::Settings => return title.into(),
         };
         let path = ["Beheer", title].into_iter();
@@ -721,6 +784,7 @@ impl Render for Shell {
             Page::Overview => self.overview.clone().into_any_element(),
             Page::Evaluations => self.evaluations.clone().into_any_element(),
             Page::Student => self.student.clone().into_any_element(),
+            Page::Evaluation => self.evaluation.clone().into_any_element(),
             Page::Students => self.students.clone().into_any_element(),
             Page::Management(_) => self.management.clone().into_any_element(),
             Page::Staff(_) => self.staff.clone().into_any_element(),

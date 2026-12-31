@@ -1,13 +1,13 @@
 //! What the pages with evaluations have in common.
 
-use domain::{Category, Cell, CellColour, RequestLine, Skill, TextBlock};
+use domain::{AskedSkill, Category, Cell, CellColour, RequestLine, Skill, TextBlock};
 use gpui::prelude::*;
 use gpui::{Div, FontWeight, SharedString, Stateful, div, px};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use ui::theme::{self, Label};
-use ui::{rich_text, tooltip};
+use ui::{OnEvidence, rich_text, rich_text_with_evidence, tooltip};
 
 use crate::parts::{avatar, card, heading, muted};
 
@@ -310,6 +310,24 @@ pub fn request_line(place: usize, line: &RequestLine) -> Stateful<Div> {
         .children(line_dates(line))
 }
 
+/// "vraagt 2"
+pub fn claimed_text(verb: &str, level: Option<u8>) -> String {
+    match level {
+        Some(level) => format!("{verb} {level}"),
+        None => format!("{verb} –"),
+    }
+}
+
+/// "gildemeester beoordeelt · student vraagt 2" (spec 055, F7).
+pub fn assessor_text(asked: &AskedSkill) -> String {
+    let assessor = match asked.skill.category {
+        Category::Product => "gildemeester",
+        Category::Social | Category::Personal => "coach",
+    };
+    let claimed = claimed_text("student vraagt", asked.claimed);
+    format!("{assessor} beoordeelt · {claimed}")
+}
+
 /// What someone wrote, with who and when above it. The caller gives it its colour and place.
 pub fn bubble(
     id: impl Into<gpui::ElementId>,
@@ -317,6 +335,7 @@ pub fn bubble(
     about: String,
     version: Option<i64>,
     text: &[TextBlock],
+    on_evidence: Option<OnEvidence>,
 ) -> Stateful<Div> {
     let selector = format!("{author} · {about}");
     let version = version.map(|version| {
@@ -350,5 +369,8 @@ pub fn bubble(
         .rounded(px(8.))
         .child(head)
         .when(text.is_empty(), |shown| shown.child(muted("(geen tekst)")))
-        .child(rich_text("text", text))
+        .child(match on_evidence {
+            Some(on_evidence) => rich_text_with_evidence("text", text, on_evidence),
+            None => rich_text("text", text),
+        })
 }

@@ -1,9 +1,11 @@
 //! Terms, skills and progress rules. Knows no window, SQL or HTTP.
 
+mod assessment;
 mod connection;
 mod conversation;
 mod evidence;
 mod fetch;
+mod lef;
 mod linking;
 mod management;
 mod names;
@@ -17,6 +19,10 @@ mod skills;
 mod staff;
 mod student_details;
 
+pub use assessment::{
+    AskedSkill, AssessmentStore, Draft, DraftSkill, EvaluationPage, Note, PortflowIds,
+    ReceivedDetails, RequestState, StoredRequest, SubmitRole, long_moment,
+};
 pub use connection::{
     ConnectionStore, Ownership, PortflowAccount, Session, Settings, StoreError, Token, TokenCheck,
 };
@@ -35,6 +41,7 @@ pub use fetch::{
     PortflowStudents, ReceivedRequest, RequestResults, Review, ReviewRequest, SharedStudent,
     StudentStore, TrackedStudent, is_behind, moment,
 };
+pub use lef::{LevelText, level_text, skill_intro};
 pub use linking::{Added, Followed, followed, link_choices, same_name, sure_match};
 pub use management::{
     Count, DEFAULT_GUILD_COLOUR, GuildDetails, GuildMasterPreset, ListItem, ListKind,

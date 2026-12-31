@@ -143,7 +143,7 @@ impl EvaluationStore for Database {
     }
 }
 
-fn written(
+pub fn written(
     db: &Connection,
     student: i64,
     column: &str,
@@ -183,7 +183,11 @@ fn note(db: &Connection, student: i64, request: i64) -> rusqlite::Result<Option<
 }
 
 /// The student first, and then the assessors.
-fn comments(db: &Connection, student: i64, request: i64) -> rusqlite::Result<Vec<GeneralComment>> {
+pub fn comments(
+    db: &Connection,
+    student: i64,
+    request: i64,
+) -> rusqlite::Result<Vec<GeneralComment>> {
     let mut query = db.prepare(
         "SELECT role = 'self', author, date, text FROM review_comments
          WHERE review_request_id = ?1 AND student_id = ?2 ORDER BY role != 'self', date, review_id",

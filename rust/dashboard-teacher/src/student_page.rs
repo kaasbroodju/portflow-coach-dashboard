@@ -15,6 +15,7 @@ use gpui::{
 use sync::EvidenceReader;
 use ui::{Emphasis, button, theme, tooltip};
 
+use crate::evaluation_page::OpenEvaluation;
 use crate::evaluation_parts::{
     category_name, level_cell, line_dates, line_skills, line_title, list_card, list_line,
     skill_code, tag,
@@ -58,6 +59,7 @@ pub struct StudentPage {
 }
 
 impl EventEmitter<EditStudent> for StudentPage {}
+impl EventEmitter<OpenEvaluation> for StudentPage {}
 impl EventEmitter<Read> for StudentPage {}
 
 /// Makes that a click shows the texts, if there is something to show (spec 037, F3).
@@ -76,6 +78,30 @@ fn readable(
             let what = Reading::Evaluations(selection.clone());
             cx.emit(Read { student, what });
         }))
+}
+
+/// Of the student's own period. An error is a text for the user.
+pub fn fetch_evidence(
+    store: &dyn EvaluationStore,
+    reader: &EvidenceReader,
+    student: i64,
+) -> Result<(), String> {
+    match store.student_page(&LEF, current_period(store), student) {
+        Ok(Some(page)) => reader.fetch(student, page.period),
+        // The page itself tells that.
+        Ok(None) | Err(_) => Ok(()),
+    }
+}
+
+/// Makes that a click opens the page of the request.
+fn opens(shown: Stateful<Div>, request: Option<i64>, cx: &Context<StudentPage>) -> Stateful<Div> {
+    let Some(request) = request else {
+        return shown;
+    };
+    shown
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::page()))
+        .on_click(cx.listener(move |_, _, _, cx| cx.emit(OpenEvaluation(request))))
 }
 
 impl StudentPage {
@@ -112,14 +138,7 @@ impl StudentPage {
         };
         self.fetch_problem = None;
         let (store, reader) = (self.store.clone(), self.reader.clone());
-        let fetching = cx.background_spawn(async move {
-            let page = store.student_page(&LEF, current_period(&*store), id);
-            match page {
-                Ok(Some(page)) => reader.fetch(id, page.period),
-                // The page itself tells that.
-                Ok(None) | Err(_) => Ok(()),
-            }
-        });
+        let fetching = cx.background_spawn(async move { fetch_evidence(&*store, &reader, id) });
         self.fetching = Some(cx.spawn(async move |this, cx| {
             let fetched = fetching.await;
             let _ = this.update(cx, |this, cx| {
@@ -598,12 +617,8 @@ impl Render for StudentPage {
             Shown::There(student, evidence) => {
                 let open = open_requests(&student.row);
                 let open = open.iter().enumerate();
-                let id = student.row.id;
-                let open = open.map(|(place, line)| {
-                    let request = line.request_id.map(Selection::request);
-                    let shown = open_line(place, line);
-                    readable(shown, id, request.unwrap_or_default(), cx)
-                });
+                let open =
+                    open.map(|(place, line)| opens(open_line(place, line), line.request_id, cx));
                 let open = open.collect();
                 let open = list_card(
                     "Openstaande evaluaties",
@@ -613,7 +628,7 @@ impl Render for StudentPage {
                 let assessed = student.assessed.iter().enumerate();
                 let assessed = assessed.map(|(place, request)| {
                     let shown = assessed_line(place, request);
-                    readable(shown, id, Selection::request(request.request_id), cx)
+                    opens(shown, Some(request.request_id), cx)
                 });
                 let assessed = list_card(
                     "Beoordeelde evaluaties",
