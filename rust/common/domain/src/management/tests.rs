@@ -247,3 +247,17 @@ fn checks_a_squad() {
     let own = lists.check_squad(Some(1), "1", "Spel", "Acme", " Condor  (spel)");
     assert_eq!(own.unwrap().display_name, "Condor (spel)");
 }
+
+#[test]
+fn guild_masters_of_open_ict() {
+    let masters = open_ict_guild_masters();
+    assert_eq!(masters.len(), 16);
+    let rosa = GuildMasterPreset {
+        first_name: "Rosa",
+        last_name: "van Ree",
+        guild: "AI",
+    };
+    assert!(masters.contains(&rosa));
+    let known = LEF_COLOURS.map(|(code, _)| code);
+    assert!(masters.iter().all(|master| known.contains(&master.guild)));
+}

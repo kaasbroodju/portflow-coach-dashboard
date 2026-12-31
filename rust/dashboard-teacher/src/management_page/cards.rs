@@ -2,14 +2,14 @@
 
 use domain::{GuildDetails, ListKind, ListedStudent, Lists, Semester, SquadDetails, Stored};
 use gpui::prelude::*;
-use gpui::{Context, Div, FontWeight, SharedString, div, px};
+use gpui::{Context, Div, FontWeight, div, px};
 use ui::theme::Label;
 use ui::{Emphasis, button, theme, tooltip};
 
-use super::{ManagementPage, View, card, counted, heading, muted};
-
-/// More people than this become "+3".
-const MOST_AVATARS: usize = 8;
+use super::{ManagementPage, View};
+use crate::parts::{
+    avatars, block, card, confirmation, counted, heading, item_card, muted, students_text,
+};
 
 impl ManagementPage {
     pub(super) fn cards(&self, cx: &mut Context<Self>) -> Div {
@@ -189,24 +189,8 @@ impl ManagementPage {
             .on_click(cx.listener(|this, _, _, cx| this.show(View::Cards, cx)));
         let delete = button("Definitief verwijderen", Emphasis::Primary)
             .on_click(cx.listener(move |this, _, _, cx| this.delete(id, cx)));
-        let buttons = div().flex().gap(px(8.)).child(cancel).child(delete);
-        Some(
-            card()
-                .debug_selector(|| "confirmation".into())
-                .border_color(theme::accent())
-                .p(px(20.))
-                .flex()
-                .flex_col()
-                .gap(px(10.))
-                .child(heading(title))
-                .child(consequence)
-                .child(buttons),
-        )
+        Some(confirmation(title, consequence, cancel, delete))
     }
-}
-
-fn students_text(count: usize) -> String {
-    counted(count, "student", "studenten")
 }
 
 fn names<'a>(students: &[&'a ListedStudent]) -> Vec<&'a str> {
@@ -292,76 +276,6 @@ fn guild_deletion(lists: &Lists, guild: i64) -> String {
         return "Er zijn geen studenten of gildemeesters aan gekoppeld.".into();
     }
     sentences.join(" ")
-}
-
-/// The coloured square with a number, a code or initials.
-fn block(text: impl Into<SharedString>, label: Label) -> Div {
-    div()
-        .size(px(48.))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(10.))
-        .bg(label.background)
-        .text_color(label.text)
-        .text_size(px(17.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(text.into())
-}
-
-fn item_card(block: Div, texts: Div) -> Div {
-    let head = div()
-        .flex()
-        .items_center()
-        .gap(px(14.))
-        .child(block)
-        .child(texts.flex_1().min_w_0());
-    card()
-        .w(px(300.))
-        .p(px(20.))
-        .flex()
-        .flex_col()
-        .gap(px(10.))
-        .child(head)
-}
-
-fn avatars(names: &[&str]) -> Option<Div> {
-    if names.is_empty() {
-        return None;
-    }
-    let circle = |text: String| {
-        let Label {
-            background,
-            text: colour,
-        } = theme::initials();
-        div()
-            .size(px(28.))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .bg(background)
-            .text_color(colour)
-            .text_size(px(11.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(text)
-    };
-    let shown = names.iter().take(MOST_AVATARS).enumerate();
-    let shown = shown.map(|(place, name)| {
-        circle(domain::initials(name))
-            .id(("avatar", place))
-            .tooltip(tooltip([name.to_string()]))
-    });
-    let more = names.len().saturating_sub(MOST_AVATARS);
-    Some(
-        div()
-            .flex()
-            .gap(px(4.))
-            .children(shown)
-            .when(more > 0, |row| row.child(circle(format!("+{more}")))),
-    )
 }
 
 #[cfg(test)]

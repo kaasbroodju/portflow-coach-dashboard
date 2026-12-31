@@ -161,7 +161,7 @@ fn squads(db: &Connection) -> rusqlite::Result<Vec<Stored<SquadDetails>>> {
     )
 }
 
-fn is_there(db: &Transaction, item: &ListItem) -> rusqlite::Result<bool> {
+pub(crate) fn is_there(db: &Transaction, item: &ListItem) -> rusqlite::Result<bool> {
     let (sql, key): (_, &dyn rusqlite::ToSql) = match item {
         ListItem::Semester(semester) => (
             "SELECT 1 FROM semesters WHERE number = ?1",
@@ -173,7 +173,7 @@ fn is_there(db: &Transaction, item: &ListItem) -> rusqlite::Result<bool> {
     db.prepare(sql)?.exists([key])
 }
 
-fn add(db: &Transaction, item: &ListItem) -> rusqlite::Result<()> {
+pub(crate) fn add(db: &Transaction, item: &ListItem) -> rusqlite::Result<()> {
     match item {
         ListItem::Semester(semester) => db.execute(
             "INSERT INTO semesters (number, osiris_code, min_level, kpm_level, mastery)

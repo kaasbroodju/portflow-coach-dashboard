@@ -5,13 +5,14 @@ mod form;
 
 use std::sync::Arc;
 
-use domain::{Count, ListItem, ListKind, Lists, ManagementStore, StoreError, open_ict};
+use domain::{ListItem, ListKind, Lists, ManagementStore, StoreError, open_ict};
 use gpui::prelude::*;
-use gpui::{
-    Context, Div, EventEmitter, FontWeight, Point, ScrollHandle, SharedString, Window, div, px,
-};
-use ui::{Emphasis, button, theme};
+use gpui::{Context, Div, EventEmitter, Point, ScrollHandle, SharedString, Window, div, px};
+use ui::{Emphasis, button};
 
+use crate::parts::{
+    ListChanged, card, counted, heading, muted, note_line, problem_line, shown_count,
+};
 use form::Form;
 
 /// The words of a page.
@@ -91,14 +92,6 @@ fn texts(kind: ListKind) -> &'static Texts {
 pub fn title(kind: ListKind) -> &'static str {
     texts(kind).title
 }
-
-/// "1 student", "2 studenten"
-fn counted(count: usize, one: &str, many: &str) -> String {
-    format!("{count} {}", if count == 1 { one } else { many })
-}
-
-/// Something changed that the overview shows too.
-pub struct ListChanged;
 
 enum View {
     Cards,
@@ -316,51 +309,6 @@ impl ManagementPage {
     }
 }
 
-fn card() -> Div {
-    div()
-        .rounded(px(12.))
-        .border_1()
-        .border_color(theme::border())
-        .bg(theme::card())
-}
-
-fn heading(text: impl Into<SharedString>) -> Div {
-    div()
-        .text_size(px(17.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(text.into())
-}
-
-fn muted(text: impl Into<SharedString>) -> Div {
-    div()
-        .text_size(px(14.))
-        .text_color(theme::text_muted())
-        .child(text.into())
-}
-
-/// "**8** semesters, waarvan **3** actief"
-fn shown_count(count: Count) -> Div {
-    let number = |value: usize| {
-        div()
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(value.to_string())
-    };
-    let value = number(count.value).when(count.needs_attention, |value| {
-        value.text_color(theme::attention())
-    });
-    let label = match count.active {
-        Some(_) => format!("{}, waarvan", count.label),
-        None => count.label.into(),
-    };
-    div()
-        .flex()
-        .gap(px(5.))
-        .child(value)
-        .child(label)
-        .children(count.active.map(number))
-        .when(count.active.is_some(), |shown| shown.child("actief"))
-}
-
 impl Render for ManagementPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match &self.view {
@@ -381,21 +329,6 @@ impl Render for ManagementPage {
             View::Adding => self.adding(cx),
             View::Form(form) => form.drawn(cx),
         };
-        let note = self.note.clone().map(|note| {
-            div()
-                .debug_selector(|| "note".into())
-                .px(px(16.))
-                .py(px(10.))
-                .rounded(px(8.))
-                .bg(theme::chosen())
-                .child(note)
-        });
-        let problem = self.problem.clone().map(|problem| {
-            div()
-                .debug_selector(|| "problem".into())
-                .text_color(theme::accent())
-                .child(problem)
-        });
         div()
             .id("management")
             .size_full()
@@ -406,8 +339,8 @@ impl Render for ManagementPage {
             .flex()
             .flex_col()
             .gap(px(20.))
-            .children(note)
-            .children(problem)
+            .children(self.note.clone().map(note_line))
+            .children(self.problem.clone().map(problem_line))
             .child(content)
     }
 }

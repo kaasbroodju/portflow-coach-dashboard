@@ -8,6 +8,7 @@ use super::{
 const GUILDS: &str = include_str!("../../../../../docs/gildes-openict.md");
 const SQUADS: &str = include_str!("../../../../../docs/openict-projecten.md");
 const PROGRESS: &str = include_str!("../../../../../docs/voortgangsregels.md");
+const GUILD_MASTERS: &str = include_str!("../../../../../docs/gildemeesters-sept2026.md");
 const SEMESTERS: &str = "## Toetsprogramma: eisen per semester";
 
 pub fn open_ict(kind: ListKind) -> Vec<ListItem> {
@@ -29,6 +30,27 @@ pub fn open_ict(kind: ListKind) -> Vec<ListItem> {
             .map(ListItem::Squad)
             .collect(),
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GuildMasterPreset {
+    pub first_name: &'static str,
+    pub last_name: &'static str,
+    /// The code.
+    pub guild: &'static str,
+}
+
+/// The guild masters of September 2026 (spec 006, F11 and F22).
+pub fn open_ict_guild_masters() -> Vec<GuildMasterPreset> {
+    let rows = GUILD_MASTERS.lines().filter_map(cells);
+    // Below the header and the line under it.
+    let rows = rows.skip(2);
+    rows.map(|[first_name, last_name, guild]| GuildMasterPreset {
+        first_name,
+        last_name,
+        guild,
+    })
+    .collect()
 }
 
 fn cells<const N: usize>(line: &str) -> Option<[&str; N]> {

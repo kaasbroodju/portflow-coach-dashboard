@@ -15,7 +15,7 @@ use crate::database::all;
 const FILTERS: &str = "filters_overview";
 const COLUMNS: &str = "overview_visible_columns";
 const COLOURS_OFF: &str = "overview_colours_off";
-const USER_NAME: &str = "portflow_user_name";
+pub(crate) const USER_NAME: &str = "portflow_user_name";
 
 /// These were not in the list of columns yet when the whole list was stored at once.
 const NOT_IN_OLD_LISTS: [&str; 4] = ["guild", "squad", "semester", "role"];
@@ -292,7 +292,7 @@ fn evaluation(row: &Row) -> rusqlite::Result<Evaluation> {
     })
 }
 
-fn guild(row: &Row, from: usize) -> rusqlite::Result<Guild> {
+pub(crate) fn guild(row: &Row, from: usize) -> rusqlite::Result<Guild> {
     Ok(Guild {
         id: row.get(from)?,
         code: row.get(from + 1)?,

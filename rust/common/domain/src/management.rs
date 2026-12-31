@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use crate::StoreError;
 use crate::names::initials;
 
-pub use presets::open_ict;
+pub use presets::{GuildMasterPreset, open_ict, open_ict_guild_masters};
 
 pub const DEFAULT_GUILD_COLOUR: &str = "#909DB9";
 
@@ -166,7 +166,7 @@ pub struct Count {
 }
 
 impl Count {
-    fn new(value: usize, one: &'static str, many: &'static str) -> Self {
+    pub(crate) fn new(value: usize, one: &'static str, many: &'static str) -> Self {
         Self {
             value,
             label: if value == 1 { one } else { many },
@@ -176,9 +176,13 @@ impl Count {
     }
 
     fn missing(value: usize, label: &'static str) -> Self {
+        Self::attention(value, label, label)
+    }
+
+    pub(crate) fn attention(value: usize, one: &'static str, many: &'static str) -> Self {
         Self {
             needs_attention: value > 0,
-            ..Self::new(value, label, label)
+            ..Self::new(value, one, many)
         }
     }
 }

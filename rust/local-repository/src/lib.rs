@@ -4,6 +4,7 @@ mod connection;
 mod database;
 mod management;
 mod overview;
+mod staff;
 mod students;
 mod upgrade;
 

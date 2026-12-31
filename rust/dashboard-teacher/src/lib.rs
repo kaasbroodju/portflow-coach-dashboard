@@ -3,8 +3,10 @@
 mod connection_panel;
 mod management_page;
 mod overview_page;
+mod parts;
 mod settings_page;
 mod shell;
+mod staff_page;
 mod start;
 #[cfg(test)]
 mod tests;

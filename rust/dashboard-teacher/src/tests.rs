@@ -5,10 +5,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use domain::{
-    ConnectionStore, FeedbackItem, FetchError, Fetched, Goal, Kind, Lists, ManagementStore,
+    ConnectionStore, FeedbackItem, FetchError, Fetched, Goal, Kind, LEF, Lists, ManagementStore,
     OverviewStore, Ownership, Period, PortflowAccount, PortflowStudents, ReceivedRequest,
-    RequestResults, Review, ReviewRequest, Settings, SharedStudent, StudentStore, Token,
-    TokenCheck,
+    RequestResults, Review, ReviewRequest, Role, Settings, SharedStudent, Staff, StaffStore,
+    StudentStore, Token, TokenCheck,
 };
 use gpui::{
     ClipboardItem, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
@@ -599,4 +599,96 @@ fn the_question_before_deleting_is_in_sight(cx: &mut TestAppContext) {
     click(cx, "Verwijderen Semester 8");
     let question = cx.debug_bounds("confirmation").unwrap();
     assert!(question.top() > px(76.), "below the top bar: {question:?}");
+}
+
+fn staff(data: &Path) -> Staff {
+    let period = Period {
+        start: jiff::civil::date(2000, 1, 1),
+        end: jiff::civil::date(2100, 1, 1),
+    };
+    own_database(data).staff(&LEF, period).unwrap()
+}
+
+#[gpui::test]
+fn excludes_and_removes_an_assessor(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    click(cx, "Beheer");
+    click(cx, "Gildes");
+    click(cx, "+ Gilde toevoegen");
+    click(cx, "Open-ICT-gildes toevoegen");
+    click(cx, "Gildemeesters");
+    // Found in the fetched evaluations.
+    click(cx, "Bewerken Gerrit Gildemeester");
+    click(cx, "BE · Back-end gilde");
+    click(cx, "Evaluaties van deze beoordelaar tellen niet mee");
+    click(cx, "voornaam");
+    cx.simulate_keystrokes("secondary-a backspace");
+    click(cx, "Opslaan");
+    assert!(cx.debug_bounds("problem").is_some(), "no first name");
+    click(cx, "voornaam");
+    cx.simulate_input("Gerrit");
+    click(cx, "Opslaan");
+    assert!(cx.debug_bounds("excluded").is_some());
+    let found = staff(data.path());
+    let gerrit = found.with(Role::GuildMaster).next().unwrap();
+    assert!(gerrit.is_excluded);
+    assert_eq!(
+        (gerrit.guilds[0].code.as_str(), gerrit.evaluations),
+        ("BE", 0)
+    );
+
+    click(cx, "Verwijderen Gerrit Gildemeester");
+    assert!(cx.debug_bounds("confirmation").is_some());
+    click(cx, "Definitief verwijderen");
+    assert_eq!(staff(data.path()).with(Role::GuildMaster).count(), 0);
+    assert!(cx.debug_bounds("nothing").is_some());
+}
+
+#[gpui::test]
+fn chooses_a_guild_master_from_portflow(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    click(cx, "Beheer");
+    click(cx, "Gildemeesters");
+    click(cx, "Verwijderen Gerrit Gildemeester");
+    click(cx, "Definitief verwijderen");
+    click(cx, "+ Gildemeester toevoegen");
+    click(cx, "Uit Portflow kiezen");
+    let add = "Gildemeesters toevoegen";
+    assert!(cx.debug_bounds(add).is_none(), "nobody is chosen yet");
+    click(cx, "Zoek op naam");
+    cx.simulate_input("anders");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("Gerrit Gildemeester").is_none());
+    cx.simulate_keystrokes("secondary-a backspace");
+    cx.run_until_parked();
+    click(cx, "Gerrit Gildemeester");
+    click(cx, add);
+    assert!(cx.debug_bounds("note").is_some());
+    assert_eq!(staff(data.path()).with(Role::GuildMaster).count(), 1);
+}
+
+#[gpui::test]
+fn types_and_pastes_the_names_of_coaches(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    let before = staff(data.path()).with(Role::Coach).count();
+    click(cx, "Beheer");
+    click(cx, "Coaches");
+    click(cx, "+ Coach toevoegen");
+    click(cx, "Namen typen of plakken");
+    cx.simulate_input("Rosa van Ree");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("unknown").is_some());
+    let copied = "rosa van ree\nBas Appel\n\nKees Peer\n";
+    cx.write_to_clipboard(ClipboardItem::new_string(copied.into()));
+    click(cx, "Plakken");
+    click(cx, "Weg Kees Peer");
+    click(cx, "Coaches toevoegen");
+    let staff = staff(data.path());
+    let names: Vec<_> = staff.with(Role::Coach).map(|m| &*m.name).collect();
+    assert_eq!(names.len(), before + 2, "{names:?}");
+    assert!(names.contains(&"Rosa van Ree") && names.contains(&"Bas Appel"));
 }

@@ -7,7 +7,8 @@ use gpui::prelude::*;
 use gpui::{Context, Div, Entity, FontWeight, SharedString, Subscription, div, px};
 use ui::{Emphasis, TextField, button, theme};
 
-use super::{ManagementPage, View, card, muted};
+use super::{ManagementPage, View};
+use crate::parts::{card, muted};
 
 /// The label of a field, and an example.
 type Field = (&'static str, &'static str);

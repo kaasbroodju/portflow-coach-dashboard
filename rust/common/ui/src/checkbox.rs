@@ -1,10 +1,12 @@
 use gpui::prelude::*;
-use gpui::{Div, Stateful, div, px};
+use gpui::{Div, SharedString, Stateful, div, px};
 
 use crate::theme;
 
 /// A choice that is on or off. The whole line can be clicked.
-pub fn checkbox(label: &'static str, is_on: bool) -> Stateful<Div> {
+pub fn checkbox(label: impl Into<SharedString>, is_on: bool) -> Stateful<Div> {
+    let label = label.into();
+    let selector = label.to_string();
     let (fill, line) = if is_on {
         (theme::primary(), theme::primary())
     } else {
@@ -25,8 +27,8 @@ pub fn checkbox(label: &'static str, is_on: bool) -> Stateful<Div> {
         .text_color(theme::sidebar_text_strong())
         .when(is_on, |mark| mark.child("✓"));
     div()
-        .id(label)
-        .debug_selector(|| label.into())
+        .id(label.clone())
+        .debug_selector(move || selector)
         .flex()
         .gap(px(10.))
         .cursor_pointer()

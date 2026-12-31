@@ -29,18 +29,22 @@ pub fn monospace(cx: &App) -> &'static str {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
     Calendar,
+    Coach,
     Eye,
     EyeOff,
     Flag,
     Folder,
     Grid,
+    Guild,
     Home,
     Refresh,
     Sliders,
 }
 
 impl Icon {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 11] = [
+        Self::Coach,
+        Self::Guild,
         Self::Calendar,
         Self::Eye,
         Self::EyeOff,
@@ -55,6 +59,8 @@ impl Icon {
     fn path(self) -> &'static str {
         match self {
             Self::Calendar => "icons/calendar.svg",
+            Self::Coach => "icons/coach.svg",
+            Self::Guild => "icons/guild.svg",
             Self::Eye => "icons/eye.svg",
             Self::EyeOff => "icons/eye-off.svg",
             Self::Flag => "icons/flag.svg",
@@ -69,6 +75,8 @@ impl Icon {
     fn drawing(self) -> &'static [u8] {
         match self {
             Self::Calendar => include_bytes!("../assets/icons/calendar.svg"),
+            Self::Coach => include_bytes!("../assets/icons/coach.svg"),
+            Self::Guild => include_bytes!("../assets/icons/guild.svg"),
             Self::Eye => include_bytes!("../assets/icons/eye.svg"),
             Self::EyeOff => include_bytes!("../assets/icons/eye-off.svg"),
             Self::Flag => include_bytes!("../assets/icons/flag.svg"),

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_channel::Receiver;
-use domain::{ListKind, ManagementStore, OverviewStore};
+use domain::{ListKind, ManagementStore, Role, StaffStore};
 use gpui::prelude::*;
 use gpui::{
     App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyBinding, SharedString,
@@ -15,9 +15,11 @@ use sync::{Fetcher, Scope};
 use ui::{FONT, Icon, Popover, icon, monospace, theme, tooltip};
 
 use crate::connection_panel::{ConnectionPanel, TASKBAR, dot_colour};
-use crate::management_page::{self, ListChanged, ManagementPage};
+use crate::management_page::{self, ManagementPage};
 use crate::overview_page::{OverviewPage, automatic_scope};
+use crate::parts::ListChanged;
 use crate::settings_page::{PeriodChanged, SettingsPage};
+use crate::staff_page::{self, StaffPage};
 
 const TICK: Duration = Duration::from_secs(30);
 
@@ -36,14 +38,17 @@ pub fn bind_keys(cx: &mut App) {
 enum Page {
     Overview,
     Management(ListKind),
+    Staff(Role),
     Settings,
 }
 
 impl Page {
     /// Under "Beheer", in this order.
-    const MANAGEMENT: [Self; 3] = [
+    const MANAGEMENT: [Self; 5] = [
         Self::Management(ListKind::Semesters),
         Self::Management(ListKind::Guilds),
+        Self::Staff(Role::GuildMaster),
+        Self::Staff(Role::Coach),
         Self::Management(ListKind::Squads),
     ];
 
@@ -51,6 +56,7 @@ impl Page {
         match self {
             Self::Overview => "Overzicht",
             Self::Management(kind) => management_page::title(kind),
+            Self::Staff(role) => staff_page::title(role),
             Self::Settings => "Instellingen",
         }
     }
@@ -61,6 +67,8 @@ impl Page {
             Self::Management(ListKind::Semesters) => Icon::Calendar,
             Self::Management(ListKind::Guilds) => Icon::Flag,
             Self::Management(ListKind::Squads) => Icon::Folder,
+            Self::Staff(Role::Coach) => Icon::Coach,
+            Self::Staff(Role::GuildMaster) => Icon::Guild,
             Self::Settings => Icon::Sliders,
         }
     }
@@ -75,6 +83,7 @@ pub struct Shell {
     panel: Entity<ConnectionPanel>,
     overview: Entity<OverviewPage>,
     management: Entity<ManagementPage>,
+    staff: Entity<StaffPage>,
     /// The pages under "Beheer" are in sight.
     is_management_open: bool,
     settings: Entity<SettingsPage>,
@@ -84,7 +93,7 @@ pub struct Shell {
 
 impl Shell {
     pub fn new(
-        store: Arc<impl OverviewStore + ManagementStore + 'static>,
+        store: Arc<impl ManagementStore + StaffStore + 'static>,
         connection: Connection,
         fetcher: Fetcher,
         changes: Receiver<()>,
@@ -126,8 +135,14 @@ impl Shell {
             this.overview.update(cx, OverviewPage::reload);
         })
         .detach();
+        let staff = cx.new(|cx| StaffPage::new(store.clone(), cx));
+        cx.subscribe(&staff, |this, _, _: &ListChanged, cx| {
+            this.overview.update(cx, OverviewPage::reload);
+        })
+        .detach();
         // The top bar shows which part of the page is open.
         cx.observe(&management, |_, _, cx| cx.notify()).detach();
+        cx.observe(&staff, |_, _, cx| cx.notify()).detach();
         // Shortcuts only work on the way to what has the focus.
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
@@ -138,6 +153,7 @@ impl Shell {
             panel: cx.new(|cx| ConnectionPanel::new(connection.clone(), cx)),
             overview: cx.new(|cx| OverviewPage::new(store, cx)),
             management,
+            staff,
             is_management_open: false,
             settings,
             connection,
@@ -151,6 +167,9 @@ impl Shell {
         self.reload_status(cx);
         self.overview.update(cx, OverviewPage::reload);
         self.management.update(cx, ManagementPage::reload);
+        if let Page::Staff(_) = self.page {
+            self.staff.update(cx, StaffPage::reload);
+        }
     }
 
     fn reload_status(&mut self, cx: &mut Context<Self>) {
@@ -163,11 +182,14 @@ impl Shell {
 
     fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
-        if let Page::Management(kind) = page {
-            self.is_management_open = true;
-            self.management
-                .update(cx, |management, cx| management.open(kind, cx));
+        match page {
+            Page::Management(kind) => self
+                .management
+                .update(cx, |management, cx| management.open(kind, cx)),
+            Page::Staff(role) => self.staff.update(cx, |staff, cx| staff.open(role, cx)),
+            Page::Overview | Page::Settings => {}
         }
+        self.is_management_open |= Page::MANAGEMENT.contains(&page);
         cx.notify();
     }
 
@@ -181,7 +203,7 @@ impl Shell {
     fn refresh(&mut self, full: bool, cx: &mut Context<Self>) {
         let on_screen = match self.page {
             Page::Overview => self.overview.read(cx).students_on_screen(),
-            Page::Management(_) | Page::Settings => None,
+            Page::Management(_) | Page::Staff(_) | Page::Settings => None,
         };
         let scope = on_screen.map_or(Scope::Everyone, Scope::Screen);
         self.fetcher.start(scope, full);
@@ -245,13 +267,20 @@ impl Shell {
     }
 
     fn top_bar(&self, width: gpui::Pixels, cx: &mut Context<Self>) -> Div {
+        let title = self.title(cx);
+        // The longest path has to fit in a small window.
+        let size = if title.matches('›').count() > 1 {
+            17.
+        } else {
+            22.
+        };
         let title = div()
             .flex_1()
             .min_w_0()
             .truncate()
-            .text_size(px(22.))
+            .text_size(px(size))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(self.title(cx));
+            .child(title);
         let avatar = div()
             .size(px(40.))
             .flex_none()
@@ -285,11 +314,13 @@ impl Shell {
     /// "Beheer › Gildes › Gilde bewerken" (spec 002, F8).
     fn title(&self, cx: &Context<Self>) -> SharedString {
         let title = self.page.title();
-        let Page::Management(_) = self.page else {
-            return title.into();
+        let subpage = match self.page {
+            Page::Management(_) => self.management.read(cx).subpage(),
+            Page::Staff(_) => self.staff.read(cx).subpage(),
+            Page::Overview | Page::Settings => return title.into(),
         };
         let path = ["Beheer", title].into_iter();
-        let path: Vec<_> = path.chain(self.management.read(cx).subpage()).collect();
+        let path: Vec<_> = path.chain(subpage).collect();
         path.join(" › ").into()
     }
 
@@ -434,6 +465,7 @@ impl Render for Shell {
         let page = match self.page {
             Page::Overview => self.overview.clone().into_any_element(),
             Page::Management(_) => self.management.clone().into_any_element(),
+            Page::Staff(_) => self.staff.clone().into_any_element(),
             Page::Settings => self.settings.clone().into_any_element(),
         };
         let main = div()

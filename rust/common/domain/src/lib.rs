@@ -8,6 +8,7 @@ mod overview;
 mod period;
 mod progress;
 mod skills;
+mod staff;
 
 pub use connection::{
     ConnectionStore, Ownership, PortflowAccount, Session, Settings, StoreError, Token, TokenCheck,
@@ -18,8 +19,9 @@ pub use fetch::{
     StudentStore, TrackedStudent, is_behind, moment,
 };
 pub use management::{
-    Count, DEFAULT_GUILD_COLOUR, GuildDetails, ListItem, ListKind, ListedStudent, Lists,
-    ManagementStore, Phase, Semester, SquadDetails, Stored, default_display_name, open_ict,
+    Count, DEFAULT_GUILD_COLOUR, GuildDetails, GuildMasterPreset, ListItem, ListKind,
+    ListedStudent, Lists, ManagementStore, Phase, Semester, SquadDetails, Stored,
+    default_display_name, open_ict, open_ict_guild_masters,
 };
 pub use names::{initials, name_key, normalize_name};
 pub use overview::{
@@ -32,3 +34,4 @@ pub use progress::{
     Signal, Student, full_assessment_requests,
 };
 pub use skills::{Category, LEF, Skill, skill_of_goal};
+pub use staff::{Assessor, MemberDetails, Role, Staff, StaffMember, StaffStore, names_from_lines};
