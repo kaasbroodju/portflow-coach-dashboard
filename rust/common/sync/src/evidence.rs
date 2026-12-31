@@ -4,19 +4,24 @@
 #[cfg(test)]
 mod tests;
 
+use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use domain::{
-    DownloadError, Evidence, EvidenceComment, EvidenceDetail, EvidenceStore, FetchError, KeptFiles,
-    Period, PortflowEvidence, Session, Skill, StoreError, Token, local_day, skills_of_goals,
+    DownloadError, Evidence, EvidenceComment, EvidenceContents, EvidenceDetail, EvidenceStore,
+    FetchError, KeptFiles, Period, PortflowEvidence, Session, Skill, StoreError, Token, local_day,
+    skills_of_goals,
 };
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 /// A student easily has a hundred pieces of evidence.
 const AT_ONCE: usize = 6;
+
+/// Of a file that the AI reads.
+const MOST_BYTES: u64 = 50 * 1024 * 1024;
 
 const REFUSED: &str = "Portflow accepteert de verbinding niet meer; verbind opnieuw.";
 const GONE: &str = "Dit bewijsstuk is niet (meer) te openen; misschien is het niet meer gedeeld.";
@@ -226,6 +231,23 @@ impl EvidenceReader {
         original.ok_or_else(|| "Dit bestand kan niet worden gedownload.".into())
     }
 
+    fn read_original(&self, student: i64, portfolio: i64, file: i64) -> Result<Vec<u8>, String> {
+        const FAILED: &str = "Het bestand kon niet worden opgehaald.";
+        let link = self.original(student, portfolio, file)?;
+        let download = self.files.new_download().map_err(|_| FAILED)?;
+        let read = self.portflow.download(&link, &download);
+        let read = read.map_err(|_| FAILED.to_string()).and_then(|_| {
+            let size = fs::metadata(&download).map_err(|_| FAILED)?.len();
+            if size > MOST_BYTES {
+                return Err("Dit bestand is te groot.".into());
+            }
+            fs::read(&download).map_err(|_| FAILED.into())
+        });
+        // It may be gone already, after an error.
+        let _ = fs::remove_file(&download);
+        read
+    }
+
     fn check_portfolio(&self, student: i64, portfolio: i64) -> Result<(), String> {
         let portfolios = self.store.portfolios(student).map_err(store_problem)?;
         if portfolios.contains(&portfolio) {
@@ -245,5 +267,18 @@ impl EvidenceReader {
                 "Dit bestand is niet (meer) te openen; misschien is het niet meer gedeeld.".into()
             }
         })
+    }
+}
+
+/// For the AI (spec 040, F7).
+impl EvidenceContents for EvidenceReader {
+    fn detail(&self, student: i64, evidence: i64) -> Result<EvidenceDetail, String> {
+        self.detail(student, evidence)
+    }
+    fn shown_file(&self, student: i64, portfolio: i64, file: i64) -> Result<PathBuf, String> {
+        self.shown_file(student, portfolio, file)
+    }
+    fn original_bytes(&self, student: i64, portfolio: i64, file: i64) -> Result<Vec<u8>, String> {
+        self.read_original(student, portfolio, file)
     }
 }

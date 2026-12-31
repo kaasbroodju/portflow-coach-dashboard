@@ -7,7 +7,7 @@ use domain::{
     Selection, Settings, Skill, StoreError, StoredTexts, Student, StudentPage, WrittenEvaluation,
     is_behind,
 };
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Params, params};
 
 use crate::Database;
 use crate::database::all;
@@ -149,13 +149,25 @@ pub fn written(
     column: &str,
     id: i64,
 ) -> rusqlite::Result<Vec<WrittenEvaluation>> {
+    written_where(
+        db,
+        &format!("student_id = ?1 AND {column} = ?2"),
+        params![student, id],
+    )
+}
+
+pub fn written_where(
+    db: &Connection,
+    condition: &str,
+    values: impl Params,
+) -> rusqlite::Result<Vec<WrittenEvaluation>> {
     let sql = format!(
         "SELECT student_id, id, skill, kind, level, date, assessor, review_request_id,
                 review_request_title, review_request_status, open_reviewers, text
-         FROM evaluations WHERE student_id = ?1 AND {column} = ?2"
+         FROM evaluations WHERE {condition}"
     );
     let mut query = db.prepare(&sql)?;
-    let rows = query.query_map(params![student, id], |row| {
+    let rows = query.query_map(values, |row| {
         let text: Option<String> = row.get(11)?;
         Ok(WrittenEvaluation {
             evaluation: evaluation(row)?,
@@ -166,7 +178,7 @@ pub fn written(
 }
 
 /// A request to the user has its note already before the student is fetched again.
-fn note(db: &Connection, student: i64, request: i64) -> rusqlite::Result<Option<String>> {
+pub fn note(db: &Connection, student: i64, request: i64) -> rusqlite::Result<Option<String>> {
     let stored: Option<Option<String>> = db
         .query_row(
             "SELECT note FROM (

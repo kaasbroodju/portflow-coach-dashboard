@@ -1,14 +1,17 @@
 //! Terms, skills and progress rules. Knows no window, SQL or HTTP.
 
+mod ai;
 mod assessment;
 mod connection;
 mod conversation;
 mod evidence;
 mod feedback_request;
 mod fetch;
+mod known_people;
 mod lef;
 mod linking;
 mod management;
+mod markdown;
 mod names;
 mod overview;
 mod own_columns;
@@ -21,6 +24,16 @@ mod skills;
 mod staff;
 mod student_details;
 
+pub use ai::{
+    AiMessage, AiPhase, AiProgress, AiQuestion, AiReading, AiRequest, AiSkill, AiStore, AiWork,
+    ContentPart, EarlierEvaluation, EvidenceContent, EvidenceContents, LaptopLimits, LogLine,
+    LogTopic, LoggedLine, Material, MaterialImage, MaterialSize, NamedEvidence, OLLAMA_URL,
+    PREVIOUS_INSTRUCTION, RECOMMENDED_MODEL, SavedOverview, SavedSkill, SavedText, SentCounts,
+    TESTED_MODELS, TestedModel, Turn, additions, asks_for_a_level, checked_answer, default_model,
+    duration, extended_instruction, instruction, is_model_name, log_text, model_label, ollama_url,
+    reset_instruction, save_addition, save_default_model, save_instruction, save_ollama_url,
+    standard_instruction, trial_question,
+};
 pub use assessment::{
     AskedSkill, AssessmentStore, Draft, DraftSkill, EvaluationPage, Note, PortflowIds,
     ReceivedDetails, RequestState, StoredRequest, SubmitRole, long_moment,
@@ -49,6 +62,7 @@ pub use fetch::{
     PortflowStudents, ReceivedRequest, RequestResults, Review, ReviewRequest, SharedStudent,
     StudentStore, TrackedStudent, is_behind, moment,
 };
+pub use known_people::{KnownPeople, NameReplacements, replace_names, restore_names};
 pub use lef::{LevelText, level_text, skill_intro};
 pub use linking::{Added, Followed, followed, link_choices, same_name, sure_match};
 pub use management::{
@@ -56,6 +70,7 @@ pub use management::{
     ListedStudent, Lists, ManagementStore, Phase, Semester, SquadDetails, Stored,
     default_display_name, open_ict, open_ict_guild_masters,
 };
+pub use markdown::markdown;
 pub use names::{initials, name_key, normalize_name};
 pub use overview::{
     Choice, Column, Filters, Group, Grouping, Guild, GuildMasterOffer, Overview, OverviewStore,
@@ -79,7 +94,7 @@ pub use review::{
     Criterion, CriterionEvaluation, Field, InPortflow, LevelId, NewContent, OwnReview, Plan,
     PortflowReviews, ReviewError, SendSummary, SummaryRow, to_html,
 };
-pub use rich_text::{Span, TextBlock, has_text, mentions, rich_text};
+pub use rich_text::{Span, TextBlock, has_text, mentions, plain_text, rich_text};
 pub use skills::{Category, LEF, Skill, skill_of_goal};
 pub use staff::{Assessor, MemberDetails, Role, Staff, StaffMember, StaffStore, names_from_lines};
 pub use student_details::{

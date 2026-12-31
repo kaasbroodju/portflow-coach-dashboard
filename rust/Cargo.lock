@@ -4239,6 +4239,18 @@ dependencies = [
 [[package]]
 name = "ollama-agent"
 version = "0.1.0"
+dependencies = [
+ "base64",
+ "domain",
+ "flate2",
+ "hayro",
+ "jiff 1.1.1",
+ "reqwest",
+ "roxmltree",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
 
 [[package]]
 name = "once_cell"

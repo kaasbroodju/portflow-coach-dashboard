@@ -69,6 +69,10 @@ pub struct SkillConversation {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conversation {
+    /// None for an evaluation without a request.
+    pub request_id: Option<i64>,
+    /// Of the request, as Portflow gives it.
+    pub status: Option<String>,
     pub title: Option<String>,
     pub submitted: Option<Date>,
     /// About the request as a whole: the note with it, the student, and then the assessors.
@@ -181,7 +185,10 @@ impl StoredTexts {
             .filter_map(|written| written.evaluation.request_title.as_deref());
         let title = titles.find(|title| !title.is_empty());
         let discussed: Vec<Skill> = talks.iter().map(|talk| talk.skill).collect();
+        let first = group.first().map(|written| &written.evaluation);
         Conversation {
+            request_id: request,
+            status: first.and_then(|evaluation| evaluation.request_status.clone()),
             title: title.map(Into::into),
             submitted: first_day(Some(Kind::SelfEvaluation)).or_else(|| first_day(None)),
             general: request.map_or_else(Vec::new, |request| self.general(request, &discussed)),

@@ -10,6 +10,7 @@ pub struct Span {
     pub text: String,
     pub is_bold: bool,
     pub is_italic: bool,
+    pub is_code: bool,
     /// Only http and https.
     pub link: Option<String>,
     /// The piece of evidence that the text names.
@@ -18,6 +19,8 @@ pub struct Span {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TextBlock {
+    /// A line across, without text.
+    pub is_rule: bool,
     pub is_heading: bool,
     pub is_quote: bool,
     /// "•" or "2."; only in the first block of an item.
@@ -38,6 +41,23 @@ impl TextBlock {
     }
 }
 
+/// Without formatting: a line per block, and evidence as "@name".
+pub fn plain_text(blocks: &[TextBlock]) -> String {
+    let line = |block: &TextBlock| {
+        let marker = block.marker.as_deref().map(|marker| match marker {
+            "•" => "- ".to_string(),
+            number => format!("{number} "),
+        });
+        let spans = block.spans.iter().map(|span| match span.evidence {
+            Some(_) => format!("@{}", span.text),
+            None => span.text.clone(),
+        });
+        marker.into_iter().chain(spans).collect::<String>()
+    };
+    let lines: Vec<String> = blocks.iter().map(line).collect();
+    lines.join("\n")
+}
+
 /// Whether there is anything to read: "<p></p>" is empty.
 pub fn has_text(html: &str) -> bool {
     !rich_text(html).is_empty()
@@ -45,13 +65,18 @@ pub fn has_text(html: &str) -> bool {
 
 /// The pieces of evidence that these texts name, in that order, each once (spec 055, F2).
 pub fn mentions<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vec<(i64, String)> {
+    let blocks: Vec<TextBlock> = texts.into_iter().flat_map(rich_text).collect();
+    mentioned(&blocks)
+}
+
+/// As `mentions`, for texts that were read already.
+pub(crate) fn mentioned<'a>(blocks: impl IntoIterator<Item = &'a TextBlock>) -> Vec<(i64, String)> {
     let mut found: Vec<(i64, String)> = Vec::new();
-    let blocks = texts.into_iter().flat_map(rich_text);
-    for span in blocks.flat_map(|block| block.spans) {
+    for span in blocks.into_iter().flat_map(|block| &block.spans) {
         if let Some(id) = span.evidence
             && found.iter().all(|(known, _)| *known != id)
         {
-            found.push((id, span.text));
+            found.push((id, span.text.clone()));
         }
     }
     found
@@ -281,6 +306,7 @@ impl Reader {
             return;
         }
         let block = self.block.get_or_insert_with(|| TextBlock {
+            is_rule: false,
             is_heading: self.heading > 0,
             is_quote: self.quote > 0,
             marker: self.marker.take(),
@@ -291,6 +317,7 @@ impl Reader {
             text: text.into(),
             is_bold: self.bold > 0,
             is_italic: self.italic > 0,
+            is_code: false,
             link: self.links.last().cloned().flatten(),
             evidence,
         };

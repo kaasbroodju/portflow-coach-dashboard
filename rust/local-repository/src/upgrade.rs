@@ -3,8 +3,11 @@
 //! There are no numbered migrations: it looks at what is missing. `schema.sql` is the one of
 //! `dashboard/db.py`, as long as both apps exist.
 
-use domain::{DEFAULT_GUILD_COLOUR, ListItem, ListKind, StoreError, open_ict};
-use rusqlite::{Connection, Transaction, params};
+use domain::{
+    DEFAULT_GUILD_COLOUR, ListItem, ListKind, PREVIOUS_INSTRUCTION, StoreError, asks_for_a_level,
+    extended_instruction, open_ict,
+};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::own_columns::{LISTS, add_item, adopt_tribe_column};
 
@@ -69,6 +72,9 @@ pub fn run(connection: &mut Connection) -> Result<(), StoreError> {
     once(&db, "track_duaal_added", add_duaal)?;
     once(&db, "guild_colors_lef", colour_guilds)?;
     once(&db, "tribe_column_adopted", adopt_tribe_column)?;
+    // The order matters: the first can take away what the second looks for.
+    once(&db, "ai_prompt_replaced", replace_instruction)?;
+    once(&db, "ai_prompt_extended_075", extend_instruction)?;
     Ok(db.commit()?)
 }
 
@@ -119,6 +125,36 @@ fn add_duaal(db: &Transaction) -> rusqlite::Result<()> {
              (SELECT 1 FROM choice_items WHERE list_id = l.id AND lower(code) = 'duaal')",
         [],
     )?;
+    Ok(())
+}
+
+/// Spec 067, F13: an instruction that asks the AI for a level makes way for the standard one.
+fn replace_instruction(db: &Transaction) -> rusqlite::Result<()> {
+    change_instruction(db, |own| asks_for_a_level(own).then(String::new))
+}
+
+/// Spec 075, F7.
+fn extend_instruction(db: &Transaction) -> rusqlite::Result<()> {
+    change_instruction(db, extended_instruction)
+}
+
+/// The old one is kept to copy from.
+fn change_instruction(
+    db: &Transaction,
+    change: impl FnOnce(&str) -> Option<String>,
+) -> rusqlite::Result<()> {
+    let sql = "SELECT value FROM settings WHERE key = 'ai_prompt'";
+    let own: Option<Option<String>> = db.query_row(sql, [], |row| row.get(0)).optional()?;
+    let own = own.flatten().unwrap_or_default().replace("\r\n", "\n");
+    let own = own.trim();
+    if own.is_empty() {
+        return Ok(());
+    }
+    if let Some(new) = change(own) {
+        let sql = "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)";
+        db.execute(sql, params![PREVIOUS_INSTRUCTION, own])?;
+        db.execute(sql, params!["ai_prompt", new])?;
+    }
     Ok(())
 }
 

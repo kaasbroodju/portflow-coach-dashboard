@@ -65,7 +65,11 @@ pub struct Talk {
 }
 
 impl Talk {
-    /// The replies of others than the student.
+    /// How many replies there are of others than the student.
+    pub fn others(&self) -> usize {
+        self.replies_of_others().count()
+    }
+
     fn replies_of_others(&self) -> impl Iterator<Item = &TalkMessage> {
         let mut replies = self.replies.iter();
         std::iter::from_fn(move || replies.find(|reply| reply.role != FeedbackRole::Student))
@@ -200,7 +204,7 @@ impl StudentEvidence {
                 None => "een bewijsstuk",
             };
             let asked = in_period(&talk.message);
-            let replies_of_others = talk.replies_of_others().count();
+            let replies_of_others = talk.others();
             if talk.is_request {
                 let Some(asked) = asked else {
                     continue;

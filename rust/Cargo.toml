@@ -20,12 +20,14 @@ publish = false
 async-channel = "2"
 base64 = "0.23"
 domain = { path = "common/domain" }
+flate2 = "1"
 gpui = "0.3"
 gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
 hayro = "0.10"
 image = { version = "0.25", default-features = false }
 jiff = "1"
 reqwest = { version = "0.13", features = ["blocking"] }
+roxmltree = "0.21"
 rustix = { version = "1", features = ["fs"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 local-repository = { path = "local-repository" }
@@ -34,6 +36,7 @@ remote-repository = { path = "remote-repository" }
 serde_json = "1"
 sync = { path = "common/sync" }
 tempfile = "3"
+tokio = { version = "1", features = ["rt", "time"] }
 tungstenite = "0.30"
 unicode-normalization = "0.1"
 unicode-segmentation = "1"

@@ -54,6 +54,9 @@ fn text(
 }
 
 fn block(place: usize, block: &TextBlock, on_evidence: Option<OnEvidence>) -> Div {
+    if block.is_rule {
+        return div().h(px(1.)).my(px(4.)).bg(theme::border());
+    }
     let mut text = String::new();
     let mut looks: Vec<(Range<usize>, HighlightStyle)> = Vec::new();
     let mut links: Vec<(Range<usize>, Target)> = Vec::new();
@@ -68,6 +71,7 @@ fn block(place: usize, block: &TextBlock, on_evidence: Option<OnEvidence>) -> Di
         let look = HighlightStyle {
             font_weight: span.is_bold.then_some(FontWeight::SEMIBOLD),
             font_style: span.is_italic.then_some(FontStyle::Italic),
+            background_color: span.is_code.then(|| theme::page().into()),
             color: is_link.then(|| theme::primary().into()),
             underline: is_link.then(|| UnderlineStyle {
                 thickness: px(1.),
