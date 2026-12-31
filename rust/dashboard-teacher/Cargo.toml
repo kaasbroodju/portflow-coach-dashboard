@@ -12,9 +12,16 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
+async-channel.workspace = true
+domain.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
+jiff.workspace = true
+local-repository.workspace = true
+login.workspace = true
+remote-repository.workspace = true
 ui.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true

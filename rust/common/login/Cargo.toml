@@ -10,3 +10,10 @@ base64.workspace = true
 domain.workspace = true
 jiff.workspace = true
 serde_json.workspace = true
+tungstenite.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

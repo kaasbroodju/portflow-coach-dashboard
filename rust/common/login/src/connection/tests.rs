@@ -550,6 +550,20 @@ fn texts_name_the_browser() {
     assert_eq!(setup.connection.status().browser, "browser");
 }
 
+#[test]
+fn choosing_a_browser() {
+    let setup = Setup::new();
+    assert_eq!(setup.connection.chosen_browser(), None);
+    setup
+        .connection
+        .choose_browser(Some(Browser::Edge))
+        .unwrap();
+    assert_eq!(setup.connection.chosen_browser(), Some(Browser::Edge));
+    setup.connection.choose_browser(None).unwrap();
+    assert_eq!(setup.connection.chosen_browser(), None);
+    assert_eq!(setup.connection.status().browser, "Chrome");
+}
+
 // What the pages show --------------------------------------------------------
 
 #[test]

@@ -1,12 +1,21 @@
 //! The browser that logs in: which one (spec 045), and what it must be able to do.
 
+mod chromium;
+mod client;
+mod firefox;
+mod installed;
+mod page;
+mod process;
+#[cfg(test)]
+mod tests;
+
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use domain::Token;
 
-const AUTOMATIC: &str = "auto";
+pub const AUTOMATIC: &str = "auto";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Browser {
@@ -26,6 +35,10 @@ impl Browser {
             Self::Edge => "edge",
             Self::Firefox => "firefox",
         }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|browser| browser.id() == id)
     }
 
     pub fn name(self) -> &'static str {
@@ -51,9 +64,7 @@ pub fn choose(setting: Option<&str>, installed: &[Browser]) -> Result<Browser, S
                 .into()
         });
     }
-    let chosen = Browser::ALL
-        .into_iter()
-        .find(|browser| browser.id() == setting);
+    let chosen = Browser::from_id(setting);
     chosen
         .filter(|browser| installed.contains(browser))
         .ok_or_else(|| {
@@ -111,41 +122,31 @@ pub struct CaptureRequest<'a> {
     pub cancel: &'a AtomicBool,
 }
 
+/// The browsers of this computer.
+pub struct InstalledBrowsers;
+
+impl LoginBrowser for InstalledBrowsers {
+    fn installed(&self) -> Vec<Browser> {
+        Browser::ALL
+            .into_iter()
+            .filter(|browser| installed::program(*browser).is_some())
+            .collect()
+    }
+
+    fn capture(&self, request: &CaptureRequest) -> Result<Captured, LoginError> {
+        let Some(program) = installed::program(request.browser) else {
+            let message = choose(Some(request.browser.id()), &[]).unwrap_err();
+            return Err(LoginError::new(LoginErrorKind::BrowserMissing, message));
+        };
+        match request.browser {
+            Browser::Chrome | Browser::Edge => chromium::capture(&program, &[], request),
+            Browser::Firefox => firefox::capture(&program, &[], request),
+        }
+    }
+}
+
 pub trait LoginBrowser: Send + Sync {
     fn installed(&self) -> Vec<Browser>;
     /// Opens the browser on Portflow and waits until it has a token.
     fn capture(&self, request: &CaptureRequest) -> Result<Captured, LoginError>;
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Browser::{Chrome, Edge, Firefox};
-    use super::*;
-
-    #[test]
-    fn automatic_takes_chrome_then_edge_then_firefox() {
-        assert_eq!(choose(Some("auto"), &[Chrome, Firefox]), Ok(Chrome));
-        assert_eq!(choose(None, &[Firefox, Edge]), Ok(Edge));
-        assert_eq!(choose(Some("auto"), &[Firefox]), Ok(Firefox));
-    }
-
-    #[test]
-    fn no_login_browser_at_all() {
-        let message = choose(None, &[]).unwrap_err();
-        assert!(message.contains("Installeer Chrome, Edge of Firefox"));
-    }
-
-    #[test]
-    fn fixed_choice_that_is_missing_gives_a_message_not_another_browser() {
-        assert_eq!(
-            choose(Some("firefox"), &[Chrome, Edge]).unwrap_err(),
-            "Firefox is niet gevonden. Kies een andere browser in Instellingen › Browsers, \
-             of plak een token."
-        );
-    }
-
-    #[test]
-    fn fixed_choice_that_is_there() {
-        assert_eq!(choose(Some("edge"), &[Chrome, Edge]), Ok(Edge));
-    }
 }

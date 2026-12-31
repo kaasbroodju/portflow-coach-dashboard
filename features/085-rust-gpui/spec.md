@@ -89,7 +89,7 @@ Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van
 | Spec | Python-tests | Vertaald naar | Nog niet, en waarom |
 |---|---|---|---|
 | 003 | `tests/test_portflow.py` | `rust/common/login`; de opslag van het token in `rust/local-repository` | `TestRoutes` met de schermen; `test_missing_playwright_…` vervalt, want Playwright verdwijnt; de twee tests over de profielfoto horen bij spec 060 (fase 5) |
-| 045 | `tests/test_browsers.py`, het kiezen van de inlogbrowser | `rust/common/login` | De browser zelf besturen, geïnstalleerde browsers vinden en de instellingenpagina volgen; de tests over de dashboardbrowser vervallen (open vraag 1) |
+| 045 | `tests/test_browsers.py`, het kiezen en besturen van de inlogbrowser | `rust/common/login` | De instellingenpagina volgt; de tests over de dashboardbrowser vervallen (open vraag 1) |
 | 002, 048, 049 | `tests/test_database_upgrade.py` | `rust/local-repository` | `test_pages_open` en `test_fetch_round_works` volgen met de schermen en de ophaalronde |
 
 De Rust-app opent databases vanaf versie 0.9.0, de eerste release. Drie eenmalige omzettingen van de Python-app volgen met hun spec: een eigen kolom Tribe (072), één lijst met kolommen (082) en de AI-prompt (067, 075).
@@ -139,6 +139,8 @@ De Rust-code staat in deze repository in een eigen map `rust/`, met daarin een e
 | `serde_json` | JSON |
 | `jiff` | Tijdzones en datums; de standaardbibliotheek van Rust kent alleen de klok |
 | `base64` | De vervaltijd uit het token lezen |
+| `async-channel` | Het venster laten weten dat de verbinding veranderd is; GPUI gebruikt hem zelf ook |
+| `rustix` (niet op Windows) | Zien of er nog een Firefox openstaat met ons profiel |
 | `hayro` (fase 3) | Pdf-pagina's als afbeelding tekenen, in het venster; zuiver Rust. `gpui-pdf` past niet: die bouwt op `gpui-pre`, een andere versie van GPUI |
 
 Elke volgende dependency komt met reden in [architectuur.md](../../docs/architectuur.md#techstack). Die tabel wordt pas aangepast als deze spec is goedgekeurd.
@@ -177,3 +179,5 @@ Beantwoord op 2026-12-31: vaste tien vaardigheden, eerst samenvoegen met upstrea
 - 2026-12-31 – fase 1 begonnen: de toestanden van de verbinding, het kiezen van de inlogbrowser en de controle van het token bij Portflow, met tests. Nog niet verbonden met een echte browser, database of scherm. De inlogbrowser die open blijft (spec 074) zit er nog niet in
 - 2026-12-31 – vraag 1 beantwoord: alleen de keuze van de inlogbrowser blijft
 - 2026-12-31 – database: openen, oude versies bijwerken en een kopie zonder token maken, met tests (F4). De app maakt die kopie nog niet zelf
+- 2026-12-31 – inloggen aangesloten: Chrome, Edge en Firefox besturen, de kopie van de database in `data/rust/`, en een eerste scherm met status, verbinden, annuleren, verbreken en de keuze van de browser. Gecontroleerd met een echte Chromium 161 en Firefox 150 zonder zichtbaar venster, op een nagemaakte pagina met een frame van een andere site; het dashboardvenster zelf op een virtueel scherm. **Nog niet gecontroleerd:** inloggen bij de echte Portflow, Edge, `nix-shell`. **Nog niet gebouwd:** token plakken, de inlogbrowser die open blijft (spec 074), het inlogvenster naar voren halen (spec 003, F18) en de instellingenpagina
+- 2026-12-31 – tijdens het inloggen staat er op de eigen computer een poort open waarmee Chrome of Edge te besturen is. Bij Firefox was dat al zo; Playwright gebruikte voor Chrome en Edge een directe verbinding zonder poort

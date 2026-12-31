@@ -9,7 +9,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use domain::{ConnectionStore, Ownership, PortflowAccount, StoreError, Token, TokenCheck};
 use jiff::tz::TimeZone;
@@ -227,6 +227,15 @@ impl Connection {
         self.0.cancel.store(true, Ordering::SeqCst);
     }
 
+    /// For when the app stops: waits a moment, so that no browser stays open.
+    pub fn stop(&self, at_most: Duration) {
+        self.cancel();
+        let deadline = Instant::now() + at_most;
+        while self.shared().busy && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
     /// The reserve route (F5). The error is a message for the user.
     pub fn paste_token(&self, token: &str, portfolio_id: Option<&str>) -> Result<(), String> {
         let token = Token::new(token.trim());
@@ -342,6 +351,24 @@ impl Connection {
     }
 
     // Reading ----------------------------------------------------------------
+
+    pub fn installed_browsers(&self) -> Vec<Browser> {
+        self.0.parts.browser.installed()
+    }
+
+    /// The browser the user chose, or None for "Automatisch" (spec 045, F1).
+    pub fn chosen_browser(&self) -> Option<Browser> {
+        self.setting(setting::LOGIN_BROWSER)
+            .and_then(|id| Browser::from_id(&id))
+    }
+
+    /// Holds from the next login; a valid token stays valid (spec 045, F6).
+    pub fn choose_browser(&self, browser: Option<Browser>) -> Result<(), StoreError> {
+        let id = browser.map_or(browser::AUTOMATIC, Browser::id);
+        self.0.parts.store.set_setting(setting::LOGIN_BROWSER, id)?;
+        (self.0.parts.on_change)();
+        Ok(())
+    }
 
     /// Only for requests to Portflow.
     pub fn token(&self) -> Option<Token> {

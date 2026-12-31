@@ -36,6 +36,9 @@ De app wordt per spec vertaald naar Rust met een eigen venster ([spec 085](../fe
 | Datums en tijdzones | **jiff** | De standaardbibliotheek van Rust kent alleen de klok |
 | Database | **rusqlite**, met SQLite erin | Zelfde databestand als de Python-app; niets te installeren |
 | Token lezen | **base64** | De vervaltijd staat als base64 in het token |
+| Inlogbrowser besturen | **tungstenite** | Chrome, Edge en Firefox zijn te besturen via een websocket; vervangt Playwright |
+| Inlogbrowser: open profiel herkennen | **rustix** (niet op Windows) | De standaardbibliotheek kan de vergrendeling van Firefox niet lezen |
+| Venster bijwerken | **async-channel** | Geeft een verandering vanaf een andere draad door aan het venster; GPUI gebruikt hem zelf ook |
 
 ## Afspraken voor de code
 

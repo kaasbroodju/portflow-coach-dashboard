@@ -1,0 +1,269 @@
+//! The Portflow connection (spec 003, F12, F13, F15; spec 045). For now this is the whole window.
+
+use std::time::Duration;
+
+use async_channel::Receiver;
+use gpui::prelude::*;
+use gpui::{Context, Div, FontWeight, Rgba, SharedString, Window, div, px};
+use login::{Browser, Connection, Dot, State, Status};
+use ui::{Emphasis, button, theme};
+
+const TICK: Duration = Duration::from_secs(30);
+
+pub struct ConnectionPage {
+    connection: Connection,
+    status: Status,
+    installed: Vec<Browser>,
+    chosen: Option<Browser>,
+    /// "Verbinding verbreken" was clicked once and asks for a second click.
+    confirm_disconnect: bool,
+    problem: Option<SharedString>,
+}
+
+impl ConnectionPage {
+    pub fn new(connection: Connection, changes: Receiver<()>, cx: &mut Context<Self>) -> Self {
+        cx.spawn(async move |this, cx| {
+            while changes.recv().await.is_ok() {
+                if this.update(cx, Self::reload).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        let ticking = connection.clone();
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(TICK).await;
+                let connection = ticking.clone();
+                cx.background_spawn(async move { connection.tick() }).await;
+                // Also without a change: "nog 3 u 12 min" has to go on.
+                if this.update(cx, Self::reload).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        Self {
+            status: connection.status(),
+            installed: connection.installed_browsers(),
+            chosen: connection.chosen_browser(),
+            connection,
+            confirm_disconnect: false,
+            problem: None,
+        }
+    }
+
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        self.status = self.connection.status();
+        self.installed = self.connection.installed_browsers();
+        self.chosen = self.connection.chosen_browser();
+        cx.notify();
+    }
+
+    fn connect(&mut self, cx: &mut Context<Self>) {
+        self.confirm_disconnect = false;
+        self.problem = None;
+        self.connection.connect();
+        cx.notify();
+    }
+
+    fn disconnect(&mut self, cx: &mut Context<Self>) {
+        if self.confirm_disconnect && self.connection.disconnect().is_err() {
+            self.problem = Some("Het token kon niet worden verwijderd.".into());
+        }
+        self.confirm_disconnect = !self.confirm_disconnect;
+        cx.notify();
+    }
+
+    fn choose(&mut self, browser: Option<Browser>, cx: &mut Context<Self>) {
+        if self.connection.choose_browser(browser).is_err() {
+            self.problem = Some("De keuze kon niet worden bewaard.".into());
+        }
+        cx.notify();
+    }
+
+    fn state(&self) -> Div {
+        let sub = match self.status.state {
+            State::LoggingIn => format!("{}. Zie je het niet? Kijk in {TASKBAR}.", self.status.sub),
+            _ => self.status.sub.clone(),
+        };
+        let dot = div()
+            .size(px(12.))
+            .rounded_full()
+            .bg(colour(self.status.dot));
+        let label = div()
+            .text_size(px(20.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(self.status.label);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(dot)
+                    .child(label),
+            )
+            .when(!sub.is_empty(), |state| {
+                state.child(div().text_color(theme::text_muted()).child(sub))
+            })
+    }
+
+    fn details(&self) -> Div {
+        let status = &self.status;
+        let valid = status.valid_until.as_ref().zip(status.remaining.as_ref());
+        let last = status
+            .last_refresh
+            .as_ref()
+            .zip(status.last_refresh_kind.as_ref());
+        let lines = [
+            ("Ingelogd als", status.user_name.clone()),
+            ("Eigen portfolio", status.portfolio_id.clone()),
+            (
+                "Geldig tot",
+                valid.map(|(until, left)| format!("{until} ({left})")),
+            ),
+            (
+                "Laatst ververst",
+                last.map(|(time, kind)| format!("{time} · {kind}")),
+            ),
+        ];
+        let lines = lines.into_iter().filter_map(|(name, value)| {
+            let name = div()
+                .w(px(140.))
+                .flex_none()
+                .text_color(theme::text_muted())
+                .child(name);
+            Some(div().flex().child(name).child(value?))
+        });
+        div().flex().flex_col().gap(px(4.)).children(lines)
+    }
+
+    fn actions(&self, cx: &mut Context<Self>) -> Div {
+        let row = div().flex().flex_wrap().gap(px(8.));
+        if self.status.busy {
+            return row.child(
+                button("Annuleren", Emphasis::Plain)
+                    .on_click(cx.listener(|this, _, _, _| this.connection.cancel())),
+            );
+        }
+        let (label, emphasis) = match self.status.state {
+            State::Disconnected => ("Verbinden met Portflow", Emphasis::Primary),
+            State::NeedsLogin | State::Expired => ("Opnieuw inloggen", Emphasis::Primary),
+            _ => ("Opnieuw verbinden", Emphasis::Plain),
+        };
+        let connect =
+            button(label, emphasis).on_click(cx.listener(|this, _, _, cx| this.connect(cx)));
+        let label = if self.confirm_disconnect {
+            "Klik nog een keer om te verbreken"
+        } else {
+            "Verbinding verbreken"
+        };
+        let disconnect = button(label, Emphasis::Plain)
+            .on_click(cx.listener(|this, _, _, cx| this.disconnect(cx)));
+        row.child(connect)
+            .when(self.status.state != State::Disconnected, |row| {
+                row.child(disconnect)
+            })
+    }
+
+    fn browsers(&self, cx: &mut Context<Self>) -> Div {
+        let choices = [
+            None,
+            Some(Browser::Chrome),
+            Some(Browser::Edge),
+            Some(Browser::Firefox),
+        ];
+        // A browser that was chosen but is gone stays visible.
+        let shown = choices.into_iter().filter(|choice| {
+            choice.is_none_or(|browser| self.installed.contains(&browser)) || *choice == self.chosen
+        });
+        let buttons = shown.map(|choice| {
+            let emphasis = if choice == self.chosen {
+                Emphasis::Primary
+            } else {
+                Emphasis::Plain
+            };
+            button(choice.map_or("Automatisch", Browser::name), emphasis)
+                .on_click(cx.listener(move |this, _, _, cx| this.choose(choice, cx)))
+        });
+        let now = match self.chosen {
+            None if self.installed.is_empty() => String::new(),
+            None => format!("Automatisch gebruikt nu: {}.", self.status.browser),
+            Some(_) => "Geldt vanaf de volgende keer inloggen.".into(),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("In welke browser log je in?"),
+            )
+            .child(div().flex().flex_wrap().gap(px(8.)).children(buttons))
+            .when(!now.is_empty(), |browsers| {
+                browsers.child(div().text_color(theme::text_muted()).child(now))
+            })
+    }
+}
+
+const TASKBAR: &str = if cfg!(target_os = "macos") {
+    "het Dock"
+} else {
+    "de taakbalk"
+};
+
+fn colour(dot: Dot) -> Rgba {
+    match dot {
+        Dot::Grey => theme::dot_grey(),
+        Dot::Blue => theme::dot_blue(),
+        Dot::Green => theme::dot_green(),
+        Dot::Orange => theme::dot_orange(),
+        Dot::Red => theme::accent(),
+    }
+}
+
+impl Render for ConnectionPage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let message = self
+            .problem
+            .clone()
+            .or(self.status.message.clone().map(Into::into));
+        let card = div()
+            .w(px(560.))
+            .p(px(32.))
+            .flex()
+            .flex_col()
+            .gap(px(24.))
+            .rounded(px(12.))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::card())
+            .child(self.state())
+            .children(message.map(|message| {
+                div()
+                    .debug_selector(|| "message".into())
+                    .text_color(theme::accent())
+                    .child(message)
+            }))
+            .child(self.details())
+            .child(self.actions(cx))
+            .child(self.browsers(cx));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(24.))
+            .bg(theme::page())
+            .text_color(theme::text())
+            .text_size(px(15.))
+            .child(div().text_size(px(22.)).child(">_ portflow"))
+            .child(card)
+    }
+}
