@@ -8,7 +8,7 @@ MANIFEST := --manifest-path rust/Cargo.toml
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
 
-# On NixOS, run these inside `nix-shell`.
+# On NixOS, run these inside `nix-shell`; `check` and `format` need `nix-shell --arg lints true`.
 # On Ubuntu they need: libfontconfig-dev libwayland-dev libxkbcommon-x11-dev
 teacher: ## Start the dashboard for coaches and guild masters
 	$(CARGO) run $(MANIFEST) -p dashboard-teacher

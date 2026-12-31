@@ -170,6 +170,7 @@ Te beantwoorden vóór de fase waarin ze spelen:
 - [ ] **4. Claude (fase 4, spec 040).** De Python-app gebruikt de SDK van Anthropic. Voorstel: in Rust rechtstreeks de API aanroepen met `reqwest`. Of vervalt Claude en blijft alleen Ollama?
 - [ ] **5. Installeren en bijwerken (fase 6, spec 020).** Hoe krijgen gebruikers op macOS en Windows het programma, en hoe voorkomen we de waarschuwing voor niet-ondertekende programma's?
 - [x] **6. Aantal vermogens bij afstuderen.** Vijf (LU1–LU5), zoals in [leeruitkomsten-afstuderen.md](../../docs/leeruitkomsten-afstuderen.md#overzicht).
+- [ ] **7. Controleren op NixOS (F2).** `clippy` en `rustfmt` 1.100.0 staan niet kant-en-klaar in de cache van NixOS. Zelf compileren vraagt bijna 4 GB geheugen en mislukte op de laptop van de gebruiker (7,6 GB). Daarom zitten ze niet meer in de standaard `nix-shell`, en werken `make check` en `make format` daar niet. Zo laten en F2 aanpassen, of een kant-en-klare toolchain gebruiken via een extra externe bron, zoals `rust-overlay`?
 
 Beantwoord op 2026-12-31: vaste tien vaardigheden, eerst samenvoegen met upstream, fasen en modules (Beheer naar fase 2), pdf in het venster.
 
@@ -189,3 +190,4 @@ Beantwoord op 2026-12-31: vaste tien vaardigheden, eerst samenvoegen met upstrea
 - 2026-12-31 – token plakken toegevoegd (spec 003, F5), met een eigen tekstveld in `common/ui`, gebaseerd op het voorbeeld van GPUI. Het veld is één regel in plaats van drie; na gebruik wordt het leeggemaakt
 - 2026-12-31 – de inlogbrowser blijft open, met het vinkje om dat uit te zetten (spec 074, F9–F12). Gecontroleerd met een echte Chromium en Firefox op de nagemaakte pagina; minimaliseren is nog niet gezien, want het virtuele scherm heeft geen vensterbeheer. Twee verschillen met de Python-app: mislukt of stopt een eerste poging, dan sluit de browser in plaats van open te blijven, en is inloggen nodig tijdens het verversen, dan komt het tabblad met de inlogpagina naar voren in plaats van het eerste tabblad
 - 2026-12-31 – voortgangsregels in `common/domain`, met de lijst van vaardigheden als invoer. Naast de vertaalde tests vergeleken met de Python-versie op 8000 willekeurige, verzonnen studenten: geen verschillen
+- 2026-12-31 – `nix-shell` zonder `clippy` en `rustfmt`, want het compileren daarvan liep vast op de laptop van de gebruiker (open vraag 7). Op NixOS gecontroleerd: `nix-shell` start en `make help` werkt; het bouwen en het venster nog niet
