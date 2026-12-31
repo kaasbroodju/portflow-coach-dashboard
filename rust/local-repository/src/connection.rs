@@ -1,6 +1,6 @@
 //! The settings and the token, for the Portflow connection.
 
-use domain::{ConnectionStore, StoreError, Token};
+use domain::{ConnectionStore, Settings, StoreError, Token};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::Database;
@@ -25,7 +25,7 @@ fn set_setting(db: &Connection, key: &str, value: &str) -> rusqlite::Result<()> 
     Ok(())
 }
 
-impl ConnectionStore for Database {
+impl Settings for Database {
     fn setting(&self, key: &str) -> Option<String> {
         setting(&self.connection(), key).ok().flatten()
     }
@@ -33,7 +33,9 @@ impl ConnectionStore for Database {
     fn set_setting(&self, key: &str, value: &str) -> Result<(), StoreError> {
         Ok(set_setting(&self.connection(), key, value)?)
     }
+}
 
+impl ConnectionStore for Database {
     fn token(&self) -> Option<Token> {
         self.setting(TOKEN_KEY)
             .filter(|token| !token.is_empty())

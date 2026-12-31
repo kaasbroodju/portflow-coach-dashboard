@@ -20,6 +20,7 @@ jiff.workspace = true
 local-repository.workspace = true
 login.workspace = true
 remote-repository.workspace = true
+sync.workspace = true
 ui.workspace = true
 
 [dev-dependencies]

@@ -1243,6 +1243,7 @@ dependencies = [
  "local-repository",
  "login",
  "remote-repository",
+ "sync",
  "tempfile",
  "ui",
 ]
@@ -3309,7 +3310,9 @@ name = "local-repository"
 version = "0.1.0"
 dependencies = [
  "domain",
+ "jiff 1.1.1",
  "rusqlite",
+ "serde_json",
  "tempfile",
 ]
 
@@ -5754,6 +5757,11 @@ dependencies = [
 [[package]]
 name = "sync"
 version = "0.1.0"
+dependencies = [
+ "domain",
+ "jiff 1.1.1",
+ "serde_json",
+]
 
 [[package]]
 name = "sync_wrapper"

@@ -2,5 +2,6 @@
 
 mod account;
 mod client;
+mod students;
 
 pub use client::Portflow;

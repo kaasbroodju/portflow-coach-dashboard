@@ -3,7 +3,11 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use domain::{ConnectionStore, Ownership, PortflowAccount, Token, TokenCheck};
+use domain::{
+    ConnectionStore, FeedbackItem, FetchError, Fetched, Goal, Kind, Ownership, PortflowAccount,
+    PortflowStudents, ReceivedRequest, RequestResults, Review, ReviewRequest, Settings,
+    SharedStudent, StudentStore, Token, TokenCheck,
+};
 use gpui::{ClipboardItem, Modifiers, TestAppContext, VisualTestContext};
 use local_repository::Database;
 use login::{Browser, CaptureRequest, Captured, LoginBrowser, LoginError, LoginErrorKind};
@@ -25,6 +29,45 @@ impl PortflowAccount for FakePortflow {
     }
     fn ownership(&self, _: &Token, _: &str) -> Ownership {
         Ownership::Own
+    }
+}
+
+/// One student, with one evaluation on Overzicht creëren.
+impl PortflowStudents for FakePortflow {
+    fn shared_students(&self, _: &Token) -> Fetched<Vec<SharedStudent>> {
+        Ok(vec![SharedStudent {
+            portflow_id: 11,
+            name: "Sem Bakker".into(),
+            portfolios: vec![101],
+        }])
+    }
+    fn goals(&self, _: &Token, _: i64) -> Fetched<Vec<Goal>> {
+        let name = "Overzicht creëren".into();
+        Ok(vec![Goal { id: 1, name }])
+    }
+    fn feedback_items(&self, _: &Token, _: i64, _: i64) -> Fetched<Vec<FeedbackItem>> {
+        Ok(vec![FeedbackItem {
+            kind: Kind::Assessed,
+            level: Some("2".into()),
+            date: "2026-10-01".into(),
+            assessor: Some("Gerrit Gildemeester".into()),
+            request_id: None,
+            request_title: None,
+            request_scored: true,
+            text: None,
+        }])
+    }
+    fn reviews(&self, _: &Token, _: i64) -> Fetched<Vec<Review>> {
+        Ok(vec![])
+    }
+    fn review_requests(&self, _: &Token, _: i64) -> Fetched<Vec<ReviewRequest>> {
+        Ok(vec![])
+    }
+    fn request_results(&self, _: &Token, _: i64, _: i64) -> Fetched<RequestResults> {
+        Err(FetchError::NotFound)
+    }
+    fn received_requests(&self, _: &Token, _: &str) -> Fetched<Vec<ReceivedRequest>> {
+        Ok(vec![])
     }
 }
 
@@ -178,4 +221,24 @@ fn the_browser_stays_open_unless_turned_off(cx: &mut TestAppContext) {
     assert_eq!(*browser.closed.lock().unwrap(), 1);
     let stored = own_database(data.path()).setting("portflow_keep_login_browser");
     assert_eq!(stored.as_deref(), Some("0"));
+}
+
+#[gpui::test]
+fn the_first_connection_fetches_the_students(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    let own = own_database(data.path());
+    let students = own.tracked_students().unwrap();
+    assert_eq!(students[0].name, "Sem Bakker");
+    assert!(students[0].was_fetched);
+    assert!(cx.debug_bounds("failed").is_none());
+
+    // Nothing changed since; with Shift everything is fetched again.
+    let changed = || own.setting("fetch_last_changed").unwrap();
+    click(cx, "Verversen");
+    assert_eq!(changed(), "0");
+    let place = cx.debug_bounds("Verversen").unwrap().center();
+    cx.simulate_click(place, Modifiers::shift());
+    cx.run_until_parked();
+    assert_eq!(changed(), "");
 }

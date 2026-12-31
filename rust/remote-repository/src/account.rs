@@ -45,13 +45,17 @@ mod tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::thread::JoinHandle;
+    use std::time::Duration;
 
     use super::*;
 
     /// Answers one request, and gives back what was asked.
     fn server(status: &str, body: &str) -> (Portflow, JoinHandle<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let portflow = Portflow::at(&format!("http://{}", listener.local_addr().unwrap()));
+        let portflow = Portflow::at(
+            &format!("http://{}", listener.local_addr().unwrap()),
+            Duration::ZERO,
+        );
         let length = body.len();
         let answer = format!(
             "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
@@ -110,7 +114,7 @@ mod tests {
             .unwrap()
             .local_addr()
             .unwrap();
-        let portflow = Portflow::at(&format!("http://{closed}")).unwrap();
+        let portflow = Portflow::at(&format!("http://{closed}"), Duration::ZERO).unwrap();
         assert_eq!(portflow.check_token(&token()), TokenCheck::Unreachable);
         assert_eq!(portflow.ownership(&token(), "1"), Ownership::Unreachable);
     }

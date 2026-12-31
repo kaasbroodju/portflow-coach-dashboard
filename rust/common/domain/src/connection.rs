@@ -3,6 +3,8 @@
 use std::error::Error;
 use std::fmt;
 
+use jiff::Timestamp;
+
 /// The Portflow bearer token. A secret: it does not show itself in logs or errors.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Token(String);
@@ -26,10 +28,14 @@ impl fmt::Debug for Token {
 
 pub type StoreError = Box<dyn Error + Send + Sync>;
 
-/// The settings and the token in the database.
-pub trait ConnectionStore: Send + Sync {
+/// The settings in the database.
+pub trait Settings: Send + Sync {
     fn setting(&self, key: &str) -> Option<String>;
     fn set_setting(&self, key: &str, value: &str) -> Result<(), StoreError>;
+}
+
+/// The settings and the token in the database.
+pub trait ConnectionStore: Settings {
     fn token(&self) -> Option<Token>;
     fn save_token(&self, token: &Token) -> Result<(), StoreError>;
     fn delete_token(&self) -> Result<(), StoreError>;
@@ -58,6 +64,18 @@ pub trait PortflowAccount: Send + Sync {
     fn check_token(&self, token: &Token) -> TokenCheck;
     fn own_name(&self, token: &Token, portfolio_id: &str) -> Option<String>;
     fn ownership(&self, token: &Token, portfolio_id: &str) -> Ownership;
+}
+
+/// The connection as a fetch round sees it.
+pub trait Session: Send + Sync {
+    /// None when there is no token that can be used.
+    fn token(&self) -> Option<Token>;
+    fn expires(&self) -> Option<Timestamp>;
+    /// Whether the user is logging in, or the token is being refreshed.
+    fn is_busy(&self) -> bool;
+    fn user_name(&self) -> Option<String>;
+    /// For when Portflow answers that the token is no longer valid.
+    fn mark_unauthorized(&self);
 }
 
 #[cfg(test)]

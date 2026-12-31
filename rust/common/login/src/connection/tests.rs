@@ -5,7 +5,7 @@ use std::sync::mpsc;
 
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
-use domain::{Ownership, StoreError, TokenCheck};
+use domain::{Ownership, Settings, StoreError, TokenCheck};
 use jiff::ToSpan;
 
 use super::*;
@@ -31,7 +31,7 @@ struct FakeStore {
     broken: AtomicBool,
 }
 
-impl ConnectionStore for FakeStore {
+impl Settings for FakeStore {
     fn setting(&self, key: &str) -> Option<String> {
         self.settings.lock().unwrap().get(key).cloned()
     }
@@ -43,6 +43,9 @@ impl ConnectionStore for FakeStore {
         settings.insert(key.into(), value.into());
         Ok(())
     }
+}
+
+impl ConnectionStore for FakeStore {
     fn token(&self) -> Option<Token> {
         self.setting("portflow_token").map(Token::new)
     }

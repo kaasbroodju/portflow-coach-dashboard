@@ -8,10 +8,10 @@ mod tests;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use domain::{ConnectionStore, Ownership, PortflowAccount, StoreError, Token, TokenCheck};
+use domain::{ConnectionStore, Ownership, PortflowAccount, Session, StoreError, Token, TokenCheck};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 
@@ -125,6 +125,7 @@ struct Inner {
     parts: Parts,
     shared: Mutex<Shared>,
     cancel: AtomicBool,
+    after_connect: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
 #[derive(Clone)]
@@ -144,7 +145,13 @@ impl Connection {
             parts,
             shared: Mutex::new(shared),
             cancel: AtomicBool::new(false),
+            after_connect: OnceLock::new(),
         }))
+    }
+
+    /// Called each time that a new token is in use. Only the first call of this counts.
+    pub fn after_connect(&self, action: impl Fn() + Send + Sync + 'static) {
+        let _ = self.0.after_connect.set(Box::new(action));
     }
 
     // Actions ----------------------------------------------------------------
@@ -621,7 +628,28 @@ impl Connection {
             shared.state = State::Connected;
             shared.message = None;
         });
+        if let Some(action) = self.0.after_connect.get() {
+            action();
+        }
         Ok(())
+    }
+}
+
+impl Session for Connection {
+    fn token(&self) -> Option<Token> {
+        self.token()
+    }
+    fn expires(&self) -> Option<Timestamp> {
+        self.shared().expires
+    }
+    fn is_busy(&self) -> bool {
+        self.shared().busy
+    }
+    fn user_name(&self) -> Option<String> {
+        self.setting(setting::USER_NAME)
+    }
+    fn mark_unauthorized(&self) {
+        self.mark_unauthorized();
     }
 }
 

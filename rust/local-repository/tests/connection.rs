@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use domain::{ConnectionStore, Token};
+use domain::{ConnectionStore, Settings, Token};
 use local_repository::Database;
 use rusqlite::Connection;
 use tempfile::TempDir;

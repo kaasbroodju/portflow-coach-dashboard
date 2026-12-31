@@ -4,14 +4,17 @@ use std::time::Duration;
 
 use async_channel::Receiver;
 use gpui::prelude::*;
-use gpui::{Context, Div, Entity, FontWeight, Rgba, SharedString, Window, div, px};
+use gpui::{ClickEvent, Context, Div, Entity, FontWeight, Rgba, SharedString, Window, div, px};
 use login::{Browser, Connection, Dot, State, Status};
+use sync::{Fetcher, Scope};
 use ui::{Emphasis, TextField, button, checkbox, theme};
 
 const TICK: Duration = Duration::from_secs(30);
 
 pub struct ConnectionPage {
     connection: Connection,
+    fetcher: Fetcher,
+    fetching: sync::Status,
     status: Status,
     installed: Vec<Browser>,
     chosen: Option<Browser>,
@@ -33,7 +36,12 @@ enum Paste {
 }
 
 impl ConnectionPage {
-    pub fn new(connection: Connection, changes: Receiver<()>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        connection: Connection,
+        fetcher: Fetcher,
+        changes: Receiver<()>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         cx.spawn(async move |this, cx| {
             while changes.recv().await.is_ok() {
                 if this.update(cx, Self::reload).is_err() {
@@ -42,12 +50,16 @@ impl ConnectionPage {
             }
         })
         .detach();
-        let ticking = connection.clone();
+        let ticking = (connection.clone(), fetcher.clone());
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(TICK).await;
-                let connection = ticking.clone();
-                cx.background_spawn(async move { connection.tick() }).await;
+                let (connection, fetcher) = ticking.clone();
+                cx.background_spawn(async move {
+                    connection.tick();
+                    fetcher.tick(|| Scope::Everyone);
+                })
+                .await;
                 // Also without a change: "nog 3 u 12 min" has to go on.
                 if this.update(cx, Self::reload).is_err() {
                     break;
@@ -61,6 +73,8 @@ impl ConnectionPage {
             chosen: connection.chosen_browser(),
             keep_open: connection.keep_open(),
             connection,
+            fetching: fetcher.status(),
+            fetcher,
             confirm_disconnect: false,
             problem: None,
             paste: Paste::Closed,
@@ -71,6 +85,7 @@ impl ConnectionPage {
 
     fn reload(&mut self, cx: &mut Context<Self>) {
         self.status = self.connection.status();
+        self.fetching = self.fetcher.status();
         self.installed = self.connection.installed_browsers();
         self.chosen = self.connection.chosen_browser();
         self.keep_open = self.connection.keep_open();
@@ -227,6 +242,43 @@ impl ConnectionPage {
             })
     }
 
+    /// Verversen, with how the last round went (spec 005, F6-F8, F12; spec 047, F4).
+    fn fetching(&self, cx: &mut Context<Self>) -> Div {
+        let status = &self.fetching;
+        let refresh = button("Verversen", Emphasis::Primary).on_click(cx.listener(
+            |this, event: &ClickEvent, _, cx| {
+                this.fetcher.start(Scope::Everyone, event.modifiers().shift);
+                this.reload(cx);
+            },
+        ));
+        let failed = (!status.running && !status.failed.is_empty())
+            .then(|| format!("Niet gelukt: {}", status.failed.join(", ")));
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(8.))
+            .when(status.can_start, |fetching| fetching.child(refresh))
+            .child(
+                div()
+                    .text_color(theme::text_muted())
+                    .child(status.text.clone()),
+            )
+            .children(failed.map(|failed| {
+                div()
+                    .debug_selector(|| "failed".into())
+                    .text_color(theme::accent())
+                    .child(failed)
+            }))
+            .when(status.can_start, |fetching| {
+                fetching.child(
+                    div()
+                        .text_color(theme::text_muted())
+                        .child("Shift+klik: alles opnieuw ophalen"),
+                )
+            })
+    }
+
     fn paste(&self, cx: &mut Context<Self>) -> Div {
         let form = div().flex().flex_col().gap(px(8.));
         if self.paste == Paste::Closed {
@@ -369,6 +421,9 @@ impl Render for ConnectionPage {
             }))
             .child(self.details())
             .child(self.actions(cx))
+            .when(self.status.state != State::Disconnected, |card| {
+                card.child(self.fetching(cx))
+            })
             // The form takes their place, so that it fits in the window.
             .when(self.paste == Paste::Closed, |card| {
                 card.child(self.browsers(cx)).child(self.keep_open(cx))

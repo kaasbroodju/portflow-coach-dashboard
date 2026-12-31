@@ -30,6 +30,7 @@ local-repository = { path = "local-repository" }
 login = { path = "common/login" }
 remote-repository = { path = "remote-repository" }
 serde_json = "1"
+sync = { path = "common/sync" }
 tempfile = "3"
 tungstenite = "0.30"
 unicode-normalization = "0.1"

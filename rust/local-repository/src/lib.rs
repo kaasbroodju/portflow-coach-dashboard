@@ -2,6 +2,7 @@
 
 mod connection;
 mod database;
+mod students;
 mod upgrade;
 
 pub use database::Database;
