@@ -14,8 +14,8 @@ use gpui::{
 };
 use ui::{Emphasis, TextField, button, checkbox, theme};
 
-use crate::overview_page::current_period;
 use crate::parts::{ListChanged, card, counted, heading, muted, note_line, problem_line};
+use crate::student_table::current_period;
 
 const EXCLUDE: &str = "Evaluaties van deze beoordelaar tellen niet mee";
 

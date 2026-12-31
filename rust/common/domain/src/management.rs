@@ -7,6 +7,7 @@ mod tests;
 use std::collections::HashSet;
 
 use crate::StoreError;
+use crate::level_colours::is_colour;
 use crate::names::initials;
 
 pub use presets::{GuildMasterPreset, open_ict, open_ict_guild_masters};
@@ -390,12 +391,6 @@ fn whole_number(text: &str) -> Option<i64> {
     let text = text.trim();
     let is_number = text.chars().all(|c| c.is_ascii_digit());
     is_number.then(|| text.parse().ok())?
-}
-
-fn is_colour(text: &str) -> bool {
-    text.strip_prefix('#').is_some_and(|digits| {
-        digits.len() == 6 && digits.chars().all(|digit| digit.is_ascii_hexdigit())
-    })
 }
 
 /// Without line breaks and extra spaces.

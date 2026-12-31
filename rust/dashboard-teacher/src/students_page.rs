@@ -18,8 +18,8 @@ use gpui::{
 use login::Connection;
 use ui::{Emphasis, button};
 
-use crate::overview_page::{OverviewPage, TableEvent};
 use crate::parts::{ListChanged, card, confirmation, note_line, problem_line, shown_count};
+use crate::student_table::{TableEvent, TableView};
 use choosing::Choosing;
 use form::Form;
 
@@ -44,7 +44,7 @@ enum Shared {
 
 pub struct StudentsPage {
     store: Arc<dyn StudentDetailsStore>,
-    table: Entity<OverviewPage>,
+    table: Entity<TableView>,
     view: View,
     portflow: Arc<dyn PortflowStudents>,
     connection: Connection,
@@ -67,7 +67,7 @@ impl StudentsPage {
         connection: Connection,
         cx: &mut Context<Self>,
     ) -> Self {
-        let table = cx.new(|cx| OverviewPage::new(StudentTable::List, store.clone(), cx));
+        let table = cx.new(|cx| TableView::new(StudentTable::List, store.clone(), cx));
         cx.subscribe(&table, |this, _, event: &TableEvent, cx| match event {
             TableEvent::Changed => {
                 this.note = None;
@@ -77,7 +77,11 @@ impl StudentsPage {
             TableEvent::Add => this.add(cx),
             TableEvent::Edit(id) => this.edit(*id, cx),
             // For the window, which knows the other pages.
-            TableEvent::Open(_) | TableEvent::Read(_) | TableEvent::Manage(_) => {}
+            TableEvent::Open(_)
+            | TableEvent::OpenEvaluation(_)
+            | TableEvent::Read(_)
+            | TableEvent::Settings(_)
+            | TableEvent::Manage(_) => {}
         })
         .detach();
         cx.observe(&table, |_, _, cx| cx.notify()).detach();
@@ -96,12 +100,12 @@ impl StudentsPage {
         }
     }
 
-    pub fn table(&self) -> &Entity<OverviewPage> {
+    pub fn table(&self) -> &Entity<TableView> {
         &self.table
     }
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {
-        self.table.update(cx, OverviewPage::reload);
+        self.table.update(cx, TableView::reload);
         if let View::Choosing(choosing) = &mut self.view
             && let Ok(choices) = self.store.student_choices()
         {

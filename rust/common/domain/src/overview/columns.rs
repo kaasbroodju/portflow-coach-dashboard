@@ -3,19 +3,25 @@
 use std::collections::HashMap;
 
 use super::{Overview, Person, StudentRow};
-use crate::CustomColumn;
+use crate::layout::move_one;
+use crate::{CustomColumn, Direction};
 
-/// The two tables with students. Each has its own columns and remembers its own choices.
+/// The tables with students. Each remembers its own filters; those with progress have the same
+/// columns (spec 082, F8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StudentTable {
     /// With their progress.
     Overview,
+    /// The same on the page with evaluations (spec 068, F6).
+    Evaluations,
     /// With their basic data, to change (specs 010 and 022).
     List,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Column {
+    /// The skills: always there, but the user decides where (spec 068, F9).
+    Levels,
     Guild,
     Squad,
     /// With the number in front.
@@ -65,6 +71,7 @@ impl Column {
     /// As the choice of the user is stored.
     pub fn key(self, table: StudentTable) -> String {
         match self {
+            Self::Levels => "levels".into(),
             Self::SquadFull => "project".into(),
             Self::Tribe => "tribe".into(),
             Self::Portflow => "portflow".into(),
@@ -120,6 +127,7 @@ impl StudentRow {
             names.join(", ")
         };
         let text = match column {
+            Column::Levels => return None,
             Column::Guild => {
                 let codes = self.guilds.iter().map(|member| &*member.guild.code);
                 codes.collect::<Vec<_>>().join(", ")
@@ -149,15 +157,51 @@ impl Overview {
         let custom = self.custom_columns.iter();
         let custom = custom.map(|column| Column::Custom(column.id));
         match table {
-            StudentTable::Overview => custom.chain(Column::EXTRA).collect(),
+            StudentTable::Overview | StudentTable::Evaluations => [Column::Levels]
+                .into_iter()
+                .chain(custom)
+                .chain(Column::EXTRA)
+                .collect(),
             StudentTable::List => Column::LIST.into_iter().chain(custom).collect(),
         }
     }
 
-    /// The columns that show. The choice of the user counts, also for an empty column.
-    pub fn columns(&self, table: StudentTable, choices: &HashMap<String, bool>) -> Vec<Column> {
-        let is_filled = |column| self.students.iter().any(|row| row.text(column).is_some());
+    /// Every column in the order of the user. One without a place comes last (spec 082, F15).
+    pub fn ordered_columns(&self, table: StudentTable, order: &[String]) -> Vec<Column> {
         let mut columns = self.all_columns(table);
+        if table != StudentTable::List {
+            let place = |column: &Column| order.iter().position(|key| *key == column.key(table));
+            columns.sort_by_key(|column| place(column).unwrap_or(usize::MAX));
+        }
+        columns
+    }
+
+    /// The order with one column moved one place, as it is stored (spec 068, F8).
+    pub fn moved_column(
+        &self,
+        column: Column,
+        direction: Direction,
+        order: &[String],
+    ) -> Vec<String> {
+        let table = StudentTable::Overview;
+        let mut columns = self.ordered_columns(table, order);
+        let place = columns.iter().position(|known| *known == column);
+        move_one(&mut columns, place, direction);
+        columns
+            .into_iter()
+            .map(|column| column.key(table))
+            .collect()
+    }
+
+    /// The columns that show. The choice of the user counts, also for an empty column.
+    pub fn columns(
+        &self,
+        table: StudentTable,
+        choices: &HashMap<String, bool>,
+        order: &[String],
+    ) -> Vec<Column> {
+        let is_filled = |column| self.students.iter().any(|row| row.text(column).is_some());
+        let mut columns = self.ordered_columns(table, order);
         columns.retain(|column| {
             let standard = || match column {
                 _ if table == StudentTable::List => true,
@@ -166,10 +210,11 @@ impl Overview {
                 Column::Squad => self.students.iter().any(|row| row.squad.is_some()),
                 _ => column.is_standard() && is_filled(*column),
             };
-            choices
-                .get(&column.key(table))
-                .copied()
-                .unwrap_or_else(standard)
+            *column == Column::Levels
+                || choices
+                    .get(&column.key(table))
+                    .copied()
+                    .unwrap_or_else(standard)
         });
         columns
     }
@@ -180,6 +225,7 @@ impl Overview {
 
     pub fn column_title(&self, column: Column) -> String {
         let title = match column {
+            Column::Levels => "Behaalde niveaus (OC … RE)",
             Column::Guild => "Gilde",
             Column::Squad | Column::SquadFull => "Project",
             Column::Tribe => "Tribe",

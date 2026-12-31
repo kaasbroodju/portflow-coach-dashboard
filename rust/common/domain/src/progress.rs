@@ -8,7 +8,8 @@ mod weeks;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 pub use assessed::{AssessedRequest, AssessedSkill, SelfAssessed, SelfAssessment};
-pub use weeks::{Block, BlockKind, Week, weeks};
+pub use weeks::{Block, BlockKind, Week, hidden_kinds, toggle_kind, weeks};
+pub(crate) use weeks::{dated, mondays};
 
 use crate::conversation::Selection;
 use crate::names::normalize_name;
@@ -129,12 +130,24 @@ pub enum CellColour {
     TwoOrMore,
 }
 
+/// A place in a cell that shows the moments of assessment (spec 044, F4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slot<'a> {
+    Moment(&'a Assessment),
+    /// The open request, at the next moment.
+    Pending(&'a PendingEvaluation),
+    /// Not yet.
+    Empty,
+}
+
 /// One skill of one student.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cell {
     pub skill: Skill,
     /// The evaluations that count, the first one first.
     pub evaluations: Vec<Assessment>,
+    /// Also those without a level: the moments of assessment (spec 044, F4-F6). Only to show.
+    pub moments: Vec<Assessment>,
     pub pending: Option<PendingEvaluation>,
     has_access: bool,
     is_early_semester: bool,
@@ -144,7 +157,12 @@ impl Cell {
     /// What a click on the cell shows (spec 037, F3).
     pub fn selection(&self) -> Selection {
         let mut selection = Selection::default();
-        for evaluation in &self.evaluations {
+        let evaluations = if self.evaluations.is_empty() {
+            &self.moments
+        } else {
+            &self.evaluations
+        };
+        for evaluation in evaluations {
             match evaluation.request_id {
                 Some(id) => selection.add_request(id),
                 None => selection.loose.push(evaluation.id),
@@ -154,6 +172,20 @@ impl Cell {
             selection.add_request(id);
         }
         selection
+    }
+
+    /// At least three.
+    pub fn slots(&self) -> Vec<Slot<'_>> {
+        let moments = self.moments.iter().map(Slot::Moment);
+        let mut slots: Vec<Slot> = moments
+            .chain(self.pending.as_ref().map(Slot::Pending))
+            .collect();
+        slots.resize(slots.len().max(3), Slot::Empty);
+        slots
+    }
+
+    pub fn has_access(&self) -> bool {
+        self.has_access
     }
 
     /// None when there is no level that is a number.
@@ -268,6 +300,16 @@ impl<'a> Rules<'a> {
         period: Period,
         full_assessments: &HashSet<i64>,
     ) -> Option<NotCounted> {
+        self.checked(evaluation, period, full_assessments, true)
+    }
+
+    fn checked(
+        &self,
+        evaluation: &Evaluation,
+        period: Period,
+        full_assessments: &HashSet<i64>,
+        needs_level: bool,
+    ) -> Option<NotCounted> {
         let assessor = normalize_name(evaluation.assessor.as_deref().unwrap_or_default());
         let is_full = evaluation
             .request_id
@@ -280,7 +322,7 @@ impl<'a> Rules<'a> {
             .any(|skill| skill.code == evaluation.skill)
         {
             Some(NotCounted::NotASkill)
-        } else if evaluation.level().is_none() {
+        } else if evaluation.level().is_none() && needs_level {
             Some(NotCounted::WithoutLevel)
         } else if evaluation.request_status.as_deref() == Some("not_scored") {
             Some(NotCounted::RequestNotScored)
@@ -324,13 +366,18 @@ impl<'a> Rules<'a> {
         };
         for cell in &mut progress.cells {
             let of_skill = |evaluation: &&&Evaluation| evaluation.skill == cell.skill.code;
-            let counted = ordered
-                .iter()
-                .filter(of_skill)
-                .filter(|evaluation| self.not_counted(evaluation, period, &full).is_none());
-            cell.evaluations = counted
-                .map(|evaluation| assessment(evaluation, &handed_in))
-                .collect();
+            let assessments = |needs_level| {
+                let of_skill = ordered.iter().filter(of_skill);
+                let counted = of_skill.filter(|evaluation| {
+                    self.checked(evaluation, period, &full, needs_level)
+                        .is_none()
+                });
+                counted
+                    .map(|evaluation| assessment(evaluation, &handed_in))
+                    .collect()
+            };
+            cell.evaluations = assessments(true);
+            cell.moments = assessments(false);
             // Only the newest open request counts.
             let newest = open
                 .iter()
@@ -400,6 +447,7 @@ fn empty_cell(skill: Skill, student: Student) -> Cell {
     Cell {
         skill,
         evaluations: Vec::new(),
+        moments: Vec::new(),
         pending: None,
         has_access: student.has_access,
         is_early_semester: student.semester.is_none_or(|semester| semester <= 2),

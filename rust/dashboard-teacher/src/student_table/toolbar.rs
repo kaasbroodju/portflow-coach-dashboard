@@ -1,22 +1,14 @@
 //! Searching, filtering, the legend and choosing columns (spec 001, F3, F13-F17, F19, F23).
 
-use domain::{Choice, ColumnKind, Filters, Grouping, Overview, StudentTable};
+use domain::{Choice, Column, ColumnKind, Filters, Grouping, Overview, StudentTable, Who};
 use gpui::prelude::*;
 use gpui::{Context, Div, SharedString, Stateful, div, px};
 use ui::theme;
 use ui::{Icon, Popover, Select, icon};
 
-use super::{OverviewPage, add_button};
-use crate::evaluation_parts::colours;
-
-/// The kinds of cells that have a colour: as stored, an example, the "?" in it, and the text.
-pub const KINDS: [(&str, &str, bool, &str); 5] = [
-    ("n0", "-/-", false, "0 evaluaties"),
-    ("n1", "1", false, "1 evaluatie"),
-    ("n2", "1/2", false, "2 evaluaties"),
-    ("pending", "1/", true, "ingediend bij mij"),
-    ("pending_other", "1/", true, "ingediend bij collega"),
-];
+use super::{SettingsPlace, TableEvent, TableView, add_button, card};
+use crate::charts::tick;
+use crate::level_colours::example;
 
 type Choices<T> = Vec<(Option<T>, SharedString)>;
 
@@ -49,44 +41,14 @@ fn small_button(name: &'static str) -> Stateful<Div> {
         .hover(|style| style.bg(theme::page()))
 }
 
-/// A box with a tick in it, in front of a text.
-fn tick(is_on: bool) -> Div {
-    let colour = if is_on {
-        theme::primary()
-    } else {
-        theme::text_muted()
-    };
-    div()
-        .size(px(14.))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(3.))
-        .border_1()
-        .border_color(colour)
-        .text_size(px(10.))
-        .text_color(theme::sidebar_text_strong())
-        .when(is_on, |tick| tick.bg(theme::primary()).child("✓"))
-}
-
-impl OverviewPage {
-    pub(super) fn toolbar(&self, overview: &Overview, cx: &mut Context<Self>) -> Div {
-        let active = self.filters.changed().len();
-        let label = match active {
-            0 => "Filters".into(),
-            count => format!("Filters · {count}"),
-        };
-        let fold = small_button("Filters")
-            .child(icon(Icon::Sliders, px(16.)).text_color(theme::text()))
-            .child(label)
-            .child(if self.is_compact { "▸" } else { "▾" })
-            .on_click(cx.listener(|this, _, _, cx| this.toggle_compact(cx)));
-        let who = overview.who_choices(self.table).into_iter();
-        let who = who.map(|(who, label)| (who, label.into())).collect();
-        let who = self.select("wie", who, self.filters.who, cx, |filters, who| {
-            filters.who = who;
-        });
+impl TableView {
+    /// Above the table: everything, or without the filters when they are above the page.
+    pub(super) fn toolbar(
+        &self,
+        overview: &Overview,
+        has_filters: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let shortcut = if cfg!(target_os = "macos") {
             "⌘K"
         } else {
@@ -109,14 +71,19 @@ impl OverviewPage {
                         .child(shortcut),
                 )
             });
+        // On the page with evaluations the choice "wie" is above everything.
+        let has_who = has_filters && self.table != StudentTable::Evaluations;
         let top = div()
             .flex()
             .items_center()
             .gap(px(10.))
             .child(search)
-            .child(who)
-            .child(fold)
-            .child(add_button("+ Student toevoegen", cx));
+            .when(has_who, |top| top.child(self.who(overview, cx)))
+            .when(has_filters, |top| top.child(self.fold(cx)))
+            .when(has_who, |top| {
+                top.child(add_button("+ Student toevoegen", cx))
+            });
+        let is_unfolded = has_filters && !self.is_compact;
         div()
             .flex_none()
             .px(px(24.))
@@ -126,11 +93,63 @@ impl OverviewPage {
             .flex_col()
             .gap(px(12.))
             .child(top)
-            .when(!self.is_compact, |toolbar| {
-                toolbar
-                    .child(self.filter_line(overview, cx))
-                    .child(self.legend_line(overview, cx))
+            .when(is_unfolded, |toolbar| {
+                toolbar.child(self.filter_line(overview, true, cx))
             })
+            .when(is_unfolded || !has_filters, |toolbar| {
+                toolbar.child(self.legend_line(overview, cx))
+            })
+    }
+
+    /// The filters above all parts of the overview (spec 066, F4; spec 082, F6).
+    pub fn filter_bar(&self, can_group: bool, cx: &mut Context<Self>) -> Option<Div> {
+        let overview = self.overview.as_ref()?;
+        let top = div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(self.who(overview, cx))
+            .child(self.fold(cx))
+            .child(div().flex_1())
+            .child(add_button("+ Student toevoegen", cx));
+        let bar = card()
+            .debug_selector(|| "filterbalk".into())
+            .flex_none()
+            .px(px(24.))
+            .py(px(16.))
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(top)
+            .when(!self.is_compact, |bar| {
+                bar.child(self.filter_line(overview, can_group, cx))
+            });
+        Some(bar)
+    }
+
+    fn fold(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let label = match self.changed_filters().len() {
+            0 => "Filters".into(),
+            count => format!("Filters · {count}"),
+        };
+        small_button("Filters")
+            .child(icon(Icon::Sliders, px(16.)).text_color(theme::text()))
+            .child(label)
+            .child(if self.is_compact { "▸" } else { "▾" })
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_compact(cx)))
+    }
+
+    /// Which students the page is about.
+    pub fn who_select(&self, cx: &mut Context<Self>) -> Option<Select> {
+        Some(self.who(self.overview.as_ref()?, cx))
+    }
+
+    fn who(&self, overview: &Overview, cx: &mut Context<Self>) -> Select {
+        let who = overview.who_choices(self.table).into_iter();
+        let who = who.map(|(who, label)| (who, label.into())).collect();
+        self.select("wie", who, self.filters.who, cx, |filters, who| {
+            filters.who = who;
+        })
     }
 
     fn select<T: Copy + PartialEq + 'static>(
@@ -158,7 +177,7 @@ impl OverviewPage {
         )
     }
 
-    fn filter_line(&self, overview: &Overview, cx: &mut Context<Self>) -> Div {
+    fn filter_line(&self, overview: &Overview, can_group: bool, cx: &mut Context<Self>) -> Div {
         let filters = &self.filters;
         let semesters = (1..=8).map(|number| (number, format!("Semester {number}")));
         let labels = |items: &[Choice]| -> Vec<(i64, String)> {
@@ -229,7 +248,18 @@ impl OverviewPage {
             .underline()
             .cursor_pointer()
             .child("Filters wissen")
-            .on_click(cx.listener(|this, _, _, cx| this.filter(Filters::default(), cx)));
+            .on_click(cx.listener(|this, _, _, cx| {
+                // The choice "wie" of the page with evaluations is not one of these filters.
+                let who = match this.table {
+                    StudentTable::Evaluations => this.filters.who,
+                    StudentTable::Overview | StudentTable::List => Who::default(),
+                };
+                let filters = Filters {
+                    who,
+                    ..Filters::default()
+                };
+                this.filter(filters, cx);
+            }));
         div()
             .flex()
             .flex_wrap()
@@ -265,45 +295,36 @@ impl OverviewPage {
                 |filters, guild| filters.guild = guild,
             ))
             .children(own)
-            .child(self.select(
-                "groeperen",
-                groupings.collect(),
-                grouping,
-                cx,
-                |filters, grouping| filters.grouping = Some(grouping),
-            ))
+            .when(can_group, |line| {
+                line.child(self.select(
+                    "groeperen",
+                    groupings.collect(),
+                    grouping,
+                    cx,
+                    |filters, grouping| filters.grouping = Some(grouping),
+                ))
+            })
             .child(to_encourage)
-            .when(!filters.changed().is_empty(), |line| line.child(clear))
+            .when(!self.changed_filters().is_empty(), |line| line.child(clear))
     }
 
     /// The legend; a tick turns the colour of those cells on or off (spec 001, F23).
     fn legend_line(&self, overview: &Overview, cx: &mut Context<Self>) -> Div {
-        let kinds: &[_] = match self.table {
-            StudentTable::Overview => &KINDS,
+        let kinds = match self.table {
+            StudentTable::Overview | StudentTable::Evaluations => self.colours.scheme.kinds(),
             StudentTable::List => &[],
         };
-        let items = kinds.iter().map(|&(kind, example, has_mark, label)| {
-            let (colour, mark) = colours(kind);
-            let example = div()
-                .px(px(6.))
-                .flex()
-                .rounded(px(6.))
-                .bg(colour.background)
-                .text_color(colour.text)
-                .child(example)
-                .when(has_mark, |example| {
-                    example.child(div().text_color(mark).child("?"))
-                });
+        let items = kinds.iter().map(|&kind| {
             div()
-                .id(kind)
-                .debug_selector(|| label.into())
+                .id(kind.key())
+                .debug_selector(|| kind.label().into())
                 .flex()
                 .items_center()
                 .gap(px(6.))
                 .cursor_pointer()
-                .child(tick(!self.has_colour_off(kind)))
-                .child(example)
-                .child(label)
+                .child(tick(!self.colours.is_off(kind)))
+                .child(example(kind, self.colours.shown(kind)))
+                .child(kind.label())
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_colour(kind, cx)))
         });
         let items: Vec<_> = items.collect();
@@ -324,20 +345,22 @@ impl OverviewPage {
             .child(self.column_menu(overview, cx))
     }
 
-    pub(super) fn has_colour_off(&self, kind: &str) -> bool {
-        self.colours_off.iter().any(|off| off == kind)
-    }
-
     /// Spec 001, F3. It stays open, to choose more than one column.
     fn column_menu(&self, overview: &Overview, cx: &mut Context<Self>) -> Popover {
-        let columns = overview.all_columns(self.table).into_iter().map(|column| {
+        let columns = overview.ordered_columns(self.table, &self.column_order);
+        // The skills are always there (spec 068, F9).
+        let columns = columns
+            .into_iter()
+            .filter(|column| *column != Column::Levels);
+        let columns = columns.map(|column| {
             let title = overview.column_title(column);
             (column, title, self.columns.contains(&column))
         });
         let columns: Vec<_> = columns.collect();
         let (page, table) = (cx.entity(), self.table);
         let button = small_button("Kolommen").child("Kolommen");
-        Popover::new("kolommen", button, move |_, _, _| {
+        let has_order = table != StudentTable::List;
+        Popover::new("kolommen", button, move |close, _, _| {
             let lines = columns.into_iter().map(|(column, title, is_on)| {
                 let page = page.clone();
                 let name = format!("kolom {title}");
@@ -358,11 +381,31 @@ impl OverviewPage {
                         page.update(cx, |page, cx| page.toggle_column(column, cx));
                     })
             });
+            let page = page.clone();
+            let lines: Vec<_> = lines.collect();
+            // Spec 068, F12.
+            let order = "Volgorde aanpassen";
+            let order = div()
+                .id(order)
+                .debug_selector(|| order.into())
+                .mt(px(6.))
+                .px(px(8.))
+                .underline()
+                .cursor_pointer()
+                .text_color(theme::text_muted())
+                .child(order)
+                .on_click(move |_, _, cx| {
+                    close.close(cx);
+                    page.update(cx, |_, cx| {
+                        cx.emit(TableEvent::Settings(SettingsPlace::Overview))
+                    });
+                });
             div()
                 .p(px(10.))
                 .min_w(px(220.))
                 .text_size(px(14.))
                 .children(lines)
+                .when(has_order, |menu| menu.child(order))
         })
         .right_aligned()
     }

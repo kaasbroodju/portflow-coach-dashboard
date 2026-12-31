@@ -8,7 +8,7 @@ use gpui::{
 };
 use ui::{TextField, theme, tooltip};
 
-use super::{Line, OverviewPage};
+use super::{Line, TableView};
 
 pub(super) struct Editing {
     student: i64,
@@ -21,7 +21,7 @@ pub(super) struct Editing {
     _leaving: Subscription,
 }
 
-impl OverviewPage {
+impl TableView {
     /// A list, or a text that becomes a field after a click.
     pub(super) fn custom_cell(
         &self,

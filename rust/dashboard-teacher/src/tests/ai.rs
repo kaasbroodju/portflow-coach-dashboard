@@ -224,6 +224,7 @@ fn sets_up_ollama_step_by_step(cx: &mut TestAppContext) {
     let models = Arc::new(FakeModels::default());
     let (_, cx) = open_ai(data.path(), models.clone(), cx);
     click(cx, "Instellingen");
+    click(cx, "sectie AI-overzicht");
     click(cx, "AI-overzicht instellen");
     assert!(is_there(cx, "stap 2 nu doen"));
 
@@ -250,6 +251,7 @@ fn only_an_address_on_this_laptop(cx: &mut TestAppContext) {
     let (_, cx) = open_ai(data.path(), Arc::default(), cx);
     let database = own_database(data.path());
     click(cx, "Instellingen");
+    click(cx, "sectie AI-overzicht");
     click(cx, "AI-overzicht instellen");
     click(cx, "Geavanceerd: adres van Ollama");
     write_in_field_above(cx, "Adres opslaan", ".voorbeeld.nl");
@@ -264,6 +266,7 @@ fn the_instruction_can_be_changed_and_put_back(cx: &mut TestAppContext) {
     let (_, cx) = open_ai(data.path(), Arc::default(), cx);
     let database = own_database(data.path());
     click(cx, "Instellingen");
+    click(cx, "sectie AI-overzicht");
     click(cx, "AI-overzicht instellen");
     let reflecting = cx.debug_bounds("aanvulling RE").unwrap();
     let place = point(reflecting.right() - px(60.), reflecting.center().y);
@@ -291,6 +294,7 @@ fn the_settings_of_the_ai(cx: &mut TestAppContext) {
     let database = own_database(data.path());
     assert!(database.log_lines().unwrap().is_empty(), "not asked yet");
     click(cx, "Instellingen");
+    click(cx, "sectie AI-overzicht");
     assert!(is_there(cx, "Ollama klaar"));
 
     click(cx, "Modellen downloaden");
@@ -318,6 +322,7 @@ fn the_log_can_be_copied_and_cleared(cx: &mut TestAppContext) {
     let (_, cx) = open_ai(data.path(), Arc::default(), cx);
     let database = own_database(data.path());
     click(cx, "Instellingen");
+    click(cx, "sectie AI-overzicht");
     // Open by itself after a failure.
     click(cx, "logboek kopiëren");
     let copied = cx.read_from_clipboard().and_then(|item| item.text());

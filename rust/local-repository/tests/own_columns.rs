@@ -348,7 +348,7 @@ fn what_was_remembered_about_an_own_column_tribe_stays() {
     );
     assert_eq!(
         case.json("detailed_table_order"),
-        json!(["levels", "tribe"])
+        json!(["levels", "tribe", "squad", "semester", "role"])
     );
     let saved = case.database.saved_filters(StudentTable::Overview);
     let filters = domain::Filters::from_saved(&saved, &case.overview());

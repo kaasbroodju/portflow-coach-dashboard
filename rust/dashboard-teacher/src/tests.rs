@@ -1,6 +1,7 @@
 //! Uses the window as people do, with a real database but no real browser or Portflow.
 
 mod ai;
+mod layout;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -30,7 +31,8 @@ use sync::{AutoRefresh, Scope};
 use tempfile::TempDir;
 
 use crate::Dashboard;
-use crate::overview_page::automatic_scope;
+use crate::student_table::automatic_scope;
+use layout::{LISTS, show_parts};
 
 /// Not signed; expires in 2100.
 const TOKEN: &str = "e30.eyJleHAiOjQxMDI0NDQ4MDB9.x";
@@ -419,6 +421,7 @@ fn logs_in_with_the_chosen_browser(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
     let (browser, cx) = open(data.path(), true, cx);
     click(cx, "Instellingen");
+    click(cx, "sectie Inloggen bij Portflow");
     click(cx, "inlogbrowser");
     assert!(cx.debug_bounds("Edge").is_none(), "Edge is not installed");
     click(cx, "Firefox");
@@ -480,6 +483,7 @@ fn the_browser_stays_open_unless_turned_off(cx: &mut TestAppContext) {
     let (browser, cx) = open(data.path(), true, cx);
     assert_eq!(*browser.closed.lock().unwrap(), 0);
     click(cx, "Instellingen");
+    click(cx, "sectie Inloggen bij Portflow");
     click(
         cx,
         "Inlogbrowser openhouden om evaluaties direct in Portflow te openen",
@@ -654,6 +658,7 @@ fn the_semester_period_decides_what_counts(cx: &mut TestAppContext) {
     let (_, cx) = open(data.path(), true, cx);
     heighten(cx);
     click(cx, "Instellingen");
+    click(cx, "sectie Semesterperiode");
     let fill = |cx: &mut VisualTestContext, start: &str, end: &str| {
         click(cx, "begindatum");
         cx.simulate_keystrokes("secondary-a");
@@ -693,6 +698,7 @@ fn refreshing_by_itself_follows_the_filters(cx: &mut TestAppContext) {
     assert_eq!(students.len(), 2);
 
     click(cx, "Instellingen");
+    click(cx, "sectie Automatisch verversen");
     click(cx, "interval");
     click(cx, "elke 4 uur");
     let setting = AutoRefresh::load(&own);
@@ -1463,8 +1469,10 @@ fn is_there(cx: &mut VisualTestContext, selector: &'static str) -> bool {
 #[gpui::test]
 fn shows_what_there_is_to_review(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
-    with_requests(data.path());
+    let (database, ..) = with_requests(data.path());
+    show_parts(&database, "evaluations_parts", &LISTS);
     let (_, cx) = open(data.path(), false, cx);
+    heighten(cx);
     assert!(is_there(cx, "2 te beoordelen"), "the number in the menu");
     click(cx, "Evaluaties");
     assert!(is_there(cx, "Te beoordelen door mij · 2"));
@@ -1487,6 +1495,7 @@ fn who_decides_about_the_requests_to_a_colleague(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
     let (database, lotte, _) = with_requests(data.path());
     database.set_hidden(lotte, true).unwrap();
+    show_parts(&database, "evaluations_parts", &LISTS);
     let none = "Er liggen geen evaluatieverzoeken van deze studenten bij een collega.";
     {
         let (_, cx) = open(data.path(), false, cx);
@@ -1932,7 +1941,7 @@ fn the_two_parts_can_be_divided(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
     let database = with_mentions(data.path());
     let (_, cx) = open(data.path(), false, cx);
-    cx.simulate_resize(size(px(1600.), px(1000.)));
+    cx.simulate_resize(size(px(1600.), px(2000.)));
     click(cx, "Evaluaties");
     click(cx, "verzoek BD voor mij");
     let width = |cx: &mut VisualTestContext, part| cx.debug_bounds(part).unwrap().size.width;
@@ -2129,6 +2138,7 @@ fn the_feedback_requests_are_in_the_menu_unless_turned_off(cx: &mut TestAppConte
     assert!(!is_there(cx, "Versturen naar Portflow…"));
 
     click(cx, "Instellingen");
+    click(cx, "sectie Feedbackverzoeken");
     click(cx, "Feedbackverzoeken gebruiken");
     assert!(!is_there(cx, "Feedback"));
     click(cx, "Feedbackverzoeken gebruiken");

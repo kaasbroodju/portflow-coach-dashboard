@@ -7,7 +7,7 @@ use domain::{
     Settings, Skill, Squad, StoreError, Student, StudentGuild, StudentRow, StudentTable,
     normalize_name,
 };
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::Value;
 
 use crate::Database;
@@ -20,6 +20,9 @@ const LIST_HIDDEN: &str = "list_hidden_columns";
 /// Off until the user turns them on (spec 006, F21).
 const LIST_STANDARD_HIDDEN: [&str; 2] = ["coachfull", "guildmasterfull"];
 const COLUMNS: &str = "overview_visible_columns";
+const COLUMN_ORDER: &str = "detailed_table_order";
+const COMPACT_COLUMNS: &str = "compact_table_columns";
+const FROM_COMPACT: [&str; 3] = ["squad", "semester", "role"];
 const COLOURS_OFF: &str = "overview_colours_off";
 pub(crate) const USER_NAME: &str = "portflow_user_name";
 
@@ -62,13 +65,7 @@ impl OverviewStore for Database {
     }
 
     fn saved_filters(&self, table: StudentTable) -> HashMap<String, String> {
-        let Some(Value::Object(filters)) = self.json(filters_key(table)) else {
-            return HashMap::new();
-        };
-        let filters = filters.into_iter();
-        filters
-            .filter_map(|(key, value)| Some((key, value.as_str()?.to_string())))
-            .collect()
+        self.saved_map(filters_key(table))
     }
 
     fn save_filters(
@@ -76,37 +73,15 @@ impl OverviewStore for Database {
         table: StudentTable,
         filters: &HashMap<String, String>,
     ) -> Result<(), StoreError> {
-        self.set_setting(filters_key(table), &serde_json::to_string(filters)?)
+        self.save_map(filters_key(table), filters)
     }
 
     fn column_choices(&self, table: StudentTable) -> HashMap<String, bool> {
         if table == StudentTable::List {
             return self.hidden_in_list();
         }
-        match self.json(COLUMNS) {
-            Some(Value::Object(choices)) => {
-                let choices = choices.into_iter();
-                choices
-                    .filter_map(|(key, is_on)| Some((key, is_on.as_bool()?)))
-                    .collect()
-            }
-            // Before spec 019: the columns that were on. The others were turned off then.
-            Some(Value::Array(on)) => {
-                let extra = [
-                    "coach",
-                    "coach_full",
-                    "guild_master",
-                    "guild_master_full",
-                    "track",
-                ];
-                let mut choices: HashMap<_, _> = extra.map(|key| (key.to_string(), false)).into();
-                let on = on.iter().filter_map(Value::as_str);
-                let on = on.filter(|key| !NOT_IN_OLD_LISTS.contains(key));
-                choices.extend(on.map(|key| (key.to_string(), true)));
-                choices
-            }
-            _ => HashMap::new(),
-        }
+        let stored = self.json(COLUMNS);
+        stored.map(column_choices).unwrap_or_default()
     }
 
     fn save_column_choices(
@@ -124,17 +99,117 @@ impl OverviewStore for Database {
         self.set_setting(COLUMNS, &serde_json::to_string(choices)?)
     }
 
+    fn column_order(&self) -> Vec<String> {
+        self.saved_list(COLUMN_ORDER).unwrap_or_default()
+    }
+
+    fn save_column_order(&self, order: &[String]) -> Result<(), StoreError> {
+        self.set_setting(COLUMN_ORDER, &serde_json::to_string(order)?)
+    }
+
     fn colours_off(&self) -> Vec<String> {
-        let Some(Value::Array(kinds)) = self.json(COLOURS_OFF) else {
-            return Vec::new();
-        };
-        let kinds = kinds.iter().filter_map(Value::as_str);
-        kinds.map(Into::into).collect()
+        self.saved_list(COLOURS_OFF).unwrap_or_default()
     }
 
     fn save_colours_off(&self, kinds: &[String]) -> Result<(), StoreError> {
         self.set_setting(COLOURS_OFF, &serde_json::to_string(kinds)?)
     }
+
+    fn saved_list(&self, key: &str) -> Option<Vec<String>> {
+        words(&self.json(key)?)
+    }
+
+    fn saved_map(&self, key: &str) -> HashMap<String, String> {
+        let Some(Value::Object(words)) = self.json(key) else {
+            return HashMap::new();
+        };
+        let words = words.into_iter();
+        words
+            .filter_map(|(key, value)| Some((key, value.as_str()?.to_string())))
+            .collect()
+    }
+
+    fn save_map(&self, key: &str, words: &HashMap<String, String>) -> Result<(), StoreError> {
+        self.set_setting(key, &serde_json::to_string(words)?)
+    }
+
+    fn save_list(&self, key: &str, words: &[&str]) -> Result<(), StoreError> {
+        self.set_setting(key, &serde_json::to_string(words)?)
+    }
+}
+
+/// The columns that the user turned on or off.
+fn column_choices(stored: Value) -> HashMap<String, bool> {
+    match stored {
+        Value::Object(choices) => {
+            let choices = choices.into_iter();
+            choices
+                .filter_map(|(key, is_on)| Some((key, is_on.as_bool()?)))
+                .collect()
+        }
+        // Before spec 019: the columns that were on. The others were turned off then.
+        Value::Array(on) => {
+            let extra = [
+                "coach",
+                "coach_full",
+                "guild_master",
+                "guild_master_full",
+                "track",
+            ];
+            let mut choices: HashMap<_, _> = extra.map(|key| (key.to_string(), false)).into();
+            let on = on.iter().filter_map(Value::as_str);
+            let on = on.filter(|key| !NOT_IN_OLD_LISTS.contains(key));
+            choices.extend(on.map(|key| (key.to_string(), true)));
+            choices
+        }
+        _ => HashMap::new(),
+    }
+}
+
+/// None when it is something else than a list.
+fn words(stored: &Value) -> Option<Vec<String>> {
+    let words = stored.as_array()?.iter().filter_map(Value::as_str);
+    Some(words.map(Into::into).collect())
+}
+
+/// Once, there was a setting for the compact table alone (spec 082, F12). Project, Semester and
+/// Rol take their choice from it, and come after Gilde in an order that was saved without them.
+pub(crate) fn merge_compact_columns(db: &Connection) -> rusqlite::Result<()> {
+    let stored = |key: &str| -> rusqlite::Result<Option<Value>> {
+        let sql = "SELECT value FROM settings WHERE key = ?1";
+        let text: Option<Option<String>> = db.query_row(sql, [key], |row| row.get(0)).optional()?;
+        // Something that cannot be read still has to go.
+        let text = text.map(Option::unwrap_or_default);
+        Ok(text.map(|text| serde_json::from_str(&text).unwrap_or_default()))
+    };
+    let save = |key: &str, value: Value| {
+        let sql = "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                   ON CONFLICT(key) DO UPDATE SET value = excluded.value";
+        db.execute(sql, params![key, value.to_string()])
+    };
+    if let Some(compact) = stored(COMPACT_COLUMNS)? {
+        if let Some(on) = words(&compact["on"]) {
+            let choices = stored(COLUMNS)?.map(column_choices);
+            let mut choices = choices.unwrap_or_default();
+            for key in FROM_COMPACT {
+                let is_on = on.iter().any(|on| on == key);
+                choices.entry(key.into()).or_insert(is_on);
+            }
+            save(COLUMNS, choices.into_iter().collect())?;
+        }
+        let sql = "DELETE FROM settings WHERE key = ?1";
+        db.execute(sql, [COMPACT_COLUMNS])?;
+    }
+    let order = stored(COLUMN_ORDER)?.and_then(|order| words(&order));
+    let mut order = order.unwrap_or_default();
+    if order.is_empty() || order.iter().any(|key| FROM_COMPACT.contains(&&**key)) {
+        return Ok(());
+    }
+    let guild = order.iter().position(|key| key == "guild");
+    let place = guild.map_or(order.len(), |guild| guild + 1);
+    order.splice(place..place, FROM_COMPACT.map(String::from));
+    save(COLUMN_ORDER, order.into())?;
+    Ok(())
 }
 
 /// What the rules need from the database.
@@ -165,6 +240,7 @@ impl RulesInput {
 fn filters_key(table: StudentTable) -> &'static str {
     match table {
         StudentTable::Overview => "filters_overview",
+        StudentTable::Evaluations => "filters_evaluations",
         StudentTable::List => "filters_students",
     }
 }

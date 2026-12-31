@@ -1,34 +1,38 @@
-//! The open review requests: to the user, and to colleagues (specs 030 and 052).
+//! The page with evaluations: the parts that the user chose, in their order (specs 029, 030, 052,
+//! 057, 065, 068 and 082).
 
 use std::sync::Arc;
 
 use domain::{
-    EvaluationStore, Filters, LEF, Overview, RequestLine, StudentTable, Who, colleague_requests,
+    EvaluationStore, LEF, LaidOutPage, PageLayout, PagePart, RequestLine, StoreError,
+    StudentDetailsStore, StudentTable, WorkItem, Workload, colleague_requests,
 };
 use gpui::prelude::*;
-use gpui::{Context, Div, EventEmitter, ScrollHandle, SharedString, Stateful, Window, div, px};
+use gpui::{
+    Context, Div, Entity, EventEmitter, ScrollHandle, SharedString, Stateful, Window, div, px,
+};
 use jiff::tz::TimeZone;
-use ui::{Select, theme};
+use ui::theme;
 
+use crate::charts::{self, workload_chart};
 use crate::evaluation_page::OpenEvaluation;
-use crate::evaluation_parts::{list_card, request_line};
-use crate::overview_page::current_period;
-use crate::parts::{Loading, OpenStudent, muted, problem_line};
+use crate::evaluation_parts::{list_card, request_line, today};
+use crate::overview_page::{all_off, table_height};
+use crate::parts::{Loading, OpenStudent, problem_line};
+use crate::student_table::{SettingsPlace, TableView, chart_card, current_period};
 
-/// Whose requests to a colleague are shown. Not the same choice as on the overview.
-const WHO: &str = "evaluations_who";
-
+/// About the requests to the user, whatever the choice "wie".
 struct Loaded {
-    overview: Overview,
-    who: Who,
     to_me: Vec<RequestLine>,
     were_fetched: bool,
-    /// Of the chosen students.
-    with_colleague: Vec<RequestLine>,
+    work: Workload,
 }
 
 pub struct EvaluationsPage {
     store: Arc<dyn EvaluationStore>,
+    /// The chosen students, with everything that shows them.
+    table: Entity<TableView>,
+    layout: PageLayout,
     loaded: Option<Loaded>,
     loading: Loading,
     problem: Option<SharedString>,
@@ -38,35 +42,59 @@ pub struct EvaluationsPage {
 impl EventEmitter<OpenEvaluation> for EvaluationsPage {}
 impl EventEmitter<OpenStudent> for EvaluationsPage {}
 
-fn load(store: &dyn EvaluationStore) -> Result<Loaded, domain::StoreError> {
-    let overview = store.overview(&LEF, current_period(store))?;
+fn load(store: &dyn EvaluationStore) -> Result<Loaded, StoreError> {
     let requests = store.requests_to_me()?;
-    let saved = store.setting(WHO).map(|who| ("wie".to_string(), who));
-    let filters = Filters::from_saved(&saved.into_iter().collect(), &overview);
-    let who = filters.who;
+    let zone = TimeZone::system();
+    let user = store.setting("portflow_user_name");
+    let histories = store.request_histories()?;
+    let items = histories.iter();
+    let items: Vec<WorkItem> = items
+        .filter_map(|request| request.work(user.as_deref(), &zone))
+        .collect();
     Ok(Loaded {
-        with_colleague: colleague_requests(overview.shown(&filters, "")),
-        to_me: requests.lines(&LEF, &TimeZone::system()),
+        to_me: requests.lines(&LEF, &zone),
         were_fetched: requests.were_fetched,
-        who,
-        overview,
+        work: Workload::new(&items, current_period(store), today()),
     })
 }
 
 impl EvaluationsPage {
-    pub fn new(store: Arc<dyn EvaluationStore>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        store: Arc<impl EvaluationStore + StudentDetailsStore + 'static>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let table = cx.new(|cx| TableView::new(StudentTable::Evaluations, store.clone(), cx));
+        cx.observe(&table, |_, _, cx| cx.notify()).detach();
         let mut page = Self {
+            table,
+            layout: PageLayout::load(&*store, LaidOutPage::Evaluations),
             store,
             loaded: None,
             loading: Loading::default(),
             problem: None,
             scroll: ScrollHandle::new(),
         };
-        page.reload(cx);
+        page.load(cx);
         page
     }
 
+    pub fn table(&self) -> &Entity<TableView> {
+        &self.table
+    }
+
     pub fn reload(&mut self, cx: &mut Context<Self>) {
+        self.table.update(cx, TableView::reload);
+        self.load(cx);
+    }
+
+    /// The page comes in sight: the settings may have changed.
+    pub fn open(&mut self, cx: &mut Context<Self>) {
+        self.layout = PageLayout::load(&*self.store, LaidOutPage::Evaluations);
+        self.table.update(cx, TableView::show_again);
+        cx.notify();
+    }
+
+    fn load(&mut self, cx: &mut Context<Self>) {
         if !self.loading.start() {
             return;
         }
@@ -88,7 +116,7 @@ impl EvaluationsPage {
                 }
                 cx.notify();
                 if this.loading.finish() {
-                    this.reload(cx);
+                    this.load(cx);
                 }
             });
         })
@@ -100,54 +128,87 @@ impl EvaluationsPage {
         self.loaded.as_ref().map_or(0, |loaded| loaded.to_me.len())
     }
 
-    /// The chosen students, for refreshing. None when there are no students at all.
-    pub fn students_on_screen(&self) -> Option<Vec<i64>> {
+    /// The chosen students, for refreshing. None is everyone (spec 065, F6).
+    pub fn students_on_screen(&self, cx: &Context<impl Sized>) -> Option<Vec<i64>> {
+        let students = self.table.read(cx).chosen_students();
+        students.filter(|_| self.layout.uses_who())
+    }
+
+    fn part(&self, part: PagePart, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
+        let most = table_height(window);
         let loaded = self.loaded.as_ref()?;
-        let students = loaded.shown();
-        (!loaded.overview.students.is_empty())
-            .then(|| students.into_iter().map(|row| row.id).collect())
-    }
-
-    fn choose(&mut self, who: Who, cx: &mut Context<Self>) {
-        let saved = self.store.set_setting(WHO, &who.key());
-        self.problem = saved
-            .is_err()
-            .then(|| "De keuze kon niet worden bewaard.".into());
-        if let Some(loaded) = &mut self.loaded {
-            loaded.who = who;
-            loaded.with_colleague = colleague_requests(loaded.shown());
+        let table = self.table.clone();
+        // Each list in a parent of its own: the lines are numbered.
+        let list = |id: &'static str, list: Div| div().flex_none().child(div().id(id).child(list));
+        match part {
+            PagePart::CompactTable => table.update(cx, |table, cx| {
+                table.compact_card(most, "Geen studenten bij deze keuze.", cx)
+            }),
+            PagePart::DetailedTable => {
+                table.update(cx, |table, cx| table.detailed(true, Some(most), cx))
+            }
+            PagePart::WeekChart => Some(table.update(cx, |table, cx| table.week_card(cx))),
+            PagePart::Workload => Some(work_card(loaded)),
+            PagePart::ToReview => {
+                let nothing = if loaded.were_fetched {
+                    "Er wachten geen evaluatieverzoeken op jouw beoordeling."
+                } else {
+                    "De evaluatieverzoeken die op jouw beoordeling wachten, verschijnen hier na \
+                     \"Verversen\"."
+                };
+                let lines = lines(&loaded.to_me, cx);
+                Some(list(
+                    "to-me",
+                    list_card("Te beoordelen door mij", lines, nothing),
+                ))
+            }
+            PagePart::WithColleague => {
+                let nothing = if loaded.were_fetched {
+                    "Er liggen geen evaluatieverzoeken van deze studenten bij een collega."
+                } else {
+                    "De evaluatieverzoeken die bij een collega liggen, verschijnen hier na \
+                     \"Verversen\"."
+                };
+                let requests = colleague_requests(table.read(cx).chosen_rows());
+                let lines = lines(&requests, cx);
+                Some(list(
+                    "with-colleague",
+                    list_card("Te beoordelen door collega", lines, nothing),
+                ))
+            }
+            PagePart::Swarm => None,
         }
-        cx.notify();
     }
 
-    fn who(&self, loaded: &Loaded, cx: &Context<Self>) -> Div {
-        let choices = loaded.overview.who_choices(StudentTable::Overview);
-        let (who, labels): (Vec<Who>, Vec<String>) = choices.into_iter().unzip();
-        let chosen = who.iter().position(|who| *who == loaded.who);
-        let labels: Vec<SharedString> = labels.into_iter().map(Into::into).collect();
-        let page = cx.entity();
-        let select = Select::new(
-            "wie",
-            labels,
-            chosen.unwrap_or_default(),
-            move |place, _, cx| page.update(cx, |page, cx| page.choose(who[place], cx)),
-        );
+    /// The period, and the choice "wie" as long as a part uses it (spec 065, F4).
+    fn bar(&self, cx: &mut Context<Self>) -> Div {
+        let uses_who = self.layout.uses_who();
+        let (period, who) = self.table.update(cx, |table, cx| {
+            (table.period_line(cx), table.who_select(cx))
+        });
         div()
+            .flex_none()
             .flex()
+            .flex_wrap()
             .items_center()
+            .justify_between()
             .gap(px(10.))
-            .child(muted("Bij een collega: verzoeken van"))
-            .child(select)
+            .child(period)
+            .children(who.filter(|_| uses_who))
     }
 }
 
-impl Loaded {
-    fn shown(&self) -> Vec<&domain::StudentRow> {
-        let filters = Filters {
-            who: self.who,
-            ..Filters::default()
-        };
-        self.overview.shown(&filters, "")
+/// Spec 057, F1, F5.
+fn work_card(loaded: &Loaded) -> Div {
+    let card = chart_card("Mijn werkvoorraad");
+    if !loaded.were_fetched {
+        let hint = "Klik op Verversen om je evaluatieverzoeken op te halen.";
+        card.child(charts::empty(hint))
+    } else if loaded.work.is_empty() {
+        let hint = "Nog geen evaluatieverzoeken aan jou in deze semesterperiode.";
+        card.child(charts::empty(hint))
+    } else {
+        card.child(workload_chart(&loaded.work))
     }
 }
 
@@ -174,39 +235,19 @@ fn lines(lines: &[RequestLine], cx: &Context<EvaluationsPage>) -> Vec<Stateful<D
 }
 
 impl Render for EvaluationsPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let cards = self.loaded.as_ref().map(|loaded| {
-            let (nothing_to_me, nothing_with_colleague) = if loaded.were_fetched {
-                (
-                    "Er wachten geen evaluatieverzoeken op jouw beoordeling.",
-                    "Er liggen geen evaluatieverzoeken van deze studenten bij een collega.",
-                )
-            } else {
-                (
-                    "De evaluatieverzoeken die op jouw beoordeling wachten, verschijnen hier na \
-                     \"Verversen\".",
-                    "De evaluatieverzoeken die bij een collega liggen, verschijnen hier na \
-                     \"Verversen\".",
-                )
-            };
-            let to_me = lines(&loaded.to_me, cx);
-            let with_colleague = lines(&loaded.with_colleague, cx);
-            // Each list in a parent of its own: the lines are numbered.
-            let to_me = list_card("Te beoordelen door mij", to_me, nothing_to_me);
-            let with_colleague = list_card(
-                "Te beoordelen door collega",
-                with_colleague,
-                nothing_with_colleague,
-            );
-            [
-                div().id("to-me").child(to_me).into_any_element(),
-                self.who(loaded, cx).into_any_element(),
-                div()
-                    .id("with-colleague")
-                    .child(with_colleague)
-                    .into_any_element(),
-            ]
-        });
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let shown = self.layout.shown();
+        let parts = if shown.is_empty() {
+            let table = self.table.clone();
+            let title = "Instellingen › Evaluaties";
+            let place = SettingsPlace::Evaluations;
+            vec![table.update(cx, |_, cx| all_off("onderdelen", title, place, cx))]
+        } else {
+            let parts = shown.into_iter();
+            let parts = parts.filter_map(|part| self.part(part, window, cx));
+            let parts: Vec<Div> = parts.collect();
+            [self.bar(cx)].into_iter().chain(parts).collect()
+        };
         div()
             .id("evaluations")
             .size_full()
@@ -218,6 +259,7 @@ impl Render for EvaluationsPage {
             .flex_col()
             .gap(px(16.))
             .children(self.problem.clone().map(problem_line))
-            .children(cards.into_iter().flatten())
+            .children(self.table.read(cx).problem())
+            .children(parts)
     }
 }

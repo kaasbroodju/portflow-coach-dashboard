@@ -3,8 +3,9 @@ use std::rc::Rc;
 
 use gpui::prelude::*;
 use gpui::{
-    Along, App, Axis, Bounds, DispatchPhase, Hitbox, HitboxBehavior, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, ScrollHandle, Window, canvas, div, fill, point, px,
+    Along, App, Axis, Bounds, DispatchPhase, Div, Hitbox, HitboxBehavior, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollHandle, Stateful, Window, canvas,
+    div, fill, point, px,
 };
 
 use crate::theme;
@@ -139,6 +140,18 @@ fn paint(
         }
     });
     window.on_mouse_event(move |_: &MouseUpEvent, _, _, _| released.set(None));
+}
+
+/// For a list inside a page that scrolls too: the wheel moves the page only when the list is at
+/// its end. Goes around the list.
+pub fn scrolls_first(list: Stateful<Div>, handle: ScrollHandle) -> Stateful<Div> {
+    list.on_scroll(move |_, _, cx| {
+        // The list has moved already, possibly past its end.
+        let (moved, most) = (-handle.offset().y, handle.max_offset().y);
+        if moved > px(0.) && moved < most {
+            cx.stop_propagation();
+        }
+    })
 }
 
 #[cfg(test)]

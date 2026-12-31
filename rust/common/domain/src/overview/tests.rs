@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use jiff::civil::date;
 
 use super::*;
-use crate::{ColumnDetails, ColumnKind, Evaluation, Kind, LEF, Rules, Student};
+use crate::{ColumnDetails, ColumnKind, Direction, Evaluation, Kind, LEF, Rules, Student};
 
 const USER: &str = "Marieke Ploeg";
 
@@ -385,13 +385,17 @@ fn an_empty_column_shows_only_when_the_user_wants_it() {
     let mut overview = overview();
     let none = HashMap::new();
     let standard = [
+        Column::Levels,
         Column::Custom(3),
         Column::Guild,
         Column::Squad,
         Column::Semester,
         Column::GuildMaster,
     ];
-    assert_eq!(overview.columns(StudentTable::Overview, &none), standard);
+    assert_eq!(
+        overview.columns(StudentTable::Overview, &none, &[]),
+        standard
+    );
     let choices = HashMap::from([
         ("role".to_string(), true),
         ("coach".to_string(), true),
@@ -399,18 +403,65 @@ fn an_empty_column_shows_only_when_the_user_wants_it() {
         ("custom:3".to_string(), false),
     ]);
     let chosen = [
+        Column::Levels,
         Column::Squad,
         Column::Semester,
         Column::Role,
         Column::Coach,
         Column::GuildMaster,
     ];
-    assert_eq!(overview.columns(StudentTable::Overview, &choices), chosen);
+    assert_eq!(
+        overview.columns(StudentTable::Overview, &choices, &[]),
+        chosen
+    );
     overview.students.retain(|row| row.id == 5);
     assert_eq!(
-        overview.columns(StudentTable::Overview, &none),
-        [Column::Custom(3)]
+        overview.columns(StudentTable::Overview, &none, &[]),
+        [Column::Levels, Column::Custom(3)]
     );
+}
+
+/// Translated from tests/test_table_columns.py (specs 068 and 082).
+#[test]
+fn the_user_decides_the_order_of_the_columns() {
+    let overview = overview();
+    let table = StudentTable::Evaluations;
+    let keys = |columns: Vec<Column>| -> Vec<String> {
+        columns
+            .into_iter()
+            .map(|column| column.key(table))
+            .collect()
+    };
+    let standard = [
+        "levels",
+        "custom:3",
+        "guild",
+        "squad",
+        "semester",
+        "role",
+        "coach",
+        "coach_full",
+        "guild_master",
+        "guild_master_full",
+        "track",
+        "tribe",
+    ];
+    assert_eq!(keys(overview.all_columns(table)), standard);
+
+    let order = overview.moved_column(Column::Levels, Direction::Down, &[]);
+    let order = overview.moved_column(Column::Levels, Direction::Down, &order);
+    assert_eq!(order[..4], ["custom:3", "guild", "levels", "squad"]);
+    let up = overview.moved_column(Column::Custom(3), Direction::Up, &order);
+    assert_eq!(up, order, "it is the first one");
+
+    let off = |key: &str| (key.to_string(), false);
+    let choices = HashMap::from([off("levels"), off("guild"), off("semester")]);
+    let shown = keys(overview.columns(table, &choices, &order));
+    assert_eq!(shown, ["custom:3", "levels", "squad", "guild_master"]);
+
+    let without_own: Vec<String> = order.into_iter().skip(1).collect();
+    let columns = overview.ordered_columns(table, &without_own);
+    assert_eq!(columns.last(), Some(&Column::Custom(3)), "a new column");
 }
 
 #[test]
@@ -481,13 +532,13 @@ fn columns_of_the_student_list() {
     let mut overview = overview();
     overview.students[1].is_linked = false;
     overview.students[2].has_access = false;
-    let columns = overview.columns(StudentTable::List, &HashMap::new());
+    let columns = overview.columns(StudentTable::List, &HashMap::new(), &[]);
     assert_eq!(columns[..2], [Column::Semester, Column::SquadFull]);
     assert_eq!(columns.last(), Some(&Column::Custom(3)));
     let off = HashMap::from([("squadrole".to_string(), false)]);
     assert!(
         !overview
-            .columns(StudentTable::List, &off)
+            .columns(StudentTable::List, &off, &[])
             .contains(&Column::Role)
     );
     let text = |row: usize, column| overview.students[row].text(column).unwrap_or_default();
@@ -632,7 +683,7 @@ fn filters_and_groups_on_tribe() {
     let expected = expected.map(|(title, count)| (title.to_string(), count));
     assert_eq!(titles(&overview, Grouping::Tribe), expected);
     let none = HashMap::new();
-    let standard = overview.columns(StudentTable::Overview, &none);
+    let standard = overview.columns(StudentTable::Overview, &none, &[]);
     assert!(!standard.contains(&Column::Tribe));
     let all = overview.all_columns(StudentTable::Overview);
     assert_eq!(all.last(), Some(&Column::Tribe));

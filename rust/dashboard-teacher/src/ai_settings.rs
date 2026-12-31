@@ -100,6 +100,20 @@ impl AiSettings {
         .detach();
     }
 
+    /// Below the title of the folded section (spec 053, F4).
+    pub fn summary(&self) -> SharedString {
+        match &self.ready {
+            None => "Ollama controleren…".into(),
+            Some(ready) if ready.version.is_none() => {
+                "Ollama is niet gevonden op deze laptop".into()
+            }
+            Some(ready) => {
+                let model = model_label(&ready.model);
+                format!("Ollama draait · standaardmodel {model}").into()
+            }
+        }
+    }
+
     /// The agent did something, maybe with a download.
     pub fn changed(&mut self, cx: &mut Context<Self>) {
         let is_downloading = self.parts.agent.downloading().is_running;

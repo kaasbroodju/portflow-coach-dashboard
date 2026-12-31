@@ -13,7 +13,7 @@ use gpui::{AnyElement, Context, Div, FontWeight, SharedString, Stateful, div, px
 use ui::{Icon, Select, icon, theme, tooltip};
 
 use super::table::{column_cell, guild_dots, line, name_cell};
-use super::{OverviewPage, TableEvent};
+use super::{TableEvent, TableView};
 
 /// The options of a list, and the value of each. The first one is empty.
 #[derive(Clone)]
@@ -108,7 +108,7 @@ impl Choices {
     }
 }
 
-impl OverviewPage {
+impl TableView {
     pub(super) fn listed(&self, place: usize, row: &StudentRow, cx: &mut Context<Self>) -> Div {
         let id = row.id;
         let selector = format!("open {}", row.name);
@@ -205,7 +205,7 @@ impl OverviewPage {
                 return self.masters(row, column, cx).into_any_element();
             }
             Column::Custom(id) => return self.custom_cell(place, row, id, cx),
-            Column::Portflow => {
+            Column::Levels | Column::Portflow => {
                 let text = row.text(column).unwrap_or_else(|| "–".into());
                 return div().truncate().child(text).into_any_element();
             }
@@ -288,7 +288,7 @@ impl OverviewPage {
             Column::Track | Column::Role | Column::Tribe => "Naar Keuzelijsten",
             Column::Custom(id) if self.is_choice_column(id) => "Naar Keuzelijsten",
             Column::Custom(_) => "Naar Kolommen",
-            Column::Portflow | Column::Squad => return None,
+            Column::Levels | Column::Portflow | Column::Squad => return None,
         };
         let name = format!("beheer {}", column.key(self.table));
         let pencil = div()

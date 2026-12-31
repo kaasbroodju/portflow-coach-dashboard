@@ -9,6 +9,7 @@ use domain::{
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
+use crate::overview::merge_compact_columns;
 use crate::own_columns::{LISTS, add_item, adopt_tribe_column};
 
 const SCHEMA: &str = include_str!("schema.sql");
@@ -75,6 +76,7 @@ pub fn run(connection: &mut Connection) -> Result<(), StoreError> {
     // The order matters: the first can take away what the second looks for.
     once(&db, "ai_prompt_replaced", replace_instruction)?;
     once(&db, "ai_prompt_extended_075", extend_instruction)?;
+    merge_compact_columns(&db)?;
     Ok(db.commit()?)
 }
 

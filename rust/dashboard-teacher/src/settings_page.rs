@@ -1,11 +1,16 @@
-//! Settings: logging in (spec 045; spec 074, F12), refreshing by itself (spec 063, F7) and the
-//! semester period (spec 001, F22).
+//! Settings, in sections that fold (spec 053): logging in (spec 045; spec 074, F12), refreshing by
+//! itself (spec 063, F7), the semester period (spec 001, F22) and what the pages show.
 
 use std::sync::Arc;
 
-use domain::{OverviewStore, Period, StoreError, use_feedback_requests, uses_feedback_requests};
+use domain::{
+    LaidOutPage, OverviewStore, Period, StoreError, use_feedback_requests, uses_feedback_requests,
+};
 use gpui::prelude::*;
-use gpui::{Context, Div, Entity, EventEmitter, FontWeight, SharedString, Window, div, px};
+use gpui::{
+    Context, Div, Entity, EventEmitter, FontWeight, Pixels, Point, ScrollHandle, SharedString,
+    Window, div, px,
+};
 use jiff::civil::Date;
 use login::{Browser, Connection};
 use sync::{AutoRefresh, INTERVALS};
@@ -13,12 +18,68 @@ use ui::{Emphasis, Select, TextField, button, checkbox, theme};
 
 use crate::ai_parts::AiParts;
 use crate::ai_settings::AiSettings;
+use crate::colour_settings::ColourSettings;
 use crate::connection_panel::TASKBAR;
-use crate::overview_page::current_period;
+use crate::evaluation_parts::tag;
+use crate::layout_settings::LayoutSettings;
+use crate::parts::card;
+use crate::student_table::{SettingsPlace, current_period};
 
+const WIDTH: Pixels = px(860.);
 const KEEP_OPEN: &str = "Inlogbrowser openhouden om evaluaties direct in Portflow te openen";
 const FEEDBACK: &str = "Feedbackverzoeken gebruiken";
 const AUTO_REFRESH: &str = "Evaluaties automatisch verversen zolang het dashboard open is";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Section {
+    Login,
+    Refreshing,
+    Feedback,
+    Colours,
+    Period,
+    Overview,
+    Evaluations,
+    Ai,
+}
+
+/// Every section, in groups (spec 053, F5).
+const GROUPS: [(&str, &[Section]); 3] = [
+    (
+        "Verbinding",
+        &[Section::Login, Section::Refreshing, Section::Feedback],
+    ),
+    (
+        "Weergave",
+        &[
+            Section::Colours,
+            Section::Period,
+            Section::Overview,
+            Section::Evaluations,
+        ],
+    ),
+    ("AI", &[Section::Ai]),
+];
+
+impl Section {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Login => "Inloggen bij Portflow",
+            Self::Refreshing => "Automatisch verversen",
+            Self::Feedback => "Feedbackverzoeken",
+            Self::Colours => "Kleuren in de tabellen",
+            Self::Period => "Semesterperiode",
+            Self::Overview => "Overzicht",
+            Self::Evaluations => "Evaluaties",
+            Self::Ai => "AI-overzicht",
+        }
+    }
+}
+
+fn all_sections() -> impl Iterator<Item = Section> {
+    GROUPS
+        .into_iter()
+        .flat_map(|(_, sections)| sections.iter().copied())
+}
 
 /// Other evaluations count now.
 pub struct PeriodChanged;
@@ -37,6 +98,10 @@ pub struct SettingsPage {
     auto_refresh: AutoRefresh,
     uses_feedback: bool,
     ai: Entity<AiSettings>,
+    layout: Entity<LayoutSettings>,
+    colours: Entity<ColourSettings>,
+    open: Vec<Section>,
+    scroll: ScrollHandle,
     start: Entity<TextField>,
     end: Entity<TextField>,
     is_period_saved: bool,
@@ -63,7 +128,15 @@ impl SettingsPage {
                 field
             })
         };
+        let layout = cx.new(|_| LayoutSettings::new(store.clone()));
+        cx.observe(&layout, |_, _, cx| cx.notify()).detach();
+        let colours = cx.new(|_| ColourSettings::new(store.clone()));
+        cx.observe(&colours, |_, _, cx| cx.notify()).detach();
         Self {
+            layout,
+            colours,
+            open: Vec::new(),
+            scroll: ScrollHandle::new(),
             installed: connection.installed_browsers(),
             chosen: connection.chosen_browser(),
             used: connection.status().browser,
@@ -83,6 +156,144 @@ impl SettingsPage {
 
     pub fn ai(&self) -> &Entity<AiSettings> {
         &self.ai
+    }
+
+    /// Everything is folded, except where something has to be done (spec 053, F2, F8).
+    pub fn open(&mut self, cx: &mut Context<Self>) {
+        self.open = all_sections()
+            .filter(|section| self.needs_action(*section))
+            .collect();
+        self.scroll.set_offset(Point::default());
+        self.layout.update(cx, LayoutSettings::reload);
+        self.reload(cx);
+    }
+
+    /// With this part unfolded and in sight (spec 053, F9).
+    pub fn show(&mut self, place: SettingsPlace, cx: &mut Context<Self>) {
+        let section = match place {
+            SettingsPlace::Period => Section::Period,
+            SettingsPlace::Overview => Section::Overview,
+            SettingsPlace::Evaluations => Section::Evaluations,
+            SettingsPlace::Ai => Section::Ai,
+        };
+        self.open.push(section);
+        self.scroll.scroll_to_top_of_item(child_of(section));
+        cx.notify();
+    }
+
+    /// The chosen browser is gone (spec 045, F10).
+    fn needs_action(&self, section: Section) -> bool {
+        let is_gone = |browser: &Browser| !self.installed.contains(browser);
+        section == Section::Login && self.chosen.as_ref().is_some_and(is_gone)
+    }
+
+    /// How a section is set, below its title (spec 053, F4).
+    fn summary(&self, section: Section, cx: &Context<Self>) -> SharedString {
+        match section {
+            Section::Login if self.needs_action(section) => {
+                let chosen = self.chosen.map_or("De browser", Browser::name);
+                format!("{chosen} is niet gevonden").into()
+            }
+            Section::Login => format!("Inloggen met {}", self.used).into(),
+            Section::Refreshing if self.auto_refresh.on => {
+                let mut intervals = INTERVALS.iter();
+                let label = intervals.find(|(minutes, _)| *minutes == self.auto_refresh.minutes);
+                label.map_or("Aan", |(_, label)| *label).into()
+            }
+            Section::Refreshing => "Uit".into(),
+            Section::Feedback if self.uses_feedback => "Aan".into(),
+            Section::Feedback => "Uit".into(),
+            Section::Colours => self.colours.read(cx).summary().into(),
+            Section::Period => {
+                let period = current_period(&*self.store).text();
+                let note = if self.is_period_saved {
+                    ""
+                } else {
+                    " · nog niet opgeslagen"
+                };
+                format!("{period}{note}").into()
+            }
+            Section::Overview => self.layout.read(cx).summary(LaidOutPage::Overview).into(),
+            Section::Evaluations => {
+                let layout = self.layout.read(cx);
+                layout.summary(LaidOutPage::Evaluations).into()
+            }
+            Section::Ai => self.ai.read(cx).summary(),
+        }
+    }
+
+    /// The title, which folds the section (spec 053, F1, F4, F8).
+    fn section(&self, section: Section, cx: &mut Context<Self>) -> Div {
+        let is_open = self.open.contains(&section);
+        let needs_action = self.needs_action(section);
+        let title = div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(
+                div()
+                    .text_size(px(18.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(section.title()),
+            )
+            .when(needs_action, |title| {
+                let text = "Actie nodig";
+                title.child(tag(text, theme::different_level()).debug_selector(|| text.into()))
+            });
+        let summary = self.summary(section, cx);
+        let selector = summary.to_string();
+        let head = div()
+            .id(section.title())
+            .debug_selector(|| format!("sectie {}", section.title()))
+            .px(px(32.))
+            .py(px(18.))
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .cursor_pointer()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(title)
+                    .when(!is_open, |head| {
+                        head.child(
+                            muted(summary)
+                                .text_size(px(14.))
+                                .debug_selector(|| selector),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .text_color(theme::text_muted())
+                    .child(if is_open { "▾" } else { "▸" }),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if this.open.contains(&section) {
+                    this.open.retain(|open| *open != section);
+                } else {
+                    this.open.push(section);
+                }
+                cx.notify();
+            }));
+        let content = is_open.then(|| match section {
+            Section::Login => self.login(cx),
+            Section::Refreshing => self.refreshing(cx),
+            Section::Feedback => self.feedback(cx),
+            Section::Colours => div().child(self.colours.clone()),
+            Section::Period => self.period(cx),
+            Section::Overview => LayoutSettings::section(&self.layout, LaidOutPage::Overview, cx),
+            Section::Evaluations => {
+                LayoutSettings::section(&self.layout, LaidOutPage::Evaluations, cx)
+            }
+            Section::Ai => div().child(self.ai.clone()),
+        });
+        card()
+            .flex_none()
+            .max_w(WIDTH)
+            .child(head)
+            .children(content.map(|content| div().px(px(32.)).pb(px(28.)).child(content)))
     }
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {
@@ -163,7 +374,7 @@ impl SettingsPage {
             "Er draait dan een extra {}-venster op de achtergrond (zichtbaar in {TASKBAR}).",
             self.used
         );
-        section("Inloggen bij Portflow")
+        content()
             .child("In welke browser log je in?")
             .child(div().flex().child(select))
             .child(muted("Geldt vanaf de volgende keer inloggen."))
@@ -202,7 +413,7 @@ impl SettingsPage {
             on: !setting.on,
             ..setting
         };
-        section("Automatisch verversen")
+        content()
             .child(
                 checkbox(AUTO_REFRESH, setting.on).on_click(
                     cx.listener(move |this, _, _, cx| this.save_auto_refresh(turned, cx)),
@@ -221,7 +432,7 @@ impl SettingsPage {
         let choice = checkbox(FEEDBACK, self.uses_feedback);
         let hint = "Uitgezet verdwijnt het menu-item en haalt het dashboard geen \
                     feedbackverzoeken meer op. Concepten blijven bewaard.";
-        section("Feedbackverzoeken")
+        content()
             .child(choice.on_click(cx.listener(|this, _, _, cx| {
                 let result = use_feedback_requests(&*this.store, !this.uses_feedback);
                 this.saved(result, cx);
@@ -261,7 +472,7 @@ impl SettingsPage {
                 .text_color(colour)
                 .child(text)
         });
-        section("Semesterperiode")
+        content()
             .child("Alleen evaluaties binnen deze periode tellen mee.")
             .child(fields)
             .children(note)
@@ -282,45 +493,73 @@ fn muted(text: impl Into<SharedString>) -> Div {
     div().text_color(theme::text_muted()).child(text.into())
 }
 
-fn section(title: &'static str) -> Div {
-    div()
-        .px(px(32.))
-        .py(px(28.))
-        .flex()
-        .flex_col()
-        .gap(px(8.))
-        .rounded(px(12.))
-        .border_1()
-        .border_color(theme::border())
-        .bg(theme::card())
-        .child(
-            div()
-                .text_size(px(18.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
-        )
+fn content() -> Div {
+    div().flex().flex_col().gap(px(8.))
+}
+
+/// The place among everything that scrolls: a group has its name in front of it.
+fn child_of(section: Section) -> usize {
+    // The buttons and the problem come first.
+    let mut place = 2;
+    for (_, sections) in GROUPS {
+        match sections.iter().position(|known| *known == section) {
+            Some(found) => return place + 1 + found,
+            None => place += 1 + sections.len(),
+        }
+    }
+    place
 }
 
 impl Render for SettingsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let problem = self.problem.clone();
-        let sections = div()
-            .max_w(px(860.))
+        // Spec 053, F6.
+        let fold = |label: &'static str, open: fn() -> Vec<Section>, cx: &mut Context<Self>| {
+            div()
+                .id(label)
+                .debug_selector(|| label.into())
+                .text_size(px(14.))
+                .text_color(theme::text_muted())
+                .underline()
+                .cursor_pointer()
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.open = open();
+                    cx.notify();
+                }))
+        };
+        let buttons = div()
+            .flex_none()
+            .max_w(WIDTH)
             .flex()
-            .flex_col()
-            .gap(px(20.))
-            .children(problem.map(|problem| div().text_color(theme::accent()).child(problem)))
-            .child(self.login(cx))
-            .child(self.refreshing(cx))
-            .child(self.feedback(cx))
-            .child(self.period(cx))
-            .child(section("AI-overzicht").child(self.ai.clone()));
+            .justify_end()
+            .gap(px(16.))
+            .child(fold("Alles openklappen", || all_sections().collect(), cx))
+            .child(fold("Alles dichtklappen", Vec::new, cx));
+        let problem = div()
+            .text_color(theme::accent())
+            .children(self.problem.clone());
+        let mut children = vec![buttons, problem];
+        for (group, sections) in GROUPS {
+            let name = div()
+                .flex_none()
+                .pt(px(6.))
+                .text_size(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme::text_muted())
+                .child(group.to_uppercase());
+            children.push(name);
+            children.extend(sections.iter().map(|section| self.section(*section, cx)));
+        }
         div()
             .id("settings")
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .px(px(32.))
             .py(px(24.))
-            .child(sections)
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .children(children)
     }
 }

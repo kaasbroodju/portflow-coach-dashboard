@@ -3,9 +3,9 @@
 use std::collections::{BTreeSet, HashMap};
 
 use domain::{
-    Conversation, EvaluationStore, GeneralComment, OpenRequest, Period, Requester, RequestsToMe,
-    Selection, Settings, Skill, StoreError, StoredTexts, Student, StudentPage, WrittenEvaluation,
-    is_behind,
+    Conversation, EvaluationStore, GeneralComment, OpenRequest, Period, RequestHistory, Requester,
+    RequestsToMe, Selection, Settings, Skill, StoreError, StoredTexts, Student, StudentPage,
+    WrittenEvaluation, is_behind,
 };
 use rusqlite::{Connection, OptionalExtension, Params, params};
 
@@ -63,6 +63,42 @@ impl EvaluationStore for Database {
             were_fetched,
             requests,
         })
+    }
+
+    fn request_histories(&self) -> Result<Vec<RequestHistory>, StoreError> {
+        let mut connection = self.connection();
+        let db = connection.transaction()?;
+        let texts = |sql: &str| -> rusqlite::Result<HashMap<i64, Vec<(String, String)>>> {
+            let mut found: HashMap<i64, Vec<(String, String)>> = HashMap::new();
+            let rows = all(&db, sql, |row| {
+                let author: Option<String> = row.get(2)?;
+                Ok((row.get(0)?, (row.get(1)?, author.unwrap_or_default())))
+            })?;
+            for (request, text) in rows {
+                found.entry(request).or_default().push(text);
+            }
+            Ok(found)
+        };
+        let mut assessments = texts(
+            "SELECT review_request_id, date, assessor FROM evaluations
+             WHERE kind = 'assessed' AND date != '' AND review_request_id IS NOT NULL",
+        )?;
+        let mut comments = texts(
+            "SELECT review_request_id, date, author FROM review_comments WHERE role != 'self'",
+        )?;
+        Ok(all(
+            &db,
+            "SELECT review_request_id, status, created_at FROM received_requests",
+            |row| {
+                let request = row.get(0)?;
+                Ok(RequestHistory {
+                    status: row.get(1)?,
+                    created_at: row.get(2)?,
+                    assessments: assessments.remove(&request).unwrap_or_default(),
+                    comments: comments.remove(&request).unwrap_or_default(),
+                })
+            },
+        )?)
     }
 
     fn student_page(

@@ -171,12 +171,28 @@ pub fn achieved_block(category: domain::Category) -> Rgba {
     }
 }
 
-pub fn with_me_block() -> Rgba {
-    rgb(0x849bc7)
+/// Assessed evaluations of a group of students, per week.
+pub fn achieved_bar() -> Rgba {
+    rgb(0x8da47a)
 }
 
-pub fn with_colleague_block() -> Rgba {
-    rgb(0xa58dcb)
+/// The requests to the user that came in, per week.
+pub fn came_in() -> Rgba {
+    rgb(0xb4d3bd)
+}
+
+/// The requests that were assessed, per week.
+pub fn assessed_area() -> Rgba {
+    rgb(0xe7b6aa)
+}
+
+pub fn hovered_week() -> Rgba {
+    rgba(0x223b3310)
+}
+
+/// What stands back for something else, such as the dots of other students.
+pub fn dimmed() -> Rgba {
+    rgb(0xdde0da)
 }
 
 /// The marks in the timeline of evidence: files, and feedback requests.
@@ -256,27 +272,35 @@ pub fn two_evaluations() -> Label {
     label(0xdae9dd, 0x406b52)
 }
 
+/// The first moment of assessment. The second and the third have the colours of one and two
+/// evaluations (spec 044, F1).
+pub fn first_moment() -> Label {
+    label(0xf6d9e6, 0x8a3b62)
+}
+
+pub fn fourth_moment() -> Label {
+    label(0xf8dfc8, 0x8a4f1c)
+}
+
+/// Mixed with white, for a bar or a block with the colour of a text (spec 046, F6).
+pub fn lighter(colour: Rgba) -> Rgba {
+    let part = |part: f32| part + (1. - part) * 0.45;
+    Rgba {
+        r: part(colour.r),
+        g: part(colour.g),
+        b: part(colour.b),
+        a: colour.a,
+    }
+}
+
 /// Empty, and that is fine.
 pub fn empty() -> Label {
     label(0xeceeea, 0x6b7570)
 }
 
-/// An open request to the user.
-pub fn waits_for_me() -> Label {
-    label(0xd6e2f5, 0x2f4f86)
-}
-
-pub fn waits_for_me_mark() -> Rgba {
-    rgb(0x1f4a9a)
-}
-
-/// An open request to a colleague.
-pub fn waits_for_colleague() -> Label {
-    label(0xe4daf3, 0x4f3a80)
-}
-
-pub fn waits_for_colleague_mark() -> Rgba {
-    rgb(0x5b2fa0)
+/// With whom a request is, when that is a colleague.
+pub fn with_colleague() -> Rgba {
+    rgb(0x4f3a80)
 }
 
 pub fn role() -> Label {
@@ -295,6 +319,13 @@ pub fn plain() -> Label {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bar_is_lighter_than_the_text() {
+        let difference = lighter(rgb(0x1f4a9a)).r - rgb(0x849bc7).r;
+        assert!(difference.abs() < 0.005);
+        assert_eq!(lighter(rgb(0xffffff)), rgb(0xffffff));
+    }
 
     #[test]
     fn text_on_a_guild_colour() {

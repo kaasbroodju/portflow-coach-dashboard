@@ -1,6 +1,9 @@
 //! What the pages with evaluations have in common.
 
-use domain::{AskedSkill, Category, Cell, CellColour, RequestLine, Skill, TextBlock};
+use domain::{
+    AskedSkill, Category, Cell, CellColour, ColourScheme, LevelKind, PendingEvaluation,
+    RequestLine, Skill, Slot, TextBlock,
+};
 use gpui::prelude::*;
 use gpui::{Div, FontWeight, SharedString, Stateful, div, px};
 use jiff::Timestamp;
@@ -9,28 +12,11 @@ use jiff::tz::TimeZone;
 use ui::theme::{self, Label};
 use ui::{OnEvidence, rich_text, rich_text_with_evidence, tooltip};
 
+use crate::level_colours::{LevelColours, coloured};
 use crate::parts::{avatar, card, heading, muted};
 
 pub fn today() -> Date {
     TimeZone::system().to_datetime(Timestamp::now()).date()
-}
-
-/// The colours of a kind, and that of its "?".
-pub fn colours(kind: &str) -> (Label, gpui::Rgba) {
-    let label = match kind {
-        "n0" => theme::no_evaluation(),
-        "n1" => theme::one_evaluation(),
-        "n2" => theme::two_evaluations(),
-        "pending" => return (theme::waits_for_me(), theme::waits_for_me_mark()),
-        "pending_other" => {
-            return (
-                theme::waits_for_colleague(),
-                theme::waits_for_colleague_mark(),
-            );
-        }
-        _ => theme::empty(),
-    };
-    (label, label.text)
 }
 
 pub fn tag(text: impl Into<gpui::SharedString>, colours: Label) -> Div {
@@ -58,12 +44,26 @@ fn shown_date(date: &str) -> String {
     }
 }
 
-/// Spec 001, F9.
-fn details(cell: &Cell) -> Vec<String> {
-    let evaluations = cell.evaluations.iter().map(|evaluation| {
+/// Spec 001, F9; spec 044, F4.
+fn details(cell: &Cell, has_moments: bool) -> Vec<String> {
+    let shown = if has_moments {
+        &cell.moments
+    } else {
+        &cell.evaluations
+    };
+    let evaluations = shown.iter().enumerate().map(|(place, evaluation)| {
         let date = shown_date(&evaluation.date);
         let assessor = evaluation.assessor.as_deref().unwrap_or("onbekend");
-        format!("Niveau {} · {date} · {assessor}", evaluation.level)
+        let level = &evaluation.level;
+        let level = match (has_moments, level.is_empty()) {
+            (false, _) => format!("Niveau {level}"),
+            (true, false) => format!("Peilmoment {} · niveau {level}", place + 1),
+            (true, true) => format!(
+                "Peilmoment {} · geen niveau ingevuld (startniveau, 1 of 2)",
+                place + 1
+            ),
+        };
+        format!("{level} · {date} · {assessor}")
     });
     let pending = cell.pending.iter().map(|pending| {
         let title = pending.title.as_deref().filter(|title| !title.is_empty());
@@ -84,62 +84,114 @@ fn details(cell: &Cell) -> Vec<String> {
         .collect()
 }
 
+fn waits_with(pending: &PendingEvaluation) -> LevelKind {
+    if pending.to_me {
+        LevelKind::WithMe
+    } else {
+        LevelKind::WithColleague
+    }
+}
+
+fn mark(colour: gpui::Rgba) -> Div {
+    div()
+        .text_color(colour)
+        .font_weight(FontWeight::EXTRA_BOLD)
+        .child("?")
+}
+
 /// The levels of a skill (spec 001, F6, F7, F9).
 pub fn level_cell(
     id: usize,
     selector: String,
     cell: &Cell,
-    colours_off: &[String],
+    colours: &LevelColours,
 ) -> Stateful<Div> {
-    let kind = match (&cell.pending, cell.colour()) {
-        (Some(pending), _) if pending.to_me => "pending",
-        (Some(_), _) => "pending_other",
-        (None, CellColour::None) => "n0",
-        (None, CellColour::One) => "n1",
-        (None, CellColour::TwoOrMore) => "n2",
-        (None, CellColour::Grey | CellColour::NoAccess) => "",
+    let has_moments = colours.scheme == ColourScheme::Hcai && cell.has_access();
+    let label = if has_moments {
+        moments(cell, colours)
+    } else {
+        levels(cell, colours)
     };
-    let (mut colour, mut mark) = colours(kind);
-    if colours_off.iter().any(|off| off == kind) {
-        colour = theme::plain();
-        mark = colour.text;
-    }
+    let details = details(cell, has_moments);
+    label
+        .h(px(24.))
+        .id(("cell", id))
+        .debug_selector(|| selector)
+        .when(!details.is_empty(), |label| label.tooltip(tooltip(details)))
+}
+
+fn levels(cell: &Cell, colours: &LevelColours) -> Div {
+    let kind = match (&cell.pending, cell.colour()) {
+        (Some(pending), _) => Some(waits_with(pending)),
+        (None, CellColour::None) => Some(LevelKind::NoEvaluation),
+        (None, CellColour::One) => Some(LevelKind::OneEvaluation),
+        (None, CellColour::TwoOrMore) => Some(LevelKind::TwoEvaluations),
+        (None, CellColour::Grey | CellColour::NoAccess) => None,
+    };
     let text = cell.text();
     // Only the "?" has a colour of its own.
     let (levels, has_mark) = match text.strip_suffix('?') {
         Some(levels) if cell.pending.is_some() => (levels.to_string(), true),
         _ => (text, false),
     };
-    let label = div()
-        .id(("cell", id))
-        .debug_selector(|| selector)
+    let label = match kind {
+        Some(kind) => {
+            let colour = colours.shown(kind);
+            let of_mark = colour.map_or(theme::plain().text, |(_, mark)| mark);
+            coloured(colour.map(|(label, _)| label))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(levels)
+                .when(has_mark, |label| label.child(mark(of_mark)))
+        }
+        None if cell.has_access() => div().bg(theme::empty().background),
+        None => div().child(levels).text_color(theme::text_faint()),
+    };
+    label
         .min_w(px(38.))
-        .h(px(24.))
         .px(px(5.))
         .flex()
         .items_center()
         .justify_center()
         .rounded(px(6.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(colour.text)
-        .child(levels)
-        .when(has_mark, |label| {
-            label.child(
-                div()
-                    .text_color(mark)
-                    .font_weight(FontWeight::EXTRA_BOLD)
-                    .child("?"),
-            )
-        });
-    let label = if cell.colour() == CellColour::NoAccess {
+}
+
+/// A place per moment of assessment (spec 044, F4).
+fn moments(cell: &Cell, colours: &LevelColours) -> Div {
+    let places = cell.slots().into_iter().enumerate();
+    let places = places.map(|(place, slot)| {
+        let label = match slot {
+            Slot::Moment(moment) => {
+                let kind = LevelKind::Moment((place + 1).min(4) as u8);
+                let colour = colours.shown(kind).map(|(label, _)| label);
+                let level = match moment.level.as_str() {
+                    "" => "–".to_string(),
+                    level => level.to_string(),
+                };
+                coloured(colour).child(level)
+            }
+            Slot::Pending(pending) => {
+                let colour = colours.shown(waits_with(pending));
+                let of_mark = colour.map_or(theme::plain().text, |(_, mark)| mark);
+                coloured(colour.map(|(label, _)| label)).child(mark(of_mark))
+            }
+            Slot::Empty => div().bg(theme::empty().background),
+        };
         label
-            .font_weight(FontWeight::NORMAL)
-            .text_color(theme::text_faint())
-    } else {
-        label.bg(colour.background)
-    };
-    let details = details(cell);
-    label.when(!details.is_empty(), |label| label.tooltip(tooltip(details)))
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(5.))
+    });
+    div()
+        .w(px(colours.cell_width() - 6.))
+        .flex()
+        .gap(px(2.))
+        .text_size(px(13.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .children(places)
 }
 
 /// Spec 062, F1.
@@ -295,7 +347,7 @@ pub fn request_line(place: usize, line: &RequestLine) -> Stateful<Div> {
             .flex_grow(1.)
             .min_w_0()
             .text_size(px(13.))
-            .text_color(theme::waits_for_colleague().text)
+            .text_color(theme::with_colleague())
             .child(line.with.clone())
     });
     list_line(place, format!("verzoek {}", line.title))

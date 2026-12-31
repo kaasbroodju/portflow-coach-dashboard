@@ -1,37 +1,39 @@
 //! The page of one student (spec 032; spec 059, F3-F5).
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use domain::{
-    AssessedRequest, Block, BlockKind, Category, EvaluationStore, LEF, Period, RequestLine,
-    Selection, SelfAssessment, StoreError, StudentPage as Student, StudentRow, Week, date_text,
-    open_requests, weeks,
+    AssessedRequest, Block, BlockKind, Category, Column, EvaluationStore, LEF, Overview, Period,
+    RequestLine, Selection, SelfAssessment, Skill, StoreError, StudentPage as Student, StudentRow,
+    StudentTable, Week, date_text, hidden_kinds, open_requests, toggle_kind, weeks,
 };
 use gpui::prelude::*;
 use gpui::{
     AnyElement, Context, Div, EventEmitter, FontWeight, Point, Rgba, ScrollHandle, SharedString,
     Stateful, Task, Window, div, px,
 };
+use jiff::civil::Date;
 use sync::EvidenceReader;
 use ui::{Emphasis, button, theme, tooltip};
 
+use crate::charts::{self, OnKind, kinds_legend, swatch_with, week_labels};
 use crate::evaluation_page::OpenEvaluation;
 use crate::evaluation_parts::{
     category_name, level_cell, line_dates, line_skills, line_title, list_card, list_line,
     skill_code, tag,
 };
 use crate::evidence_timeline::{ShownEvidence, evidence_block};
-use crate::overview_page::current_period;
+use crate::level_colours::LevelColours;
 use crate::parts::{Loading, card, heading, muted, problem_line};
 use crate::reading_panel::{Read, Reading};
+use crate::student_table::{column_cell, column_hint, column_value, current_period};
 
 /// The name in front of the skills.
 const NAME: f32 = 220.;
 /// A week is at least this wide; "JKO ?" has to fit.
 const WEEK: f32 = 38.;
 const BLOCK: f32 = 18.;
-/// So many weeks can have their number and date below them.
-const MOST_LABELS: usize = 26;
 
 /// Opens the form of this student.
 pub struct EditStudent(pub i64);
@@ -49,7 +51,13 @@ pub struct StudentPage {
     shown: Shown,
     /// The user never chose a period.
     is_running_semester: bool,
-    colours_off: Vec<String>,
+    colours: LevelColours,
+    /// What the charts with weeks leave out (spec 051).
+    hidden_kinds: Vec<BlockKind>,
+    /// The columns of the compact table (spec 068, F14).
+    columns: Vec<Column>,
+    /// Knows the user's own columns.
+    overview: Overview,
     loading: Loading,
     /// The evidence of the student, from Portflow.
     fetching: Option<Task<()>>,
@@ -107,12 +115,15 @@ fn opens(shown: Stateful<Div>, request: Option<i64>, cx: &Context<StudentPage>) 
 impl StudentPage {
     pub fn new(store: Arc<dyn EvaluationStore>, reader: EvidenceReader) -> Self {
         Self {
-            store,
             reader,
             id: None,
             shown: Shown::Loading,
             is_running_semester: false,
-            colours_off: Vec::new(),
+            colours: LevelColours::load(&*store),
+            store,
+            hidden_kinds: Vec::new(),
+            columns: vec![Column::Levels],
+            overview: Overview::default(),
             loading: Loading::default(),
             fetching: None,
             fetch_problem: None,
@@ -169,16 +180,22 @@ impl StudentPage {
         if !self.loading.start() {
             return;
         }
-        self.colours_off = self.store.colours_off();
+        self.colours = LevelColours::load(&*self.store);
+        self.hidden_kinds = hidden_kinds(&*self.store);
         self.is_running_semester = Period::saved(&*self.store).is_none();
         let store = self.store.clone();
         let loading = cx.background_spawn(async move {
-            let page = store.student_page(&LEF, current_period(&*store), id)?;
+            let period = current_period(&*store);
+            let page = store.student_page(&LEF, period, id)?;
             let Some(page) = page else {
                 return Ok(None);
             };
+            let overview = store.overview(&LEF, period)?;
+            let table = StudentTable::Overview;
+            let choices = store.column_choices(table);
+            let columns = overview.columns(table, &choices, &store.column_order());
             let evidence = ShownEvidence::new(&store.evidence(id)?, page.period);
-            Ok(Some((page, evidence)))
+            Ok(Some((page, evidence, overview, columns)))
         });
         cx.spawn(async move |this, cx| {
             let loaded: Result<_, StoreError> = loading.await;
@@ -187,7 +204,8 @@ impl StudentPage {
                 if this.id == Some(id) {
                     this.problem = None;
                     match loaded {
-                        Ok(Some((student, evidence))) => {
+                        Ok(Some((student, evidence, overview, columns))) => {
+                            (this.overview, this.columns) = (overview, columns);
                             this.shown = Shown::There(Box::new(student), evidence);
                         }
                         Ok(None) => this.shown = Shown::Gone,
@@ -229,11 +247,25 @@ impl StudentPage {
             .justify_between()
             .child(title)
             .child(edit);
-        let levels = row.progress.cells.iter().enumerate().map(|(place, cell)| {
-            let selector = format!("niveau {}", cell.skill.code);
-            let level = level_cell(place, selector, cell, &self.colours_off);
-            skill_place().child(readable(level, id, cell.selection(), cx))
+        let columns = self.columns.iter().flat_map(|column| {
+            if *column != Column::Levels {
+                let cell = column_cell(*column, StudentTable::Overview).truncate();
+                return vec![cell.child(column_value(&self.overview, 0, row, *column))];
+            }
+            let levels = row.progress.cells.iter().enumerate();
+            let levels = levels.map(|(place, cell)| {
+                let selector = format!("niveau {}", cell.skill.code);
+                let level = level_cell(place, selector, cell, &self.colours);
+                skill_place(self.colours.cell_width()).child(readable(
+                    level,
+                    id,
+                    cell.selection(),
+                    cx,
+                ))
+            });
+            levels.collect()
         });
+        let columns: Vec<Div> = columns.collect();
         let weeks = weeks(&row.progress, student.period);
         let message = if self.fetching.is_some() {
             Some("Bewijsstukken ophalen…".into())
@@ -255,12 +287,16 @@ impl StudentPage {
             .when(has_assessment, |name| {
                 name.child(tag("Assessment ingeleverd", theme::assessment()))
             });
-        let levels = table_line().child(name).children(levels);
+        let levels = table_line().child(name).children(columns);
+        let assessment = student.self_assessment.as_ref();
         let table = div()
+            .id("progress")
+            .overflow_x_scroll()
+            .restrict_scroll_to_axis()
             .text_size(px(14.))
-            .child(skill_header())
+            .child(self.table_header())
             .child(levels)
-            .child(assessment_line(id, student.self_assessment.as_ref(), cx));
+            .child(self.assessment_line(id, assessment, cx));
         card()
             .flex_none()
             .p(px(24.))
@@ -271,7 +307,7 @@ impl StudentPage {
             .child(muted(facts(row)))
             .child(table)
             .child(heading("Evaluaties per week"))
-            .child(week_chart(id, &weeks, cx))
+            .child(self.week_chart(id, &weeks, cx))
             .child(evidence_block(id, evidence, &weeks, message, cx))
     }
 }
@@ -299,10 +335,10 @@ fn name_place() -> Div {
     div().w(px(NAME)).flex_none()
 }
 
-fn skill_place() -> Div {
+fn skill_place(width: f32) -> Div {
     div()
         .flex_1()
-        .min_w(px(46.))
+        .min_w(px(width))
         .max_w(px(90.))
         .flex()
         .justify_center()
@@ -317,73 +353,215 @@ fn table_line() -> Div {
         .border_color(theme::border())
 }
 
-fn skill_header() -> Div {
-    let skills = LEF.iter().enumerate().map(|(place, skill)| {
-        let title = div()
-            .id(("header", place))
-            .w_full()
-            .mx(px(1.))
-            .pt(px(4.))
+impl StudentPage {
+    fn table_header(&self) -> Div {
+        let columns = self.columns.iter().enumerate();
+        let columns = columns.flat_map(|(place, column)| {
+            if *column == Column::Levels {
+                let width = self.colours.cell_width();
+                let skills = LEF.iter().enumerate();
+                return skills
+                    .map(|(place, skill)| skill_title(place, skill, width))
+                    .collect();
+            }
+            let title = match column {
+                Column::Semester => "Sem".into(),
+                _ => self.overview.column_title(*column),
+            };
+            let selector = format!("kolomkop {title}");
+            let title = div()
+                .id(("column", place))
+                .debug_selector(|| selector)
+                .pt(px(7.))
+                .child(title)
+                .tooltip(tooltip([column_hint(&self.overview, *column)]));
+            vec![column_cell(*column, StudentTable::Overview).child(title)]
+        });
+        let columns: Vec<Div> = columns.collect();
+        div()
             .flex()
-            .justify_center()
-            .border_t_3()
-            .border_color(theme::category(skill.category))
-            .child(skill.code)
-            .tooltip(tooltip([skill.name]));
-        skill_place().child(title)
-    });
-    div()
-        .flex()
-        .pb(px(4.))
-        .text_size(px(12.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme::text_muted())
-        .child(name_place().pt(px(7.)).child("Student"))
-        .children(skills)
+            .pb(px(4.))
+            .text_size(px(12.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(theme::text_muted())
+            .child(name_place().pt(px(7.)).child("Student"))
+            .children(columns)
+    }
+
+    /// Spec 059, F3, F4.
+    fn assessment_line(
+        &self,
+        student: i64,
+        assessment: Option<&SelfAssessment>,
+        cx: &Context<Self>,
+    ) -> Div {
+        // Below the skills, wherever they are (spec 068, F14).
+        let before = self.columns.iter();
+        let before = before.take_while(|column| **column != Column::Levels);
+        let before: Vec<Div> = before
+            .map(|column| column_cell(*column, StudentTable::Overview))
+            .collect();
+        let label = tag("Assessment", theme::assessment());
+        let Some(assessment) = assessment else {
+            let empty = "Nog geen zelfassessment ingeleverd";
+            return table_line()
+                .child(name_place().flex().child(label))
+                .children(before)
+                .child(muted(empty).debug_selector(|| empty.into()));
+        };
+        let date = muted(assessment.submitted_text()).text_size(px(12.));
+        let name = name_place()
+            .id("assessment")
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(label)
+            .child(date)
+            .tooltip(tooltip([assessment.title.clone()]));
+        let levels = assessment.skills.iter().enumerate().map(|(place, level)| {
+            let selector = format!("assessment {} {}", level.skill.code, level.text());
+            let shown = level_given(level.text())
+                .id(("assessed", place))
+                .debug_selector(|| selector)
+                .tooltip(tooltip([level.details()]))
+                .when(level.differs(), |shown| {
+                    let colours = theme::different_level();
+                    shown
+                        .bg(colours.background)
+                        .text_color(colours.text)
+                        .border_color(theme::accent())
+                });
+            skill_place(self.colours.cell_width()).child(shown)
+        });
+        let request = Selection::request(assessment.request_id);
+        let name = name.debug_selector(|| "assessment".into());
+        table_line()
+            .child(readable(name, student, request, cx))
+            .children(before)
+            .children(levels)
+    }
+
+    fn week_chart(&self, student: i64, weeks: &[Week], cx: &Context<Self>) -> AnyElement {
+        if weeks.iter().all(|week| week.blocks.is_empty()) {
+            return charts::empty(charts::NOTHING).into_any_element();
+        }
+        let hidden = &self.hidden_kinds;
+        let page = cx.entity();
+        let on_kind: OnKind = Rc::new(move |kind, _, cx| {
+            page.update(cx, |page, cx| page.toggle_kind(kind, cx));
+        });
+        let legend = kinds_legend(hidden, &on_kind, |kind| kind_example(kind, &self.colours));
+        let tallest = weeks.iter().map(|week| week.shown(hidden).len()).max();
+        let tallest = tallest.unwrap_or_default();
+        let content = div().flex().flex_col().gap(px(8.));
+        if tallest == 0 {
+            return content
+                .child(charts::empty(charts::ALL_HIDDEN))
+                .child(legend)
+                .into_any_element();
+        }
+        let columns = weeks.iter().enumerate().map(|(place, week)| {
+            let blocks = week.shown(hidden);
+            let total = blocks.len();
+            let blocks = blocks.into_iter().enumerate().rev();
+            let blocks = blocks.map(|(height, block)| {
+                let selector = format!("blok W{} {}", week.number, block.label);
+                let shown = div()
+                    .id(("block", height))
+                    .debug_selector(|| selector)
+                    .w_full()
+                    .h(px(BLOCK))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(3.))
+                    .bg(block_colour(block, &self.colours))
+                    .text_size(px(10.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .when(block.kind != BlockKind::Achieved, |shown| {
+                        shown.text_color(theme::card())
+                    })
+                    .child(block.label.clone())
+                    .tooltip(tooltip([block.details.clone()]));
+                readable(shown, student, block.selection.clone(), cx)
+            });
+            let stack = div()
+                .h(px((tallest + 1) as f32 * (BLOCK + 2.)))
+                .px(px(2.))
+                .pb(px(2.))
+                .flex()
+                .flex_col()
+                .justify_end()
+                .gap(px(2.))
+                .border_b_1()
+                .border_color(theme::text_muted())
+                .when(total > 0, |stack| {
+                    let total = div()
+                        .flex()
+                        .justify_center()
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(total.to_string());
+                    stack.child(total)
+                })
+                .children(blocks);
+            div()
+                .id(("week", place))
+                .flex_1()
+                .min_w(px(WEEK))
+                .child(stack)
+        });
+        let mondays: Vec<Date> = weeks.iter().map(|week| week.monday).collect();
+        let chart = div()
+            .id("weeks")
+            .overflow_x_scroll()
+            .restrict_scroll_to_axis()
+            .flex()
+            .flex_col()
+            .text_size(px(11.))
+            .child(div().flex().children(columns))
+            .child(
+                div()
+                    .flex()
+                    .children(week_labels(&mondays).map(|label| label.min_w(px(WEEK)))),
+            );
+        content.child(chart).child(legend).into_any_element()
+    }
+
+    fn toggle_kind(&mut self, kind: BlockKind, cx: &mut Context<Self>) {
+        self.problem = toggle_kind(&*self.store, kind)
+            .err()
+            .map(|_| "De keuze kon niet worden bewaard.".into());
+        self.hidden_kinds = hidden_kinds(&*self.store);
+        cx.notify();
+    }
 }
 
-/// Spec 059, F3, F4.
-fn assessment_line(
-    student: i64,
-    assessment: Option<&SelfAssessment>,
-    cx: &Context<StudentPage>,
-) -> Div {
-    let label = tag("Assessment", theme::assessment());
-    let Some(assessment) = assessment else {
-        let empty = "Nog geen zelfassessment ingeleverd";
-        return table_line()
-            .child(name_place().flex().child(label))
-            .child(muted(empty).debug_selector(|| empty.into()));
-    };
-    let date = muted(assessment.submitted_text()).text_size(px(12.));
-    let name = name_place()
-        .id("assessment")
+fn skill_title(place: usize, skill: &Skill, width: f32) -> Div {
+    let title = div()
+        .id(("header", place))
+        .w_full()
+        .mx(px(1.))
+        .pt(px(4.))
         .flex()
-        .items_center()
-        .gap(px(8.))
-        .child(label)
-        .child(date)
-        .tooltip(tooltip([assessment.title.clone()]));
-    let levels = assessment.skills.iter().enumerate().map(|(place, level)| {
-        let selector = format!("assessment {} {}", level.skill.code, level.text());
-        let shown = level_given(level.text())
-            .id(("assessed", place))
-            .debug_selector(|| selector)
-            .tooltip(tooltip([level.details()]))
-            .when(level.differs(), |shown| {
-                let colours = theme::different_level();
-                shown
-                    .bg(colours.background)
-                    .text_color(colours.text)
-                    .border_color(theme::accent())
-            });
-        skill_place().child(shown)
-    });
-    let request = Selection::request(assessment.request_id);
-    let name = name.debug_selector(|| "assessment".into());
-    table_line()
-        .child(readable(name, student, request, cx))
-        .children(levels)
+        .justify_center()
+        .border_t_3()
+        .border_color(theme::category(skill.category))
+        .child(skill.code)
+        .tooltip(tooltip([skill.name]));
+    skill_place(width).child(title)
+}
+
+/// What stands for a kind in the legend: the colours of its blocks.
+fn kind_example(kind: BlockKind, colours: &LevelColours) -> AnyElement {
+    let Some(colour) = colours.waiting_block(kind) else {
+        let categories = [Category::Product, Category::Social, Category::Personal];
+        let categories = categories
+            .map(|category| swatch_with(theme::achieved_block(category), category_name(category)));
+        let example = div().flex().flex_wrap().gap_x(px(10.)).child("behaald:");
+        return example.children(categories).into_any_element();
+    };
+    swatch_with(colour, kind.label()).into_any_element()
 }
 
 /// Neutral: the colours of the other cells stand for the number of evaluations.
@@ -399,142 +577,9 @@ fn level_given(text: String) -> Div {
         .child(text)
 }
 
-fn block_colour(block: &Block) -> Rgba {
-    match block.kind {
-        BlockKind::Achieved => theme::achieved_block(block.skill.category),
-        BlockKind::WithColleague => theme::with_colleague_block(),
-        BlockKind::WithMe => theme::with_me_block(),
-    }
-}
-
-fn week_chart(student: i64, weeks: &[Week], cx: &Context<StudentPage>) -> AnyElement {
-    let tallest = weeks.iter().map(|week| week.blocks.len()).max();
-    let tallest = tallest.unwrap_or_default();
-    if tallest == 0 {
-        let empty = "Nog geen evaluaties in deze semesterperiode.";
-        return muted(empty)
-            .debug_selector(|| empty.into())
-            .into_any_element();
-    }
-    let columns = weeks.iter().enumerate().map(|(place, week)| {
-        let total = week.blocks.len();
-        let blocks = week.blocks.iter().enumerate().rev();
-        let blocks = blocks.map(|(height, block)| {
-            let selector = format!("blok W{} {}", week.number, block.label);
-            let shown = div()
-                .id(("block", height))
-                .debug_selector(|| selector)
-                .w_full()
-                .h(px(BLOCK))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(3.))
-                .bg(block_colour(block))
-                .text_size(px(10.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .when(block.kind != BlockKind::Achieved, |shown| {
-                    shown.text_color(theme::card())
-                })
-                .child(block.label.clone())
-                .tooltip(tooltip([block.details.clone()]));
-            readable(shown, student, block.selection.clone(), cx)
-        });
-        let stack = div()
-            .h(px((tallest + 1) as f32 * (BLOCK + 2.)))
-            .px(px(2.))
-            .pb(px(2.))
-            .flex()
-            .flex_col()
-            .justify_end()
-            .gap(px(2.))
-            .border_b_1()
-            .border_color(theme::text_muted())
-            .when(total > 0, |stack| {
-                let total = div()
-                    .flex()
-                    .justify_center()
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(total.to_string());
-                stack.child(total)
-            })
-            .children(blocks);
-        div()
-            .id(("week", place))
-            .flex_1()
-            .min_w(px(WEEK))
-            .child(stack)
-    });
-    let chart = div()
-        .id("weeks")
-        .overflow_x_scroll()
-        .restrict_scroll_to_axis()
-        .flex()
-        .flex_col()
-        .text_size(px(11.))
-        .child(div().flex().children(columns))
-        .child(
-            div()
-                .flex()
-                .children(week_labels(weeks).map(|label| label.min_w(px(WEEK)))),
-        );
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(8.))
-        .child(chart)
-        .child(legend())
-        .into_any_element()
-}
-
-/// The number and the date below each week.
-pub fn week_labels(weeks: &[Week]) -> impl Iterator<Item = Div> {
-    let step = weeks.len().saturating_sub(1) / MOST_LABELS + 1;
-    weeks.iter().enumerate().map(move |(place, week)| {
-        let label = (place % step == 0).then(|| {
-            let monday = format!("{}/{}", week.monday.day(), week.monday.month());
-            div()
-                .flex()
-                .flex_col()
-                .items_center()
-                .child(format!("W{}", week.number))
-                .child(div().text_color(theme::text_muted()).child(monday))
-        });
-        div()
-            .flex_1()
-            .min_w_0()
-            .h(px(42.))
-            .pt(px(4.))
-            .children(label)
-    })
-}
-
-fn legend() -> Div {
-    let item = |colour: Rgba, label: &'static str| {
-        div()
-            .flex()
-            .items_center()
-            .gap(px(5.))
-            .child(div().size(px(12.)).rounded(px(3.)).bg(colour))
-            .child(label)
-    };
-    let categories = [Category::Product, Category::Social, Category::Personal];
-    let categories =
-        categories.map(|category| item(theme::achieved_block(category), category_name(category)));
-    div()
-        .flex()
-        .flex_wrap()
-        .gap_x(px(12.))
-        .text_size(px(13.))
-        .text_color(theme::text_muted())
-        .child("behaald:")
-        .children(categories)
-        .child(item(
-            theme::with_colleague_block(),
-            "ingediend bij collega (?)",
-        ))
-        .child(item(theme::with_me_block(), "ingediend bij mij (?)"))
+fn block_colour(block: &Block, colours: &LevelColours) -> Rgba {
+    let colour = colours.waiting_block(block.kind);
+    colour.unwrap_or(theme::achieved_block(block.skill.category))
 }
 
 /// Spec 032, F4.

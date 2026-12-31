@@ -236,7 +236,16 @@ pub trait OverviewStore: Settings {
         table: StudentTable,
         choices: &HashMap<String, bool>,
     ) -> Result<(), StoreError>;
+    /// The keys of the columns of the tables with progress, in the order of the user (spec 082).
+    fn column_order(&self) -> Vec<String>;
+    fn save_column_order(&self, order: &[String]) -> Result<(), StoreError>;
     /// The kinds of cells without a colour (spec 001, F23).
     fn colours_off(&self) -> Vec<String>;
     fn save_colours_off(&self, kinds: &[String]) -> Result<(), StoreError>;
+    /// A setting that is a list of words. None when it was never saved or cannot be read.
+    fn saved_list(&self, key: &str) -> Option<Vec<String>>;
+    fn save_list(&self, key: &str, words: &[&str]) -> Result<(), StoreError>;
+    /// A setting with a word per name. Empty when it was never saved or cannot be read.
+    fn saved_map(&self, key: &str) -> HashMap<String, String>;
+    fn save_map(&self, key: &str, words: &HashMap<String, String>) -> Result<(), StoreError>;
 }

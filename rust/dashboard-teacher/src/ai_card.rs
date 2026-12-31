@@ -16,8 +16,8 @@ use ui::{Emphasis, Select, TextField, button, rich_text, theme};
 
 use crate::ai_parts::{AiParts, OpenAiSetup, check_line, fold, progress_bar};
 use crate::evaluation_parts::skill_code;
-use crate::overview_page::current_period;
 use crate::parts::{counted, heading, muted, problem_line};
+use crate::student_table::current_period;
 
 const LOCAL: &str = "Lokaal model (Ollama)";
 

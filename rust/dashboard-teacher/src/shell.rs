@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use domain::{ChoiceListKind, Column, ListKind, Role, StudentTable};
+use domain::{ChoiceListKind, Column, ListKind, Role};
 use gpui::prelude::*;
 use gpui::{
     App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyBinding, KeyDownEvent,
@@ -26,13 +26,14 @@ use crate::evidence_view::{EvidenceParts, LargeFile};
 use crate::feedback_page::{FeedbackListPage, OpenFeedback};
 use crate::feedback_request_page::{FeedbackRequestPage, FeedbackSent, ReadEvidence};
 use crate::management_page::{self, ManagementPage};
-use crate::overview_page::{OverviewPage, TableEvent, automatic_scope};
+use crate::overview_page::OverviewPage;
 use crate::parts::{ListChanged, OpenStudent, counted};
 use crate::reading_panel::{Read, ReadingPanel};
 use crate::review_sending::SendParts;
 use crate::settings_page::{FeedbackSwitched, PeriodChanged, SettingsPage};
 use crate::staff_page::{self, StaffPage};
 use crate::student_page::{EditStudent, StudentPage};
+use crate::student_table::{SettingsPlace, TableEvent, automatic_scope};
 use crate::students_page::StudentsPage;
 
 const TICK: Duration = Duration::from_secs(30);
@@ -226,22 +227,18 @@ impl Shell {
             this.feedback.update(cx, FeedbackListPage::reload);
         })
         .detach();
-        let overview = cx.new(|cx| OverviewPage::new(StudentTable::Overview, store.clone(), cx));
-        cx.subscribe(&overview, |this, _, event: &TableEvent, cx| match event {
-            TableEvent::Changed => {
-                this.students.update(cx, StudentsPage::reload);
-                this.reload_evaluations(cx);
-            }
-            TableEvent::Add => {
-                this.open(Page::Students, cx);
-                this.students.update(cx, StudentsPage::add);
-            }
-            TableEvent::Open(student) => this.open_student(*student, cx),
-            TableEvent::Read(asked) => this.read(asked, cx),
-            TableEvent::Edit(_) | TableEvent::Manage(_) => {}
+        let overview = cx.new(|cx| OverviewPage::new(store.clone(), cx));
+        let table = overview.read(cx).table().clone();
+        cx.subscribe(&table, |this, _, event: &TableEvent, cx| {
+            this.table_event(event, cx);
         })
         .detach();
         let evaluations = cx.new(|cx| EvaluationsPage::new(store.clone(), cx));
+        let table = evaluations.read(cx).table().clone();
+        cx.subscribe(&table, |this, _, event: &TableEvent, cx| {
+            this.table_event(event, cx);
+        })
+        .detach();
         cx.subscribe(&evaluations, |this, _, event: &OpenStudent, cx| {
             this.open_student(event.0, cx);
         })
@@ -420,6 +417,35 @@ impl Shell {
         }
     }
 
+    /// What a table with progress asks, on the overview or on the page with evaluations.
+    fn table_event(&mut self, event: &TableEvent, cx: &mut Context<Self>) {
+        match event {
+            TableEvent::Changed => {
+                self.students.update(cx, StudentsPage::reload);
+                if self.page == Page::Evaluations {
+                    self.overview.update(cx, OverviewPage::reload);
+                } else {
+                    self.reload_evaluations(cx);
+                }
+            }
+            TableEvent::Add => {
+                self.open(Page::Students, cx);
+                self.students.update(cx, StudentsPage::add);
+            }
+            TableEvent::Open(student) => self.open_student(*student, cx),
+            TableEvent::OpenEvaluation(request) => self.open_evaluation(*request, cx),
+            TableEvent::Read(asked) => self.read(asked, cx),
+            TableEvent::Settings(place) => self.open_settings(*place, cx),
+            TableEvent::Edit(_) | TableEvent::Manage(_) => {}
+        }
+    }
+
+    fn open_settings(&mut self, place: SettingsPlace, cx: &mut Context<Self>) {
+        self.open(Page::Settings, cx);
+        self.settings
+            .update(cx, |settings, cx| settings.show(place, cx));
+    }
+
     /// The agent did something: the overview of an evaluation or a download goes on.
     fn ai_changed(&mut self, cx: &mut Context<Self>) {
         match self.page {
@@ -430,6 +456,14 @@ impl Shell {
             }
             Page::AiSetup => self.ai_setup.update(cx, AiSetupPage::changed),
             _ => {}
+        }
+    }
+
+    fn go_back(&mut self, cx: &mut Context<Self>) {
+        if self.page == Page::AiSetup {
+            self.open_settings(SettingsPlace::Ai, cx);
+        } else {
+            self.open(self.came_from, cx);
         }
     }
 
@@ -484,12 +518,11 @@ impl Shell {
                 self.choice_lists
                     .update(cx, |lists, cx| lists.open(None, cx));
             }
-            Page::Overview
-            | Page::Evaluations
-            | Page::Evaluation
-            | Page::Feedback
-            | Page::FeedbackRequest => {}
+            Page::Overview => self.overview.update(cx, OverviewPage::open),
+            Page::Evaluations => self.evaluations.update(cx, EvaluationsPage::open),
+            Page::Evaluation | Page::Feedback | Page::FeedbackRequest => {}
             Page::Settings => {
+                self.settings.update(cx, SettingsPage::open);
                 let settings = self.settings.read(cx).ai().clone();
                 settings.update(cx, AiSettings::check);
             }
@@ -566,7 +599,11 @@ impl Shell {
             self.students.read(cx).table().clone()
         } else {
             self.open(Page::Overview, cx);
-            self.overview.clone()
+            let overview = self.overview.read(cx);
+            if !overview.has_search() {
+                return;
+            }
+            overview.table().clone()
         };
         table.update(cx, |table, cx| table.focus_search(window, cx));
     }
@@ -574,8 +611,8 @@ impl Shell {
     /// On a page with a table only the students in it, elsewhere everyone (spec 041, F1, F4).
     fn refresh(&mut self, full: bool, cx: &mut Context<Self>) {
         let on_screen = match self.page {
-            Page::Overview => self.overview.read(cx).students_on_screen(),
-            Page::Evaluations => self.evaluations.read(cx).students_on_screen(),
+            Page::Overview => self.overview.read(cx).students_on_screen(cx),
+            Page::Evaluations => self.evaluations.read(cx).students_on_screen(cx),
             Page::Student => self.student.read(cx).student().map(|id| vec![id]),
             Page::Evaluation => self.evaluation.read(cx).student().map(|id| vec![id]),
             Page::Students => {
@@ -707,7 +744,7 @@ impl Shell {
                     .text_color(theme::text_muted())
                     .hover(|style| style.underline())
                     .child(back.title())
-                    .on_click(cx.listener(move |this, _, _, cx| this.open(back, cx)));
+                    .on_click(cx.listener(move |this, _, _, cx| this.go_back(cx)));
                 let student = self.path(cx).map(|path| self.student_link(path, cx));
                 bar.flex()
                     .gap(px(8.))

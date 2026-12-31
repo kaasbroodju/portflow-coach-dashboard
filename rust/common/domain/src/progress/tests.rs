@@ -689,3 +689,45 @@ fn a_cell_opens_all_its_evaluations() {
     );
     assert!(progress.cell("KO").unwrap().selection().is_empty());
 }
+
+/// "3", "–", "?" or "" per place.
+fn places(cell: &Cell) -> Vec<&str> {
+    let slots = cell.slots().into_iter();
+    let texts = slots.map(|slot| match slot {
+        Slot::Moment(moment) if moment.level.is_empty() => "–",
+        Slot::Moment(_) => "met niveau",
+        Slot::Pending(_) => "?",
+        Slot::Empty => "",
+    });
+    texts.collect()
+}
+
+fn without_level(evaluation: Evaluation) -> Evaluation {
+    Evaluation {
+        level: None,
+        ..evaluation
+    }
+}
+
+/// Translated from tests/test_colour_scheme.py.
+#[test]
+fn a_place_per_moment_of_assessment() {
+    let first = without_level(assessed("PL", "", "2026-10-01"));
+    let moments = cell("PL", &[first, assessed("PL", "3", "2026-11-20")]);
+    assert_eq!(places(&moments), ["–", "met niveau", ""]);
+    // Only the one with a level counts.
+    assert_eq!((moments.evaluations.len(), &*moments.text()), (1, "3"));
+
+    let three = ["2026-10-01", "2026-10-02", "2026-10-03"];
+    let mut evaluations = three.map(|date| assessed("PL", "3", date)).to_vec();
+    evaluations.push(handed_in("PL", "2026-11-01", 9, "Peilmoment"));
+    let expected = ["met niveau", "met niveau", "met niveau", "?"];
+    assert_eq!(places(&cell("PL", &evaluations)), expected);
+}
+
+#[test]
+fn an_assessment_that_cannot_count_is_no_moment() {
+    let outside = without_level(assessed("PL", "", "2026-06-01"));
+    let excluded = without_level(by("Kevin Brandsma", assessed("PL", "", "2026-10-01")));
+    assert_eq!(places(&cell("PL", &[outside, excluded])), ["", "", ""]);
+}

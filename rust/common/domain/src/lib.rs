@@ -2,13 +2,16 @@
 
 mod ai;
 mod assessment;
+mod charts;
 mod connection;
 mod conversation;
 mod evidence;
 mod feedback_request;
 mod fetch;
 mod known_people;
+mod layout;
 mod lef;
+mod level_colours;
 mod linking;
 mod management;
 mod markdown;
@@ -23,6 +26,7 @@ mod rich_text;
 mod skills;
 mod staff;
 mod student_details;
+mod workload;
 
 pub use ai::{
     AiMessage, AiPhase, AiProgress, AiQuestion, AiReading, AiRequest, AiSkill, AiStore, AiWork,
@@ -37,6 +41,9 @@ pub use ai::{
 pub use assessment::{
     AskedSkill, AssessmentStore, Draft, DraftSkill, EvaluationPage, Note, PortflowIds,
     ReceivedDetails, RequestState, StoredRequest, SubmitRole, long_moment,
+};
+pub use charts::{
+    Dot, SWARM_RADIUS, SWARM_WIDTH, Swarm, WeekCount, round_step, swarm, week_counts,
 };
 pub use connection::{
     ConnectionStore, Ownership, PortflowAccount, Session, Settings, StoreError, Token, TokenCheck,
@@ -63,7 +70,9 @@ pub use fetch::{
     StudentStore, TrackedStudent, is_behind, moment,
 };
 pub use known_people::{KnownPeople, NameReplacements, replace_names, restore_names};
+pub use layout::{LaidOutPage, PageLayout, PagePart};
 pub use lef::{LevelText, level_text, skill_intro};
+pub use level_colours::{ColourScheme, LevelKind, SubmittedColour, SubmittedColours};
 pub use linking::{Added, Followed, followed, link_choices, same_name, sure_match};
 pub use management::{
     Count, DEFAULT_GUILD_COLOUR, GuildDetails, GuildMasterPreset, ListItem, ListKind,
@@ -84,7 +93,7 @@ pub use period::{Period, date_text};
 pub use progress::{
     AssessedRequest, AssessedSkill, Assessment, Block, BlockKind, Cell, CellColour, Evaluation,
     Kind, NotCounted, PendingEvaluation, Progress, Rules, SelfAssessed, SelfAssessment, Signal,
-    Student, Week, full_assessment_requests, weeks,
+    Slot, Student, Week, full_assessment_requests, hidden_kinds, toggle_kind, weeks,
 };
 pub use requests::{
     EvaluationStore, NoSkills, OpenRequest, RequestLine, Requester, RequestsToMe, StudentPage,
@@ -101,3 +110,4 @@ pub use student_details::{
     KnownStudent, StudentChoices, StudentDetails, StudentDetailsStore, StudentExtras, StudentField,
     track_of_semester,
 };
+pub use workload::{RequestHistory, WorkItem, WorkWeek, Workload};

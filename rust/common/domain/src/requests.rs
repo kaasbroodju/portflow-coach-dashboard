@@ -11,7 +11,8 @@ use jiff::tz::TimeZone;
 use crate::period::{date_text, day};
 use crate::{
     AssessedRequest, AssessmentStore, Conversation, EvidenceStore, OverviewStore,
-    PendingEvaluation, Period, Selection, SelfAssessment, Skill, StoreError, StudentRow, moment,
+    PendingEvaluation, Period, RequestHistory, Selection, SelfAssessment, Skill, StoreError,
+    StudentRow, moment,
 };
 
 pub(crate) const NO_TITLE: &str = "Evaluatieverzoek";
@@ -250,6 +251,8 @@ pub struct StudentPage {
 /// What the storage has to offer to read evaluations.
 pub trait EvaluationStore: OverviewStore + EvidenceStore + AssessmentStore {
     fn requests_to_me(&self) -> Result<RequestsToMe, StoreError>;
+    /// Every request to the user, also the finished ones (spec 057, F2).
+    fn request_histories(&self) -> Result<Vec<RequestHistory>, StoreError>;
     /// None when the student is not there (any more).
     fn student_page(
         &self,

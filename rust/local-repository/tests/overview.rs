@@ -83,8 +83,9 @@ fn students_with_everything_about_them() {
 
     let bram = &overview.students[1];
     let shown: Vec<_> = overview
-        .columns(StudentTable::Overview, &HashMap::new())
+        .columns(StudentTable::Overview, &HashMap::new(), &[])
         .into_iter()
+        .filter(|column| *column != Column::Levels)
         .map(|column| bram.text(column).unwrap_or_default())
         .collect();
     let expected = [
@@ -226,6 +227,7 @@ fn remembers_the_columns() {
     let columns = case.overview().columns(
         StudentTable::Overview,
         &case.database.column_choices(StudentTable::Overview),
+        &[],
     );
     assert!(columns.contains(&Column::Guild) && columns.contains(&Column::Coach));
     assert!(!columns.contains(&Column::GuildMaster));

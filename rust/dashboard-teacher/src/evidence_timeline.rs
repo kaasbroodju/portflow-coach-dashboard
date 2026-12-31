@@ -10,10 +10,11 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use ui::{Icon, icon, theme, tooltip};
 
+use crate::charts::week_labels;
 use crate::evidence_view::Chosen;
 use crate::parts::{heading, muted};
 use crate::reading_panel::{Read, Reading};
-use crate::student_page::{StudentPage, week_labels};
+use crate::student_page::StudentPage;
 
 const LABEL: f32 = 100.;
 const ROW: f32 = 22.;
@@ -256,11 +257,12 @@ pub fn evidence_block(
         placed("Reactie", (index, mark), shape, (12., 18.), asked, cx)
     });
     let replies = line("Reactie", "", weeks.len(), replies.collect());
+    let mondays: Vec<_> = weeks.iter().map(|week| week.monday).collect();
     let axis = div()
         .flex()
         .text_size(px(11.))
         .child(div().w(px(LABEL)).flex_none())
-        .children(week_labels(weeks));
+        .children(week_labels(&mondays));
     let swatch = |colour| dot(11., colour);
     block
         .child(
