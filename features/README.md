@@ -71,7 +71,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | Nr | Functie | Status |
 |---|---|---|
 | 001 | [Studentenoverzicht](001-studentenoverzicht/spec.md) | `klaar` |
-| 002 | [Basisapplicatie en schil](002-app-schil/spec.md) | `klaar` |
+| 002 | [Basisapplicatie en schil](002-app-schil/spec.md) | `klaar` (F19–F24 uit de usabilitytest van 2026-12-17: formuliervelden, maten, knoppen, witruimte, kruimelpad) |
 | 003 | [Portflow verbinden](003-portflow-verbinden/spec.md) | `klaar` (F17 niet getest) |
 | 004 | [Studenten toevoegen](004-studenten-toevoegen/spec.md) | `klaar` (dekt nu alleen de lege staat, het keuzescherm en "Uit Portflow kiezen"; niet echt getest met Portflow) |
 | 005 | [Gegevens ophalen en verversen](005-gegevens-ophalen/spec.md) | `klaar` |
@@ -152,8 +152,9 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 080 | [Feedbackverzoeken](080-feedbackverzoeken/spec.md) | `in bouw` |
 | 081 | [Herkennen per doel](081-herkennen-per-doel/spec.md) | `uitgewerkt` (bouwen op branch `feature/076-sets-van-vaardigheden`) |
 | 082 | [Volgorde van de onderdelen kiezen, en één rijtje kolommen](082-onderdelen-volgorde-en-een-kolomrij/spec.md) | `klaar` |
-| 083 | [Installeerbare app (PWA)](083-installeerbare-app/spec.md) | `in bouw` |
+| 083 | [Eigen periode per student (afwijkende start- en einddatum)](083-eigen-periode-per-student/spec.md) | `in bouw` (gebouwd, nog te bekijken door de gebruiker) |
 | 084 | [Sankey: gevraagde en toegekende niveaus](084-sankey-gevraagd-en-toegekend/spec.md) | `in bouw` |
+| 086 | [Installeerbare app (PWA)](086-installeerbare-app/spec.md) | `in bouw` |
 
 ## Kandidaten
 

@@ -1,4 +1,4 @@
-"""Spec 083: the dashboard as an installable app."""
+"""Spec 086: the dashboard as an installable app."""
 
 import struct
 import tempfile

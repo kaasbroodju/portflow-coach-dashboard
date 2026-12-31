@@ -2028,7 +2028,7 @@ const live = (() => {
   document.querySelector("[data-att-new]")?.addEventListener("click", (event) => {
     event.preventDefault();
     const link = event.currentTarget;
-    panel.querySelector("h2").textContent = "Nieuwe bijeenkomst";
+    panel.querySelector("h2").textContent = "Bijeenkomst toevoegen";
     panel.querySelector(".side-panel-body").textContent = "Laden…";
     panel.hidden = false;
     fetch(link.href, { headers: asFetch })
@@ -2332,7 +2332,7 @@ const live = (() => {
   });
 })();
 
-// Spec 083, F3: the service worker shows a page of our own when the dashboard does not run.
+// Spec 086, F3: the service worker shows a page of our own when the dashboard does not run.
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/service-worker.js").catch((error) => console.error(error));
 }

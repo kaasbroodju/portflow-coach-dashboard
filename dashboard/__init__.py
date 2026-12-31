@@ -43,7 +43,7 @@ def create_app(
     app.extensions["portflow"].after_connect = app.extensions["fetcher"].start_first   # spec 019, F2
     app.add_url_rule("/favicon.ico", "favicon",
                      lambda: app.send_static_file("favicon.svg"))
-    app.register_blueprint(pwa.bp)             # spec 083
+    app.register_blueprint(pwa.bp)             # spec 086
     app.register_blueprint(routes.bp)   # with the pages of attendance_routes.py (spec 071) and feedback_routes.py (spec 080)
     app.register_blueprint(portflow_routes.bp)
     app.register_blueprint(excel_routes.bp)  # spec 013

@@ -1,4 +1,4 @@
-"""Spec 083: install the dashboard as an app (PWA): the web manifest and the service worker."""
+"""Spec 086: install the dashboard as an app (PWA): the web manifest and the service worker."""
 
 from pathlib import Path
 

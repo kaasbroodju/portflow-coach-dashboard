@@ -1,4 +1,4 @@
-# 083 – Installeerbare app (PWA)
+# 086 – Installeerbare app (PWA)
 
 **Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
 **Laatst bijgewerkt:** 2026-12-22
@@ -64,3 +64,4 @@ Geen.
 - 2026-12-22 – spec aangemaakt
 - 2026-12-22 – omvang akkoord (F1–F4); gebruik op een telefoon is niet gevraagd. In bouw
 - 2026-12-22 – gebouwd (`dashboard/pwa.py`, `tests/test_pwa.py`). F3 en F4 gecontroleerd in headless Chrome, die ook geen installatiefouten meldt. F1 en F2 nog met de hand controleren: echt installeren in Chrome of Edge en in Safari
+- 2026-12-31 – hernummerd van 083 naar 086: upstream gebruikt 083 voor "Eigen periode per student"
