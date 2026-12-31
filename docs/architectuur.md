@@ -32,6 +32,10 @@ De app wordt per spec vertaald naar Rust met een eigen venster ([spec 085](../fe
 |---|---|---|
 | Venster en tekenen | **gpui**, **gpui_platform** | Gekozen door de gebruiker; tests draaien zonder scherm |
 | JSON | **serde_json** | De standaardbibliotheek van Rust kan geen JSON lezen |
+| HTTP naar Portflow | **reqwest** | Gekozen door de gebruiker |
+| Datums en tijdzones | **jiff** | De standaardbibliotheek van Rust kent alleen de klok |
+| Database | **rusqlite**, met SQLite erin | Zelfde databestand als de Python-app; niets te installeren |
+| Token lezen | **base64** | De vervaltijd staat als base64 in het token |
 
 ## Afspraken voor de code
 

@@ -17,9 +17,15 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+base64 = "0.23"
+domain = { path = "common/domain" }
 gpui = "0.3"
 gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
+jiff = "1"
+reqwest = { version = "0.13", features = ["blocking"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde_json = "1"
+tempfile = "3"
 ui = { path = "common/ui" }
 
 [profile.dev.package."*"]

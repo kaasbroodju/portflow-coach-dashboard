@@ -84,6 +84,18 @@ Elke fase levert een bruikbaar programma op. Binnen een fase geldt de volgorde i
 
 Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van de ene app niet in de andere.
 
+### Vertaalde tests
+
+| Spec | Python-tests | Vertaald naar | Nog niet, en waarom |
+|---|---|---|---|
+| 003 | `tests/test_portflow.py` | `rust/common/login`; de opslag van het token in `rust/local-repository` | `TestRoutes` met de schermen; `test_missing_playwright_…` vervalt, want Playwright verdwijnt; de twee tests over de profielfoto horen bij spec 060 (fase 5) |
+| 045 | `tests/test_browsers.py`, het kiezen van de inlogbrowser | `rust/common/login` | De browser zelf besturen, geïnstalleerde browsers vinden en de instellingenpagina volgen; de tests over de dashboardbrowser vervallen (open vraag 1) |
+| 002, 048, 049 | `tests/test_database_upgrade.py` | `rust/local-repository` | `test_pages_open` en `test_fetch_round_works` volgen met de schermen en de ophaalronde |
+
+De Rust-app opent databases vanaf versie 0.9.0, de eerste release. Drie eenmalige omzettingen van de Python-app volgen met hun spec: een eigen kolom Tribe (072), één lijst met kolommen (082) en de AI-prompt (067, 075).
+
+Nieuw, want niet gevonden in de Python-tests: het token volgt geen doorverwijzing en is niet zichtbaar in foutmeldingen (F6, `rust/remote-repository` en `rust/common/domain`).
+
 ## Schermen
 
 De bestaande ontwerpen en [design-system.md](../../docs/design-system.md) blijven gelden; er is geen nieuw ontwerp. Wat in een eigen venster anders moet dan in een browser, komt in de spec van die functie, vóór de bouw.
@@ -125,6 +137,8 @@ De Rust-code staat in deze repository in een eigen map `rust/`, met daarin een e
 | `rusqlite` (met meegeleverde SQLite) | Database |
 | `tungstenite` | Browsers besturen: Chrome en Edge via het Chrome DevTools Protocol (vervangt Playwright), Firefox via WebDriver BiDi zoals nu |
 | `serde_json` | JSON |
+| `jiff` | Tijdzones en datums; de standaardbibliotheek van Rust kent alleen de klok |
+| `base64` | De vervaltijd uit het token lezen |
 | `hayro` (fase 3) | Pdf-pagina's als afbeelding tekenen, in het venster; zuiver Rust. `gpui-pdf` past niet: die bouwt op `gpui-pre`, een andere versie van GPUI |
 
 Elke volgende dependency komt met reden in [architectuur.md](../../docs/architectuur.md#techstack). Die tabel wordt pas aangepast als deze spec is goedgekeurd.
@@ -143,7 +157,7 @@ Op Ubuntu 26.04 met Rust 1.101 bouwen gpui 0.3.0, reqwest 0.13.6, rusqlite 0.44.
 
 Te beantwoorden vóór de fase waarin ze spelen:
 
-- [ ] **1. Dashboardbrowser (fase 1, spec 045).** Voorstel: de keuze in welke browser het dashboard opent, vervalt; de keuze van de inlogbrowser blijft. Akkoord?
+- [x] **1. Dashboardbrowser (fase 1, spec 045).** De keuze in welke browser het dashboard opent, vervalt. Er blijft één instelling: in welke browser het inloggen gebeurt (besluit gebruiker, 2026-12-31).
 - [ ] **2. Lettertype (fase 1, spec 002).** DM Sans staat hier als `woff2`, een formaat voor browsers. Voor GPUI is waarschijnlijk hetzelfde lettertype als `ttf` nodig.
 - [x] **3. Video (fase 3, spec 038).** Eerst openen in het standaardprogramma van de computer (akkoord 2026-12-31). `gpui-mpv` past bij deze GPUI-versie, maar is heel nieuw (0.1.1) en heeft mpv nodig op elke computer.
 - [ ] **4. Claude (fase 4, spec 040).** De Python-app gebruikt de SDK van Anthropic. Voorstel: in Rust rechtstreeks de API aanroepen met `reqwest`. Of vervalt Claude en blijft alleen Ollama?
@@ -160,3 +174,6 @@ Beantwoord op 2026-12-31: vaste tien vaardigheden, eerst samenvoegen met upstrea
 - 2026-12-31 – upstream main samengevoegd (spec 002 F19–F24 en spec 083); in bouw, fase 0
 - 2026-12-31 – fase 0 gebouwd: `rust/`, `Makefile`, `shell.nix`. F1 en F3 gecontroleerd op Ubuntu (`make check`, met `RUST_FONTCONFIG_DLOPEN=1`). F2 nog open: `nix-shell` en het echte venster zijn niet geprobeerd; op de bouwcomputer ontbreken `libxcb`, `libxkbcommon` en `libxkbcommon-x11` om te linken
 - 2026-12-31 – fase 0 akkoord; vragen 3 en 6 beantwoord
+- 2026-12-31 – fase 1 begonnen: de toestanden van de verbinding, het kiezen van de inlogbrowser en de controle van het token bij Portflow, met tests. Nog niet verbonden met een echte browser, database of scherm. De inlogbrowser die open blijft (spec 074) zit er nog niet in
+- 2026-12-31 – vraag 1 beantwoord: alleen de keuze van de inlogbrowser blijft
+- 2026-12-31 – database: openen, oude versies bijwerken en een kopie zonder token maken, met tests (F4). De app maakt die kopie nog niet zelf

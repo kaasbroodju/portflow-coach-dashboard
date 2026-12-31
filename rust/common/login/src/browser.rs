@@ -1,0 +1,151 @@
+//! The browser that logs in: which one (spec 045), and what it must be able to do.
+
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+
+use domain::Token;
+
+const AUTOMATIC: &str = "auto";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Browser {
+    Chrome,
+    Edge,
+    Firefox,
+}
+
+impl Browser {
+    /// The order of "Automatisch" (spec 045, F1).
+    const ALL: [Self; 3] = [Self::Chrome, Self::Edge, Self::Firefox];
+
+    /// As it is in the database and in the name of the profile.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Chrome => "chrome",
+            Self::Edge => "edge",
+            Self::Firefox => "firefox",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Chrome => "Chrome",
+            Self::Edge => "Edge",
+            Self::Firefox => "Firefox",
+        }
+    }
+}
+
+/// The browser to log in with, or why there is none (spec 045, F1, F9). A fixed choice that is
+/// missing gives a message, never another browser.
+pub fn choose(setting: Option<&str>, installed: &[Browser]) -> Result<Browser, String> {
+    let setting = setting.filter(|id| !id.is_empty()).unwrap_or(AUTOMATIC);
+    if setting == AUTOMATIC {
+        let first = Browser::ALL
+            .into_iter()
+            .find(|browser| installed.contains(browser));
+        return first.ok_or_else(|| {
+            "Geen browser gevonden waarmee het dashboard kan inloggen. \
+             Installeer Chrome, Edge of Firefox, of plak een token."
+                .into()
+        });
+    }
+    let chosen = Browser::ALL
+        .into_iter()
+        .find(|browser| browser.id() == setting);
+    chosen
+        .filter(|browser| installed.contains(browser))
+        .ok_or_else(|| {
+            format!(
+                "{} is niet gevonden. Kies een andere browser in Instellingen › Browsers, \
+             of plak een token.",
+                chosen.map(Browser::name).unwrap_or(setting)
+            )
+        })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoginErrorKind {
+    BrowserMissing,
+    Cancelled,
+    /// The user closed the window.
+    Closed,
+    TimedOut,
+    Other,
+}
+
+/// A login attempt without a token. The message is shown to the user.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoginError {
+    pub kind: LoginErrorKind,
+    pub message: String,
+}
+
+impl LoginError {
+    pub fn new(kind: LoginErrorKind, message: impl Into<String>) -> Self {
+        Self {
+            kind,
+            message: message.into(),
+        }
+    }
+}
+
+/// What a browser found on the Portflow page.
+#[derive(Clone, Debug)]
+pub struct Captured {
+    pub token: Token,
+    pub portfolio_id: Option<String>,
+}
+
+pub struct CaptureRequest<'a> {
+    pub canvas_url: String,
+    pub browser: Browser,
+    /// The folder of the browser profile that remembers the HU login.
+    pub profile: PathBuf,
+    pub headless: bool,
+    pub timeout: Duration,
+    /// Whether Portflow accepts this token.
+    pub validate: &'a dyn Fn(&Token) -> bool,
+    /// Becomes true when the user stops the attempt.
+    pub cancel: &'a AtomicBool,
+}
+
+pub trait LoginBrowser: Send + Sync {
+    fn installed(&self) -> Vec<Browser>;
+    /// Opens the browser on Portflow and waits until it has a token.
+    fn capture(&self, request: &CaptureRequest) -> Result<Captured, LoginError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Browser::{Chrome, Edge, Firefox};
+    use super::*;
+
+    #[test]
+    fn automatic_takes_chrome_then_edge_then_firefox() {
+        assert_eq!(choose(Some("auto"), &[Chrome, Firefox]), Ok(Chrome));
+        assert_eq!(choose(None, &[Firefox, Edge]), Ok(Edge));
+        assert_eq!(choose(Some("auto"), &[Firefox]), Ok(Firefox));
+    }
+
+    #[test]
+    fn no_login_browser_at_all() {
+        let message = choose(None, &[]).unwrap_err();
+        assert!(message.contains("Installeer Chrome, Edge of Firefox"));
+    }
+
+    #[test]
+    fn fixed_choice_that_is_missing_gives_a_message_not_another_browser() {
+        assert_eq!(
+            choose(Some("firefox"), &[Chrome, Edge]).unwrap_err(),
+            "Firefox is niet gevonden. Kies een andere browser in Instellingen › Browsers, \
+             of plak een token."
+        );
+    }
+
+    #[test]
+    fn fixed_choice_that_is_there() {
+        assert_eq!(choose(Some("edge"), &[Chrome, Edge]), Ok(Edge));
+    }
+}
