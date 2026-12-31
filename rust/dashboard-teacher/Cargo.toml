@@ -19,6 +19,7 @@ gpui_platform.workspace = true
 jiff.workspace = true
 local-repository.workspace = true
 login.workspace = true
+ollama-agent.workspace = true
 remote-repository.workspace = true
 sync.workspace = true
 ui.workspace = true

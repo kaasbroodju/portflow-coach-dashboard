@@ -1,5 +1,9 @@
 //! The dashboard for coaches and guild masters.
 
+mod ai_card;
+mod ai_parts;
+mod ai_settings;
+mod ai_setup_page;
 mod answer_form;
 mod assessment_form;
 mod choice_lists_page;

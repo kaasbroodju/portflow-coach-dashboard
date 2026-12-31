@@ -40,7 +40,9 @@ De app wordt per spec vertaald naar Rust met een eigen venster ([spec 085](../fe
 | Inlogbrowser: open profiel herkennen | **rustix** (niet op Windows) | De standaardbibliotheek kan de vergrendeling van Firefox niet lezen |
 | Namen vergelijken | **unicode-normalization** | Zonder accenten vergelijken; de standaardbibliotheek kan dat niet |
 | Tekstveld | **unicode-segmentation** | Per zichtbaar teken bewegen en wissen, ook bij accenten en emoji; GPUI gebruikt hem zelf ook |
-| Pdf tonen | **hayro**, met **image** | Tekent pagina's als afbeelding, zuiver Rust; `image` is het type waarin GPUI afbeeldingen wil |
+| Pdf tonen en lezen | **hayro**, met **image** | Tekent pagina's als afbeelding en geeft de tekst voor het AI-overzicht, zuiver Rust; `image` is het type waarin GPUI afbeeldingen wil |
+| Office-bestanden lezen voor het AI-overzicht | **flate2**, **roxmltree** | Uitpakken en XML lezen; daarmee is geen bibliotheek per bestandssoort nodig |
+| Praten met Ollama | **reqwest**, met **tokio** | Het antwoord komt woord voor woord binnen en moet te stoppen zijn; `reqwest` gebruikt `tokio` zelf al |
 | Venster bijwerken | **async-channel** | Geeft een verandering vanaf een andere draad door aan het venster; GPUI gebruikt hem zelf ook |
 
 ## Afspraken voor de code

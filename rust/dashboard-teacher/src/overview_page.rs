@@ -9,8 +9,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use domain::{
-    Column, Count, Filters, LEF, Overview, OverviewStore, Period, Sort, StoreError, StudentChoices,
-    StudentDetailsStore, StudentTable,
+    Column, Count, Filters, LEF, Overview, OverviewStore, Period, Settings, Sort, StoreError,
+    StudentChoices, StudentDetailsStore, StudentTable,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -49,7 +49,7 @@ pub enum TableEvent {
 }
 
 /// The period of the user, or else the running semester (spec 001, F22).
-pub fn current_period(store: &dyn OverviewStore) -> Period {
+pub fn current_period(store: &(impl Settings + ?Sized)) -> Period {
     let today = || TimeZone::system().to_datetime(Timestamp::now()).date();
     Period::saved(store).unwrap_or_else(|| Period::running_semester(today()))
 }

@@ -1293,6 +1293,7 @@ dependencies = [
  "jiff 1.1.1",
  "local-repository",
  "login",
+ "ollama-agent",
  "remote-repository",
  "sync",
  "tempfile",

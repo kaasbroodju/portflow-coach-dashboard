@@ -14,6 +14,16 @@ pub enum Category {
     Personal,
 }
 
+impl Category {
+    /// Who assesses the skill.
+    pub fn assessor(self) -> &'static str {
+        match self {
+            Self::Product => "gildemeester",
+            Self::Social | Self::Personal => "coach",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Skill {
     pub code: &'static str,

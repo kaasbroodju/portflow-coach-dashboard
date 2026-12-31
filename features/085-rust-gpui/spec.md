@@ -105,9 +105,10 @@ Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van
 | 030, 052, 032, 059 (F2–F5), 041 (F10), 083 (F3, F5) | `tests/test_to_review.py`, `test_colleague_requests.py`, `test_student_page.py`, `test_self_assessment.py` | Regels: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Zie *Evaluaties: wat nog niet over is* |
 | 037 (zonder F5, F9, F10) | `tests/test_evaluation_panel.py`; `test_general_texts.py`: `TestParsing`, `TestFetchRound`, `TestPanel` | Veilige opmaak en het gesprek per verzoek: `rust/common/domain`; het ophalen: `rust/common/sync` en `rust/remote-repository`; opslag: `rust/local-repository`; het venster: `rust/common/ui` en `rust/dashboard-teacher` | `test_evidence_dot_…` volgt met de bewijsstukken (034); `TestAdvice` met het AI-overzicht (040, fase 4); namen verbergen (033) in fase 5 |
 | 034, 035, 036, 038, 043 | `tests/test_evidence.py`, `test_feedback.py`, `test_evidence_detail.py`, `test_evidence_files.py`; `test_evaluation_panel.py`: `test_evidence_dot_…` | Regels en teksten: `rust/common/domain`; ophalen: `rust/common/sync` en `rust/remote-repository`; opslag en bestanden: `rust/local-repository`; pdf en afbeelding: `rust/common/ui`; het venster: `rust/dashboard-teacher` | `Range` en andere vragen van de browser vervallen; namen verbergen (033) in fase 5; de AI (040) in fase 4 |
-| 055 (zonder het AI-overzicht), 078, 039 (F1, F5, F6), 073 (F0), 037 (F9) | `tests/test_evaluation_page.py`, `test_evaluation_split.py`; `test_general_texts.py`: `TestEvaluationPage` | LEF-teksten, vermeldingen en het concept: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Het AI-overzicht volgt in fase 4 |
+| 055 (zonder het AI-overzicht), 078, 039 (F1, F5, F6), 073 (F0), 037 (F9) | `tests/test_evaluation_page.py`, `test_evaluation_split.py`; `test_general_texts.py`: `TestEvaluationPage` | LEF-teksten, vermeldingen en het concept: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Het AI-overzicht staat hieronder, bij 040 |
 | 073, 074 | `tests/test_portflow_send.py`; `test_naar_portflow.py`: `SummaryTest` en wat van `LoginWindowTest` en `ConnectionTest` over het openen gaat | Wat er verstuurd wordt en de samenvatting: `rust/common/domain`; versturen: `rust/common/sync` en `rust/remote-repository`; openen in de inlogbrowser: `rust/common/login`; het venster: `rust/dashboard-teacher` | Experiment E1 (074), een testlink voor één gebruiker, vervalt |
 | 080 | `tests/test_feedback_requests.py` | Regels, lijst en pagina: `rust/common/domain`; ophalen, versturen en afronden: `rust/common/sync` en `rust/remote-repository`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Namen verbergen (F10) volgt met 033 in fase 5; een pagina zonder JavaScript (F11) vervalt |
+| 040 (zonder Claude: F13–F17, F22), 042, 050, 064, 067, 070, 075, 037 (F10), 055 (F2) | `tests/test_ai_advice.py` (zonder `TestClaude` en `TestClaudeVisibility`), `test_ai_log.py`, `test_settings_ai_section.py`; `test_general_texts.py`: `TestAdvice` | De vraag, de opdracht, de vervangen namen, de voortgang en de instellingen: `rust/common/domain`; het gesprek met Ollama, teksten uit bestanden en het werk op de achtergrond: `rust/dashboard-teacher/ollama-agent`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Claude wacht op open vraag 4; `test_reset_…` volgt met Alles verwijderen (014, fase 6) |
 
 #### Studenten: wat nog niet over is
 
@@ -120,7 +121,6 @@ Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van
 
 | Onderdeel | Fase |
 |---|---|
-| Het tabblad *AI-overzicht* op de evaluatiepagina (055, F2; 040) | 4 |
 | De voortgangstabel, de weekgrafiek en andere onderdelen op *Evaluaties* (029, 056, 057, 065, 068), soorten in de legenda uitzetten (051) | 5 |
 | Notities (058) en exporteren (054) op de studentpagina | 6 |
 
@@ -133,7 +133,7 @@ Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van
 
 De zijbalk toont alleen pagina's die er al zijn. *Instellingen* staat daar zolang het gebruikersmenu er niet is.
 
-De Rust-app opent databases vanaf versie 0.9.0, de eerste release. Een eigen kolom Tribe wordt één keer overgenomen (072, F5). Twee andere eenmalige omzettingen van de Python-app volgen met hun spec: één lijst met kolommen (082) en de AI-prompt (067, 075).
+De Rust-app opent databases vanaf versie 0.9.0, de eerste release. Een eigen kolom Tribe wordt één keer overgenomen (072, F5). Een andere eenmalige omzetting van de Python-app volgt met haar spec: één lijst met kolommen (082); die van de AI-opdracht (067, 075) is er al.
 
 Nieuw, want niet gevonden in de Python-tests: het token volgt geen doorverwijzing en is niet zichtbaar in foutmeldingen (F6, `rust/remote-repository` en `rust/common/domain`).
 
@@ -184,7 +184,10 @@ De Rust-code staat in deze repository in een eigen map `rust/`, met daarin een e
 | `unicode-segmentation` | In een tekstveld per zichtbaar teken bewegen en wissen, ook bij accenten en emoji; GPUI gebruikt hem zelf ook |
 | `async-channel` | Het venster laten weten dat de verbinding veranderd is; GPUI gebruikt hem zelf ook |
 | `rustix` (niet op Windows) | Zien of er nog een Firefox openstaat met ons profiel |
-| `hayro` | Pdf-pagina's als afbeelding tekenen, in het venster; zuiver Rust. `gpui-pdf` past niet: die bouwt op `gpui-pre`, een andere versie van GPUI |
+| `hayro` | Pdf-pagina's als afbeelding tekenen, in het venster, en de tekst eruit lezen voor het AI-overzicht; zuiver Rust. `gpui-pdf` past niet: die bouwt op `gpui-pre`, een andere versie van GPUI |
+| `flate2` | Word-, PowerPoint- en Excel-bestanden uitpakken voor het AI-overzicht; het lezen van de zip zelf is eigen code |
+| `roxmltree` | De XML in die bestanden lezen |
+| `tokio` | De antwoorden van Ollama lezen terwijl ze binnenkomen, met *Stoppen* en een wachttijd; `reqwest` heeft het al nodig |
 | `image` (zonder formaten) | Een getekende pdf-pagina doorgeven aan GPUI, dat afbeeldingen in dit type wil; GPUI gebruikt hem zelf ook |
 
 Elke volgende dependency komt met reden in [architectuur.md](../../docs/architectuur.md#techstack). Die tabel wordt pas aangepast als deze spec is goedgekeurd.
@@ -262,3 +265,6 @@ Beantwoord op 2026-12-31: vaste tien vaardigheden, eerst samenvoegen met upstrea
 - 2026-12-31 – net als in de Python-app start het ophalen van de samenvatting de beoordeling in Portflow (status *bezig*), vóór de bevestiging; ingevuld wordt er dan nog niets
 - 2026-12-31 – hersteld: een lange tooltip was te laag voor zijn tekst
 - 2026-12-31 – feedbackverzoeken aan de gebruiker (080): menu-item met aantal, lijst, pagina met eigen antwoord als concept, versturen en afronden na een bevestiging, en de instelling. Verschillen met de Python-app: datums als 24-12-2026; de uitleg staat onder in de kaart; opmerkingen die Portflow als verborgen aanmerkt, blijven weg (zoals bij 035); staan feedbackverzoeken uit, dan is er geen pagina die dat meldt, want het menu-item is er dan niet. Fase 3 is hiermee klaar, op het AI-overzicht na (fase 4). **Versturen en afronden zijn nog niet met de echte Portflow geprobeerd**
+- 2026-12-31 – het AI-overzicht met Ollama (040, 042, 050, 064, 067, 070, 075): het tabblad op de evaluatiepagina met modelkeuze, voortgang, stoppen en vervolgvragen; de sectie in Instellingen; de pagina *AI-overzicht instellen* met de vier stappen, de opdracht en het logboek. Bekeken op een virtueel scherm met een nagemaakte Ollama; **nog niet met een echt model**. Het werkgeheugen uitlezen is alleen op Linux gecontroleerd
+- 2026-12-31 – verschillen met de Python-app bij het AI-overzicht: Claude is er niet (open vraag 4); een overzicht dat Claude eerder maakte, blijft leesbaar, maar je kunt er geen vraag over stellen. Past het materiaal niet, dan vallen eerst de afbeeldingen weg en pas daarna de inhoud van bewijsstukken. Stopt Ollama midden in een antwoord, dan is dat een fout en geen half overzicht. In het logboek heet het onderwerp *Overzicht* in plaats van *Advies*. De keuzes bij *De laptop ontlasten* bewaren meteen, met vaste keuzes voor de wachttijd (5 tot 60 minuten)
+- 2026-12-31 – fase 4 is gebouwd, op Claude na

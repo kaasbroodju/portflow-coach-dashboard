@@ -9,7 +9,7 @@ use std::cmp::Reverse;
 use super::{AiReading, AiSkill, EarlierEvaluation, NamedEvidence, Turn};
 use super::{SavedOverview, SavedSkill, SavedText, SentCounts};
 use crate::{
-    Category, Message, NameReplacements, Skill, Talk, TextBlock, date_text, level_text, plain_text,
+    Message, NameReplacements, Skill, Talk, TextBlock, date_text, level_text, plain_text,
     replace_names, skill_intro,
 };
 
@@ -372,10 +372,7 @@ fn core(skill: &AiSkill, addition: Option<&str>) -> String {
         name,
         category,
     } = skill.skill;
-    let assessor = match category {
-        Category::Product => "gildemeester",
-        Category::Social | Category::Personal => "coach",
-    };
+    let assessor = category.assessor();
     let level = |level: Option<u8>, none: &str| level.map_or(none.into(), |l| l.to_string());
     let mut parts = vec![
         format!("## Vaardigheid {code} ({name})"),

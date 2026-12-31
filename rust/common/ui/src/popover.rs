@@ -182,7 +182,7 @@ impl RenderOnce for Select {
                     return button.px(px(4.)).py(px(3.)).gap(px(4.)).rounded(px(6.));
                 }
                 button
-                    .max_w(px(300.))
+                    .max_w(px(380.))
                     .px(px(12.))
                     .py(px(7.))
                     .gap(px(8.))

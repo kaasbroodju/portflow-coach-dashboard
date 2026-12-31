@@ -13,6 +13,9 @@ use sync::{Fetcher, Scope};
 use ui::{FONT, Icon, Popover, icon, monospace, theme, tooltip};
 
 use crate::Dashboard;
+use crate::ai_parts::OpenAiSetup;
+use crate::ai_settings::AiSettings;
+use crate::ai_setup_page::{AiSetupPage, OpenEvaluations};
 use crate::answer_form::DeskParts;
 use crate::choice_lists_page::ChoiceListsPage;
 use crate::columns_page::ColumnsPage;
@@ -62,6 +65,8 @@ enum Page {
     Columns,
     ChoiceLists,
     Settings,
+    /// Opened from the settings or from an evaluation.
+    AiSetup,
 }
 
 impl Page {
@@ -69,7 +74,7 @@ impl Page {
     fn is_opened_from_another(self) -> bool {
         matches!(
             self,
-            Self::Student | Self::Evaluation | Self::FeedbackRequest
+            Self::Student | Self::Evaluation | Self::FeedbackRequest | Self::AiSetup
         )
     }
 
@@ -99,6 +104,7 @@ impl Page {
             Self::Columns => "Kolommen",
             Self::ChoiceLists => "Keuzelijsten",
             Self::Settings => "Instellingen",
+            Self::AiSetup => "AI-overzicht instellen",
         }
     }
 
@@ -116,7 +122,7 @@ impl Page {
             Self::Staff(Role::GuildMaster) => Icon::Guild,
             Self::Columns => Icon::Columns,
             Self::ChoiceLists => Icon::List,
-            Self::Settings => Icon::Sliders,
+            Self::Settings | Self::AiSetup => Icon::Sliders,
         }
     }
 }
@@ -148,6 +154,7 @@ pub struct Shell {
     /// The pages under "Beheer" are in sight.
     is_management_open: bool,
     settings: Entity<SettingsPage>,
+    ai_setup: Entity<AiSetupPage>,
     focus: FocusHandle,
     monospace: &'static str,
 }
@@ -162,8 +169,18 @@ impl Shell {
             feedback: desk,
             fetcher,
             reader,
+            ai,
             changes,
+            ai_changes,
         } = dashboard;
+        cx.spawn(async move |this, cx| {
+            while ai_changes.recv().await.is_ok() {
+                if this.update(cx, Self::ai_changed).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         cx.spawn(async move |this, cx| {
             while changes.recv().await.is_ok() {
                 if this.update(cx, Self::reload).is_err() {
@@ -189,7 +206,18 @@ impl Shell {
             }
         })
         .detach();
-        let settings = cx.new(|cx| SettingsPage::new(store.clone(), connection.clone(), cx));
+        let settings =
+            cx.new(|cx| SettingsPage::new(store.clone(), connection.clone(), ai.clone(), cx));
+        let ai_settings = settings.read(cx).ai().clone();
+        cx.subscribe(&ai_settings, |this, _, _: &OpenAiSetup, cx| {
+            this.open_ai_setup(cx);
+        })
+        .detach();
+        let ai_setup = cx.new(|cx| AiSetupPage::new(ai.clone(), cx));
+        cx.subscribe(&ai_setup, |this, _, _: &OpenEvaluations, cx| {
+            this.open(Page::Evaluations, cx);
+        })
+        .detach();
         cx.subscribe(&settings, |this, _, _: &PeriodChanged, cx| {
             this.reload_students(cx);
         })
@@ -311,7 +339,11 @@ impl Shell {
             connection.clone(),
             fetcher.clone(),
         );
-        let evaluation = cx.new(|_| EvaluationPage::new(evidence.clone(), sending));
+        let evaluation = cx.new(|_| EvaluationPage::new(evidence.clone(), sending, ai));
+        cx.subscribe(&evaluation, |this, _, _: &OpenAiSetup, cx| {
+            this.open_ai_setup(cx);
+        })
+        .detach();
         cx.observe(&evaluation, |_, _, cx| cx.notify()).detach();
         let feedback = cx.new(|cx| FeedbackListPage::new(store.clone(), cx));
         cx.subscribe(&feedback, |this, _, event: &OpenFeedback, cx| {
@@ -366,6 +398,7 @@ impl Shell {
             choice_lists,
             is_management_open: false,
             settings,
+            ai_setup,
             connection,
             fetcher,
             focus,
@@ -385,6 +418,24 @@ impl Shell {
         if let Page::Staff(_) = self.page {
             self.staff.update(cx, StaffPage::reload);
         }
+    }
+
+    /// The agent did something: the overview of an evaluation or a download goes on.
+    fn ai_changed(&mut self, cx: &mut Context<Self>) {
+        match self.page {
+            Page::Evaluation => self.evaluation.update(cx, EvaluationPage::ai_changed),
+            Page::Settings => {
+                let settings = self.settings.read(cx).ai().clone();
+                settings.update(cx, AiSettings::changed);
+            }
+            Page::AiSetup => self.ai_setup.update(cx, AiSetupPage::changed),
+            _ => {}
+        }
+    }
+
+    fn open_ai_setup(&mut self, cx: &mut Context<Self>) {
+        self.came_from = Page::Settings;
+        self.open(Page::AiSetup, cx);
     }
 
     fn reload_students(&mut self, cx: &mut Context<Self>) {
@@ -437,8 +488,12 @@ impl Shell {
             | Page::Evaluations
             | Page::Evaluation
             | Page::Feedback
-            | Page::FeedbackRequest
-            | Page::Settings => {}
+            | Page::FeedbackRequest => {}
+            Page::Settings => {
+                let settings = self.settings.read(cx).ai().clone();
+                settings.update(cx, AiSettings::check);
+            }
+            Page::AiSetup => self.ai_setup.update(cx, AiSetupPage::open),
         }
         self.is_management_open |= Page::MANAGEMENT.contains(&page);
         cx.notify();
@@ -533,7 +588,8 @@ impl Shell {
             | Page::ChoiceLists
             | Page::Feedback
             | Page::FeedbackRequest
-            | Page::Settings => None,
+            | Page::Settings
+            | Page::AiSetup => None,
         };
         let scope = on_screen.map_or(Scope::Everyone, Scope::Screen);
         self.fetcher.start(scope, full);
@@ -737,7 +793,8 @@ impl Shell {
             | Page::Evaluations
             | Page::Evaluation
             | Page::FeedbackRequest
-            | Page::Settings => return title.into(),
+            | Page::Settings
+            | Page::AiSetup => return title.into(),
         };
         let path = ["Beheer", title].into_iter();
         let path: Vec<_> = path.chain(subpage).collect();
@@ -910,6 +967,7 @@ impl Render for Shell {
             Page::Columns => self.columns.clone().into_any_element(),
             Page::ChoiceLists => self.choice_lists.clone().into_any_element(),
             Page::Settings => self.settings.clone().into_any_element(),
+            Page::AiSetup => self.ai_setup.clone().into_any_element(),
         };
         let main = div()
             .flex_1()

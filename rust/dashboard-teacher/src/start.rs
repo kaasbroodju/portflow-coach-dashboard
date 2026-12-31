@@ -13,10 +13,12 @@ use gpui::App;
 use jiff::Timestamp;
 use local_repository::{Database, FileFolder};
 use login::{Connection, InstalledBrowsers, LoginBrowser, Parts, Work};
+use ollama_agent::{Agent, LanguageModels, Ollama};
 use remote_repository::Portflow;
 use sync::{EvidenceReader, FeedbackDesk, Fetcher};
 use ui::open_main_window;
 
+use crate::ai_parts::AiParts;
 use crate::shell::{self, Shell};
 
 const DATABASE: &str = "dashboard.sqlite3";
@@ -52,7 +54,10 @@ pub struct Dashboard {
     pub(crate) connection: Connection,
     pub(crate) fetcher: Fetcher,
     pub(crate) reader: EvidenceReader,
+    pub(crate) ai: AiParts,
     pub(crate) changes: Receiver<()>,
+    /// Apart: while a model writes there is something new all the time.
+    pub(crate) ai_changes: Receiver<()>,
 }
 
 impl Dashboard {
@@ -65,6 +70,7 @@ impl Dashboard {
             data,
             portflow,
             Arc::new(InstalledBrowsers::default()),
+            Arc::new(Ollama),
             spawn,
         )
     }
@@ -73,6 +79,7 @@ impl Dashboard {
         data: &Path,
         portflow: Arc<impl PortflowParts + 'static>,
         browser: Arc<dyn LoginBrowser>,
+        models: Arc<dyn LanguageModels>,
         spawn: impl Fn(Work) + Clone + Send + Sync + 'static,
     ) -> Result<Self, StoreError> {
         let own = data.join("rust");
@@ -108,7 +115,7 @@ impl Dashboard {
             feedback: Box::new(move |token, now| desk.fetch(token, now)),
             skills: &LEF,
             now: Box::new(Timestamp::now),
-            spawn: Box::new(spawn),
+            spawn: Box::new(spawn.clone()),
             on_change: Box::new(on_change),
         });
         let files = Arc::new(FileFolder::new(own.join(FILES)));
@@ -122,6 +129,22 @@ impl Dashboard {
             files,
             skills: &LEF,
         };
+        let (changed, ai_changes) = async_channel::bounded(1);
+        let agent = Agent::new(ollama_agent::Parts {
+            store: store.clone(),
+            contents: Arc::new(reader.clone()),
+            models,
+            skills: &LEF,
+            cores: ollama_agent::cores(),
+            spawn: Box::new(spawn),
+            on_change: Box::new(move || {
+                let _ = changed.try_send(());
+            }),
+        });
+        let ai = AiParts {
+            agent: Arc::new(agent),
+            store: store.clone(),
+        };
         let first = fetcher.clone();
         connection.after_connect(move || {
             first.start_first();
@@ -134,7 +157,9 @@ impl Dashboard {
             connection,
             fetcher,
             reader,
+            ai,
             changes,
+            ai_changes,
         })
     }
 

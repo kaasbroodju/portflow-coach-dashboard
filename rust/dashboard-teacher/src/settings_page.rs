@@ -11,6 +11,8 @@ use login::{Browser, Connection};
 use sync::{AutoRefresh, INTERVALS};
 use ui::{Emphasis, Select, TextField, button, checkbox, theme};
 
+use crate::ai_parts::AiParts;
+use crate::ai_settings::AiSettings;
 use crate::connection_panel::TASKBAR;
 use crate::overview_page::current_period;
 
@@ -34,6 +36,7 @@ pub struct SettingsPage {
     keep_open: bool,
     auto_refresh: AutoRefresh,
     uses_feedback: bool,
+    ai: Entity<AiSettings>,
     start: Entity<TextField>,
     end: Entity<TextField>,
     is_period_saved: bool,
@@ -49,6 +52,7 @@ impl SettingsPage {
     pub fn new(
         store: Arc<dyn OverviewStore>,
         connection: Connection,
+        ai: AiParts,
         cx: &mut Context<Self>,
     ) -> Self {
         let period = current_period(&*store);
@@ -66,6 +70,7 @@ impl SettingsPage {
             keep_open: connection.keep_open(),
             auto_refresh: AutoRefresh::load(&*store),
             uses_feedback: uses_feedback_requests(&*store),
+            ai: cx.new(|cx| AiSettings::new(ai, cx)),
             start: field(period.start, "begindatum", cx),
             end: field(period.end, "einddatum", cx),
             is_period_saved: Period::saved(&*store).is_some(),
@@ -74,6 +79,10 @@ impl SettingsPage {
             connection,
             store,
         }
+    }
+
+    pub fn ai(&self) -> &Entity<AiSettings> {
+        &self.ai
     }
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {
@@ -304,7 +313,8 @@ impl Render for SettingsPage {
             .child(self.login(cx))
             .child(self.refreshing(cx))
             .child(self.feedback(cx))
-            .child(self.period(cx));
+            .child(self.period(cx))
+            .child(section("AI-overzicht").child(self.ai.clone()));
         div()
             .id("settings")
             .size_full()

@@ -15,6 +15,8 @@ use gpui::{
 use jiff::tz::TimeZone;
 use ui::{OnEvidence, rich_text_with_evidence, theme, tooltip};
 
+use crate::ai_card::AiCard;
+use crate::ai_parts::{AiParts, OpenAiSetup};
 use crate::assessment_form::AssessmentForm;
 use crate::columns::Columns;
 use crate::evaluation_parts::{assessor_text, bubble, claimed_text, skill_code};
@@ -29,6 +31,7 @@ pub struct OpenEvaluation(pub i64);
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Explanation,
+    Overview,
     Evidence(i64),
 }
 
@@ -41,12 +44,15 @@ enum Shown {
 pub struct EvaluationPage {
     parts: EvidenceParts,
     sending: SendParts,
+    ai: AiParts,
     id: Option<i64>,
     shown: Shown,
     tab: Tab,
     /// Fetched when their tab opens for the first time.
     evidence: HashMap<i64, Entity<EvidenceView>>,
     form: Option<(Entity<AssessmentForm>, Entity<ReviewSending>)>,
+    /// Only for a request with skills.
+    overview: Option<Entity<AiCard>>,
     columns: Columns,
     loading: Loading,
     fetching: Option<Task<()>>,
@@ -54,18 +60,21 @@ pub struct EvaluationPage {
 }
 
 impl EventEmitter<OpenStudent> for EvaluationPage {}
+impl EventEmitter<OpenAiSetup> for EvaluationPage {}
 
 impl EvaluationPage {
-    pub fn new(parts: EvidenceParts, sending: SendParts) -> Self {
+    pub fn new(parts: EvidenceParts, sending: SendParts, ai: AiParts) -> Self {
         Self {
             columns: Columns::new(parts.store.clone()),
             parts,
             sending,
+            ai,
             id: None,
             shown: Shown::Loading,
             tab: Tab::Explanation,
             evidence: HashMap::new(),
             form: None,
+            overview: None,
             loading: Loading::default(),
             fetching: None,
             problem: None,
@@ -83,6 +92,7 @@ impl EvaluationPage {
         self.tab = Tab::Explanation;
         self.evidence.clear();
         self.form = None;
+        self.overview = None;
         self.columns.scroll_to_top();
         self.reload(cx);
     }
@@ -181,6 +191,19 @@ impl EvaluationPage {
         } else {
             self.form = None;
         }
+        match &self.overview {
+            Some(overview) => overview.update(cx, AiCard::reload),
+            None if !request.skills.is_empty() => {
+                let (parts, id) = (self.ai.clone(), request.request_id);
+                let overview = cx.new(|cx| AiCard::new(parts, id, cx));
+                // The page does not wait for Ollama (spec 070, F1).
+                overview.update(cx, AiCard::check);
+                cx.subscribe(&overview, |_, _, _: &OpenAiSetup, cx| cx.emit(OpenAiSetup))
+                    .detach();
+                self.overview = Some(overview);
+            }
+            None => {}
+        }
         if let Some(student) = request.student.filter(|_| is_first) {
             self.fetch_evidence(student, cx);
         }
@@ -197,9 +220,19 @@ impl EvaluationPage {
         self.fetching = Some(fetching);
     }
 
+    pub fn ai_changed(&mut self, cx: &mut Context<Self>) {
+        if let Some(overview) = &self.overview {
+            overview.update(cx, AiCard::changed);
+        }
+    }
+
     fn open_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
         self.columns.scroll_left_to_top();
+        // Ollama may have been started meanwhile.
+        if let (Tab::Overview, Some(overview)) = (tab, &self.overview) {
+            overview.update(cx, AiCard::check);
+        }
         if let (Tab::Evidence(evidence), Some(student)) = (tab, self.student())
             && !self.evidence.contains_key(&evidence)
         {
@@ -215,12 +248,13 @@ impl EvaluationPage {
         let tab = |tab: Tab, name: String, cx: &Context<Self>| {
             let is_open = self.tab == tab;
             let selector = format!("tab {name}");
-            let id = match tab {
-                Tab::Explanation => 0,
-                Tab::Evidence(evidence) => evidence.unsigned_abs(),
+            let id: gpui::ElementId = match tab {
+                Tab::Explanation => "explanation".into(),
+                Tab::Overview => "overview".into(),
+                Tab::Evidence(evidence) => ("evidence", evidence.unsigned_abs()).into(),
             };
             div()
-                .id(("tab", id))
+                .id(id)
                 .debug_selector(|| selector)
                 .max_w(px(240.))
                 .px(px(12.))
@@ -256,6 +290,9 @@ impl EvaluationPage {
             .border_b_1()
             .border_color(theme::border())
             .child(tab(Tab::Explanation, "Uitleg".into(), cx))
+            .when(self.overview.is_some(), |tabs| {
+                tabs.child(tab(Tab::Overview, "AI-overzicht".into(), cx))
+            })
             .when(!request.mentions.is_empty(), |tabs| tabs.child(line))
             .children(evidence)
     }
@@ -337,6 +374,7 @@ impl EvaluationPage {
     fn left(&self, request: &Request, cx: &Context<Self>) -> (Div, AnyElement) {
         let content = match self.tab {
             Tab::Explanation => self.explanation(request, cx).into_any_element(),
+            Tab::Overview => div().children(self.overview.clone()).into_any_element(),
             Tab::Evidence(evidence) => match self.evidence.get(&evidence) {
                 Some(view) => view.clone().into_any_element(),
                 None => said("Dit bewijsstuk kan niet worden getoond."),

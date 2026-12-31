@@ -1,5 +1,7 @@
 //! Uses the window as people do, with a real database but no real browser or Portflow.
 
+mod ai;
+
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -361,13 +363,18 @@ fn open_with<'a>(
         closed: Mutex::default(),
         reviews: Mutex::default(),
     });
-    let dashboard = Dashboard::with(data, portflow, browser.clone(), |work| work()).unwrap();
+    let models = Arc::new(ai::FakeModels::default());
+    let dashboard = Dashboard::with(data, portflow, browser.clone(), models, |work| work());
+    (browser, show(dashboard.unwrap(), cx))
+}
+
+fn show(dashboard: Dashboard, cx: &mut TestAppContext) -> &mut VisualTestContext {
     cx.update(|cx| dashboard.open(cx));
     cx.run_until_parked();
     let window = cx.windows()[0];
     let cx = VisualTestContext::from_window(window, cx).into_mut();
     cx.run_until_parked();
-    (browser, cx)
+    cx
 }
 
 fn click(cx: &mut VisualTestContext, button: &'static str) {
