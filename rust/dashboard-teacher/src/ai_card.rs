@@ -265,7 +265,7 @@ impl AiCard {
     }
 
     fn ask(&mut self, cx: &mut Context<Self>) {
-        let question = self.question.read(cx).text().to_string();
+        let question = self.parts.names.real(self.question.read(cx).text());
         self.is_waiting = self.parts.agent.ask(self.request, &question);
         self.changed(cx);
     }

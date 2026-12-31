@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use domain::{
     AskedGoal, EvidenceComment, FeedbackComment, FeedbackDetails, FeedbackInvitation,
-    FeedbackRequest, FeedbackRequests, FeedbackStore, Invitee, LEF, Settings, StoreError,
-    skill_of_goal,
+    FeedbackRequest, FeedbackRequests, FeedbackStore, Invitee, LEF, Settings, ShownNames,
+    StoreError, skill_of_goal,
 };
 use jiff::Timestamp;
 use rusqlite::{Connection, params};
@@ -141,7 +141,7 @@ impl FeedbackStore for Database {
     fn feedback_requests(&self) -> Result<FeedbackRequests, StoreError> {
         let user = self.setting(USER_NAME);
         let has_fetched = self.setting(LAST_FETCH).is_some();
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         let mut comments = comments(&db)?;
         let mut drafts: HashMap<i64, BTreeMap<String, String>> = HashMap::new();
@@ -215,6 +215,8 @@ impl FeedbackStore for Database {
         draft: &BTreeMap<String, String>,
     ) -> Result<(), StoreError> {
         let now = Timestamp::now().to_string();
+        let draft = draft.iter().map(|(part, text)| (part, self.real(text)));
+        let draft: Vec<_> = draft.collect();
         let mut connection = self.connection();
         let db = connection.transaction()?;
         let delete = "DELETE FROM feedback_drafts WHERE invitation_id = ?1";

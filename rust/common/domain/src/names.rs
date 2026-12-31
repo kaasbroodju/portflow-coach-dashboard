@@ -19,6 +19,12 @@ pub fn name_key(name: &str) -> String {
 
 /// "Anna van der Berg" becomes "AB": the first and the last name, without "van der".
 pub fn initials(name: &str) -> String {
+    // A hidden name (spec 033, F3).
+    if let Some(number) = name.strip_prefix("Student ")
+        && number.chars().all(|letter| letter.is_ascii_digit())
+    {
+        return number.into();
+    }
     const SKIP: [&str; 8] = ["van", "de", "der", "den", "ten", "ter", "te", "het"];
     let parts = name.split(|c: char| c == '-' || c.is_whitespace());
     let letters: Vec<char> = parts

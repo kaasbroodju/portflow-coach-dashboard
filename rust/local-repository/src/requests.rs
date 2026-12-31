@@ -17,7 +17,7 @@ use crate::overview::{EVALUATIONS, RulesInput, USER_NAME, evaluation, per_studen
 impl EvaluationStore for Database {
     fn requests_to_me(&self) -> Result<RequestsToMe, StoreError> {
         let were_fetched = self.setting("requests_last_fetched").is_some();
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         let mut skills: HashMap<i64, BTreeSet<String>> = HashMap::new();
         let handed_in: Vec<(i64, String)> = all(
@@ -66,7 +66,7 @@ impl EvaluationStore for Database {
     }
 
     fn request_histories(&self) -> Result<Vec<RequestHistory>, StoreError> {
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         let texts = |sql: &str| -> rusqlite::Result<HashMap<i64, Vec<(String, String)>>> {
             let mut found: HashMap<i64, Vec<(String, String)>> = HashMap::new();
@@ -102,7 +102,7 @@ impl EvaluationStore for Database {
     }
 
     fn assessment_history(&self) -> Result<AssessmentHistory, StoreError> {
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         let mut evaluations = per_student(&db, EVALUATIONS, evaluation)?;
         let students = all(
@@ -161,7 +161,7 @@ impl EvaluationStore for Database {
         student: i64,
     ) -> Result<Option<StudentPage>, StoreError> {
         let user = self.setting(USER_NAME);
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         let input = RulesInput::read(&db, user)?;
         let rules = input.rules(skills, period);
@@ -205,7 +205,7 @@ impl EvaluationStore for Database {
         student: i64,
         selection: &Selection,
     ) -> Result<Vec<Conversation>, StoreError> {
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         let sql = "SELECT name FROM students WHERE id = ?1";
         let name = db.query_row(sql, [student], |row| row.get(0)).optional()?;

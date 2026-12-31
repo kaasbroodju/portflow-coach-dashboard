@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use domain::{
     EvaluationStore, EvidenceDetail, EvidenceFile, EvidenceKind, EvidenceTalks, FileDisplay, LEF,
-    StudentEvidence, Talk, TalkMessage,
+    ShownNames, StudentEvidence, Talk, TalkMessage,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -29,6 +29,7 @@ const LARGE_PIXELS: f32 = 1900.;
 pub struct EvidenceParts {
     pub store: Arc<dyn EvaluationStore>,
     pub reader: EvidenceReader,
+    pub names: Arc<dyn ShownNames>,
     pub large: Entity<LargeFile>,
 }
 
@@ -155,11 +156,20 @@ impl EvidenceView {
     fn load(&mut self, place: usize, cx: &mut Context<Self>) {
         let reader = self.parts.reader.clone();
         let (owner, evidence) = (self.owner, self.items[place].talks.evidence_id);
+        let names = self.parts.names.clone();
         let loading = cx.background_spawn(async move {
-            match owner {
+            let mut detail = match owner {
                 Owner::Student(student) => reader.detail(student, evidence),
                 Owner::Portfolio(portfolio) => reader.detail_in(portfolio, evidence),
+            }?;
+            // It comes from Portflow, not from the database.
+            for text in [&mut detail.name, &mut detail.description, &mut detail.text] {
+                *text = names.shown(text);
             }
+            for file in &mut detail.files {
+                file.name = names.shown(&file.name);
+            }
+            Ok::<_, String>(detail)
         });
         self.tasks.push(cx.spawn(async move |this, cx| {
             let detail = loading.await;

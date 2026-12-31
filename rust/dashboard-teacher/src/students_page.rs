@@ -4,12 +4,13 @@
 mod choosing;
 mod form;
 
+use local_repository::Database;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use domain::{
-    FetchError, Fetched, PortflowStudents, SharedStudent, StoreError, StudentDetailsStore,
-    StudentTable, Token, sure_match,
+    FetchError, Fetched, PortflowStudents, SharedStudent, ShownNames, StoreError,
+    StudentDetailsStore, StudentTable, Token, sure_match,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -18,7 +19,7 @@ use gpui::{
 use login::Connection;
 use ui::{Emphasis, button};
 
-use crate::parts::{ListChanged, card, confirmation, note_line, problem_line, shown_count};
+use crate::parts::{ListChanged, confirmation, note_line, problem_line};
 use crate::student_table::{TableEvent, TableView};
 use choosing::Choosing;
 use form::Form;
@@ -47,6 +48,7 @@ pub struct StudentsPage {
     table: Entity<TableView>,
     view: View,
     portflow: Arc<dyn PortflowStudents>,
+    names: Arc<dyn ShownNames>,
     connection: Connection,
     shared: Shared,
     /// When and with which token.
@@ -62,7 +64,7 @@ impl EventEmitter<ListChanged> for StudentsPage {}
 
 impl StudentsPage {
     pub fn new(
-        store: Arc<dyn StudentDetailsStore>,
+        store: Arc<Database>,
         portflow: Arc<dyn PortflowStudents>,
         connection: Connection,
         cx: &mut Context<Self>,
@@ -86,6 +88,7 @@ impl StudentsPage {
         .detach();
         cx.observe(&table, |_, _, cx| cx.notify()).detach();
         Self {
+            names: store.clone(),
             store,
             table,
             view: View::List,
@@ -162,7 +165,14 @@ impl StudentsPage {
         cx: &mut Context<Self>,
     ) -> Task<Fetched<Vec<SharedStudent>>> {
         let portflow = self.portflow.clone();
-        cx.background_spawn(async move { portflow.shared_students(&token) })
+        let names = self.names.clone();
+        cx.background_spawn(async move {
+            let mut shared = portflow.shared_students(&token)?;
+            for student in &mut shared {
+                student.name = names.shown(&student.name);
+            }
+            Ok(shared)
+        })
     }
 
     /// The list, without a message of an earlier visit.
@@ -383,31 +393,24 @@ impl Render for StudentsPage {
                 .child(content)
                 .into_any_element();
         }
-        let counts = self.table.read(cx).counts().map(|counts| {
-            card()
+        // The table has a margin of its own.
+        let has_message = note.is_some() || problem.is_some();
+        let above = has_message.then(|| {
+            div()
                 .flex_none()
-                .px(px(20.))
-                .py(px(14.))
+                .px(px(32.))
+                .pt(px(24.))
                 .flex()
-                .items_center()
-                .gap(px(28.))
-                .children(counts.map(shown_count))
+                .flex_col()
+                .gap(px(12.))
+                .children(note)
+                .children(problem)
         });
-        let above = div()
-            .flex_none()
-            .px(px(32.))
-            .pt(px(24.))
-            .flex()
-            .flex_col()
-            .gap(px(12.))
-            .children(note)
-            .children(problem)
-            .children(counts);
         div()
             .size_full()
             .flex()
             .flex_col()
-            .child(above)
+            .children(above)
             .child(div().flex_1().min_h_0().child(self.table.clone()))
             .into_any_element()
     }

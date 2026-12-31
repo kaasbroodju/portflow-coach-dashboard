@@ -1,8 +1,8 @@
 //! One review request, and the user's own draft of it (specs 039, 055, 073, 074).
 
 use domain::{
-    AssessmentStore, Draft, DraftSkill, ReceivedDetails, Settings, StoreError, StoredRequest,
-    StoredTexts, is_behind,
+    AssessmentStore, Draft, DraftSkill, ReceivedDetails, Settings, ShownNames, StoreError,
+    StoredRequest, StoredTexts, is_behind,
 };
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -15,7 +15,7 @@ use crate::requests::{comments, written};
 impl AssessmentStore for Database {
     fn stored_request(&self, request: i64) -> Result<Option<StoredRequest>, StoreError> {
         let user = self.setting(USER_NAME);
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         let student: Option<(i64, String, Option<String>)> = db
             .query_row(
@@ -72,7 +72,7 @@ impl AssessmentStore for Database {
     }
 
     fn save_draft(&self, request: i64, draft: &Draft) -> Result<(), StoreError> {
-        let draft = draft.trimmed();
+        let draft = self.real_draft(draft).trimmed();
         let now = Timestamp::now().to_string();
         let mut connection = self.connection();
         let db = connection.transaction()?;

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use domain::{LaidOutPage, PageLayout, PagePart, StudentDetailsStore, StudentTable};
 use gpui::prelude::*;
-use gpui::{Context, Div, Entity, Pixels, ScrollHandle, Window, div, px};
+use gpui::{App, Context, Div, Entity, Global, Pixels, ScrollHandle, Window, div, px};
 use ui::theme;
 
 use crate::parts::card;
@@ -23,9 +23,16 @@ pub fn table_height(window: &Window) -> Pixels {
     (window.viewport_size().height - px(340.)).max(px(260.))
 }
 
-/// About how wide a chart is, with the sidebar in full.
-pub fn chart_width(window: &Window) -> f32 {
-    f32::from(window.viewport_size().width) - 380.
+/// What the sidebar takes of the width of the window.
+#[derive(Clone, Copy)]
+pub struct SidebarWidth(pub f32);
+
+impl Global for SidebarWidth {}
+
+/// How wide a chart in a card is.
+pub fn chart_width(window: &Window, cx: &App) -> f32 {
+    let sidebar = cx.try_global::<SidebarWidth>().map_or(0., |width| width.0);
+    f32::from(window.viewport_size().width) - sidebar - 120.
 }
 
 /// Everything on the page is off (spec 065, F5; spec 066, F7).
@@ -114,7 +121,7 @@ impl OverviewPage {
 
     fn parts(&self, window: &Window, cx: &mut Context<Self>) -> Vec<Div> {
         let shown = self.layout.shown();
-        let (most, width) = (table_height(window), chart_width(window));
+        let (most, width) = (table_height(window), chart_width(window, cx));
         let has_filters = self.layout.has_filters_in_table();
         let can_group = self.has_search();
         self.table

@@ -9,6 +9,7 @@ use ui::{Icon, Popover, Select, icon};
 use super::{SettingsPlace, TableEvent, TableView, add_button, card};
 use crate::charts::tick;
 use crate::level_colours::example;
+use crate::parts::shown_count;
 
 type Choices<T> = Vec<(Option<T>, SharedString)>;
 
@@ -41,6 +42,15 @@ fn small_button(name: &'static str) -> Stateful<Div> {
         .hover(|style| style.bg(theme::page()))
 }
 
+fn beside_add_button(line: Div, cx: &mut Context<TableView>) -> Div {
+    div()
+        .flex()
+        .items_start()
+        .gap(px(10.))
+        .child(line)
+        .child(add_button("+ Student toevoegen", cx))
+}
+
 impl TableView {
     /// Above the table: everything, or without the filters when they are above the page.
     pub(super) fn toolbar(
@@ -71,18 +81,17 @@ impl TableView {
                         .child(shortcut),
                 )
             });
-        // On the page with evaluations the choice "wie" is above everything.
-        let has_who = has_filters && self.table != StudentTable::Evaluations;
+        // On the page with evaluations the choice "wie" is above everything, and in the list of
+        // students it is one of the filters (spec 028, F7).
+        let has_who = has_filters && self.table == StudentTable::Overview;
+        let is_list = self.table == StudentTable::List;
         let top = div()
             .flex()
             .items_center()
             .gap(px(10.))
             .child(search)
             .when(has_who, |top| top.child(self.who(overview, cx)))
-            .when(has_filters, |top| top.child(self.fold(cx)))
-            .when(has_who, |top| {
-                top.child(add_button("+ Student toevoegen", cx))
-            });
+            .when(has_filters, |top| top.child(self.fold(cx)));
         let is_unfolded = has_filters && !self.is_compact;
         div()
             .flex_none()
@@ -94,7 +103,16 @@ impl TableView {
             .gap(px(12.))
             .child(top)
             .when(is_unfolded, |toolbar| {
-                toolbar.child(self.filter_line(overview, true, cx))
+                let who = is_list.then(|| self.who(overview, cx));
+                let filters = div().flex_1().min_w_0().flex().gap(px(10.));
+                let filters = filters
+                    .children(who)
+                    .child(self.filter_line(overview, true, cx));
+                if is_list {
+                    toolbar.child(self.management_bar(cx)).child(filters)
+                } else {
+                    toolbar.child(beside_add_button(filters, cx))
+                }
             })
             .when(is_unfolded || !has_filters, |toolbar| {
                 toolbar.child(self.legend_line(overview, cx))
@@ -109,9 +127,8 @@ impl TableView {
             .items_center()
             .gap(px(10.))
             .child(self.who(overview, cx))
-            .child(self.fold(cx))
             .child(div().flex_1())
-            .child(add_button("+ Student toevoegen", cx));
+            .child(self.fold(cx));
         let bar = card()
             .debug_selector(|| "filterbalk".into())
             .flex_none()
@@ -122,9 +139,17 @@ impl TableView {
             .gap(px(12.))
             .child(top)
             .when(!self.is_compact, |bar| {
-                bar.child(self.filter_line(overview, can_group, cx))
+                let filters = self.filter_line(overview, can_group, cx).flex_1();
+                bar.child(beside_add_button(filters, cx))
             });
         Some(bar)
+    }
+
+    /// Below the first line, so that the button with the filters never moves (spec 028, F1).
+    fn management_bar(&self, cx: &mut Context<Self>) -> Div {
+        let counts = self.counts().into_iter().flatten().map(shown_count);
+        let counts = div().flex_1().flex().gap(px(28.)).children(counts);
+        beside_add_button(counts, cx)
     }
 
     fn fold(&self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -358,7 +383,9 @@ impl TableView {
         });
         let columns: Vec<_> = columns.collect();
         let (page, table) = (cx.entity(), self.table);
-        let button = small_button("Kolommen").child("Kolommen");
+        let button = small_button("Kolommen")
+            .debug_selector(|| "kolommen kiezen".into())
+            .child("Kolommen");
         let has_order = table != StudentTable::List;
         Popover::new("kolommen", button, move |close, _, _| {
             let lines = columns.into_iter().map(|(column, title, is_on)| {

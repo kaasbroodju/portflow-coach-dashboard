@@ -11,6 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use domain::{
     ConnectionStore, Ownership, PortflowAccount, PortflowIds, Session, StoreError, Token,
     TokenCheck, initials,
@@ -37,6 +39,8 @@ mod setting {
     pub const ALWAYS_VISIBLE: &str = "portflow_always_visible";
     pub const PORTFOLIO_ID: &str = "portflow_portfolio_id";
     pub const USER_NAME: &str = "portflow_user_name";
+    /// "<type>;<base64>" (spec 060).
+    pub const USER_PICTURE: &str = "portflow_user_picture";
     pub const LAST_REFRESH: &str = "portflow_last_refresh";
     pub const LAST_REFRESH_KIND: &str = "portflow_last_refresh_kind";
     pub const KEEP_OPEN: &str = "portflow_keep_login_browser";
@@ -176,7 +180,9 @@ impl Connection {
                 State::Expired
             };
         });
-        if !valid {
+        if valid {
+            self.fetch_picture();
+        } else {
             self.refresh(true);
         }
     }
@@ -676,10 +682,36 @@ impl Connection {
             shared.state = State::Connected;
             shared.message = None;
         });
+        self.fetch_picture();
         if let Some(action) = self.0.after_connect.get() {
             action();
         }
         Ok(())
+    }
+
+    /// Again at every connection; when it fails the old one stays (spec 060, F4).
+    fn fetch_picture(&self) {
+        let this = self.clone();
+        (self.0.parts.spawn)(Box::new(move || {
+            let (store, portflow) = (&this.0.parts.store, &this.0.parts.portflow);
+            let (Some(token), Some(id)) = (store.token(), this.setting(setting::PORTFOLIO_ID))
+            else {
+                return;
+            };
+            if let Some((mime, bytes)) = portflow.own_picture(&token, &id) {
+                let picture = format!("{mime};{}", BASE64_STANDARD.encode(bytes));
+                if store.set_setting(setting::USER_PICTURE, &picture).is_ok() {
+                    this.change(|_| {});
+                }
+            }
+        }));
+    }
+
+    /// The type and the bytes of the picture of the user.
+    pub fn user_picture(&self) -> Option<(String, Vec<u8>)> {
+        let picture = self.setting(setting::USER_PICTURE)?;
+        let (mime, bytes) = picture.split_once(';')?;
+        Some((mime.into(), BASE64_STANDARD.decode(bytes).ok()?))
     }
 }
 

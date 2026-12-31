@@ -1,7 +1,7 @@
 //! Changing one student (specs 011, 016, 017, 021, 022 and 025).
 
 use domain::{
-    Added, Choice, Followed, KnownStudent, Role, Settings, SharedStudent, StoreError,
+    Added, Choice, Followed, KnownStudent, Role, Settings, SharedStudent, ShownNames, StoreError,
     StudentChoices, StudentDetails, StudentDetailsStore, StudentExtras, StudentField, followed,
     link_text, same_name, track_of_semester,
 };
@@ -16,7 +16,7 @@ use crate::students::link;
 
 impl StudentDetailsStore for Database {
     fn student_choices(&self) -> Result<StudentChoices, StoreError> {
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         // Whoever lost the role stays a choice as long as a student has them.
         let people = |role: &str, used: &str| {
@@ -59,7 +59,7 @@ impl StudentDetailsStore for Database {
         &self,
         id: i64,
     ) -> Result<Option<(StudentDetails, StudentExtras)>, StoreError> {
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         let day = |text: Option<String>| text?.get(..10)?.parse().ok();
         let found = db
@@ -112,6 +112,9 @@ impl StudentDetailsStore for Database {
     }
 
     fn save_student(&self, id: Option<i64>, details: &StudentDetails) -> Result<i64, StoreError> {
+        let (name, notes) = (self.real(&details.name), self.real(&details.notes));
+        let custom = details.custom.iter();
+        let custom: Vec<_> = custom.map(|(id, text)| (*id, self.real(text))).collect();
         let mut connection = self.connection();
         let db = connection.transaction()?;
         let id = match id {
@@ -128,7 +131,7 @@ impl StudentDetailsStore for Database {
                     tribe_id = ?9, coach_id = ?10, notes = NULLIF(?11, '')
              WHERE id = ?12",
             params![
-                details.name,
+                name,
                 details.number,
                 details.semester,
                 details.start.map(|day| day.to_string()),
@@ -138,7 +141,7 @@ impl StudentDetailsStore for Database {
                 details.squad_role,
                 details.tribe,
                 details.coach,
-                details.notes,
+                notes,
                 id,
             ],
         )?;
@@ -146,7 +149,7 @@ impl StudentDetailsStore for Database {
             return Err("this student is no longer there".into());
         }
         replace_guilds(&db, id, &details.guilds)?;
-        for (column, value) in &details.custom {
+        for (column, value) in &custom {
             set_value(&db, id, *column, value)?;
         }
         fill_track(&db, id)?;
@@ -155,6 +158,13 @@ impl StudentDetailsStore for Database {
     }
 
     fn set_field(&self, student: i64, field: StudentField) -> Result<(), StoreError> {
+        let field = match field {
+            StudentField::Custom { column, value } => StudentField::Custom {
+                column,
+                value: self.real(&value),
+            },
+            field => field,
+        };
         let mut connection = self.connection();
         let db = connection.transaction()?;
         let set = |column: &str, value: Option<i64>| {
@@ -226,10 +236,15 @@ impl StudentDetailsStore for Database {
         with_user_as_coach: bool,
     ) -> Result<Added, StoreError> {
         let user = self.known_user().ok().filter(|_| with_user_as_coach);
+        let shared = shared.iter().map(|shared| SharedStudent {
+            name: self.real(&shared.name),
+            ..shared.clone()
+        });
+        let shared: Vec<_> = shared.collect();
         let mut connection = self.connection();
         let db = connection.transaction()?;
         let mut result = Added::default();
-        for shared in shared {
+        for shared in &shared {
             let students = known_students(&db)?;
             if followed(shared, &students) == Followed::Yes {
                 continue;

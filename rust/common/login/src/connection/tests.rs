@@ -66,6 +66,7 @@ impl ConnectionStore for FakeStore {
 struct FakePortflow {
     valid: Mutex<HashSet<String>>,
     unreachable: AtomicBool,
+    picture: Mutex<Option<(String, Vec<u8>)>>,
 }
 
 impl PortflowAccount for FakePortflow {
@@ -80,6 +81,9 @@ impl PortflowAccount for FakePortflow {
     }
     fn own_name(&self, _: &Token, _: &str) -> Option<String> {
         Some("Anna van der Berg".into())
+    }
+    fn own_picture(&self, _: &Token, _: &str) -> Option<(String, Vec<u8>)> {
+        self.picture.lock().unwrap().clone()
     }
     fn ownership(&self, _: &Token, portfolio_id: &str) -> Ownership {
         if portfolio_id == PORTFOLIO {
@@ -266,6 +270,39 @@ fn connect_saves_token_name_and_coach() {
     assert_eq!(status.user_name.as_deref(), Some("Anna van der Berg"));
     assert_eq!(status.last_refresh_kind.as_deref(), Some("handmatig"));
     assert_eq!(*setup.store.coaches.lock().unwrap(), ["Anna van der Berg"]);
+}
+
+/// Spec 060, F3, F4.
+#[test]
+fn keeps_the_picture_when_there_is_no_new_one() {
+    let setup = Setup::new();
+    let shows = |mime: &str, bytes: &[u8]| Some((mime.to_string(), bytes.to_vec()));
+    let first = shows("image/png", b"\x89PNG-eerste");
+    let steps = [
+        (first.clone(), first),
+        (shows("image/jpeg", b"nieuw"), shows("image/jpeg", b"nieuw")),
+        (None, shows("image/jpeg", b"nieuw")),
+    ];
+    assert_eq!(setup.connection.user_picture(), None);
+    for (in_portflow, expected) in steps {
+        *setup.portflow.picture.lock().unwrap() = in_portflow;
+        setup.succeeds();
+        setup.connection.connect();
+        assert_eq!(setup.connection.user_picture(), expected);
+    }
+}
+
+#[test]
+fn fetches_the_picture_at_the_start_too() {
+    let setup = Setup::new();
+    let picture = Some(("image/png".to_string(), b"start".to_vec()));
+    *setup.portflow.picture.lock().unwrap() = picture.clone();
+    setup
+        .store
+        .set_setting(setting::PORTFOLIO_ID, PORTFOLIO)
+        .unwrap();
+    setup.connected(60);
+    assert_eq!(setup.connection.user_picture(), picture);
 }
 
 #[test]

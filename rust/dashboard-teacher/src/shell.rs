@@ -1,13 +1,15 @@
 //! The sidebar, the top bar and the page (spec 002, F5-F8; spec 003, F12; spec 005, F6-F8).
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use domain::{ChoiceListKind, Column, ListKind, Role};
+use domain::{ChoiceListKind, Column, ListKind, Role, ShownNames};
 use gpui::prelude::*;
 use gpui::{
-    App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyBinding, KeyDownEvent,
-    SharedString, Stateful, Window, actions, div, px,
+    App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, Image, ImageFormat, KeyBinding,
+    KeyDownEvent, SharedString, Stateful, Window, actions, div, px,
 };
+use local_repository::Database;
 use login::{Connection, State};
 use sync::{Fetcher, Scope};
 use ui::{FONT, Icon, Popover, icon, monospace, theme, tooltip};
@@ -28,10 +30,11 @@ use crate::feedback_request_page::{FeedbackRequestPage, FeedbackSent, ReadEviden
 use crate::management_page::{self, ManagementPage};
 use crate::my_assessments_page::{ChangePeriod, MyAssessmentsPage};
 use crate::overview_page::OverviewPage;
-use crate::parts::{ListChanged, OpenStudent, counted};
+use crate::parts::{ListChanged, OpenStudent};
 use crate::reading_panel::{Read, ReadingPanel};
 use crate::review_sending::SendParts;
-use crate::settings_page::{FeedbackSwitched, PeriodChanged, SettingsPage};
+use crate::settings_page::{FeedbackSwitched, MenuChanged, PeriodChanged, SettingsPage};
+use crate::sidebar::Sidebar;
 use crate::staff_page::{self, StaffPage};
 use crate::student_page::{EditStudent, StudentPage};
 use crate::student_table::{SettingsPlace, TableEvent, automatic_scope};
@@ -51,7 +54,7 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Page {
+pub(crate) enum Page {
     Overview,
     Evaluations,
     MyAssessments,
@@ -74,7 +77,7 @@ enum Page {
 
 impl Page {
     /// Not in the menu: the top bar has the way back.
-    fn is_opened_from_another(self) -> bool {
+    pub(crate) fn is_opened_from_another(self) -> bool {
         matches!(
             self,
             Self::Student | Self::Evaluation | Self::FeedbackRequest | Self::AiSetup
@@ -82,7 +85,7 @@ impl Page {
     }
 
     /// Under "Beheer", in this order.
-    const MANAGEMENT: [Self; 8] = [
+    pub(crate) const MANAGEMENT: [Self; 8] = [
         Self::Students,
         Self::Management(ListKind::Semesters),
         Self::Management(ListKind::Guilds),
@@ -93,7 +96,7 @@ impl Page {
         Self::ChoiceLists,
     ];
 
-    fn title(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         match self {
             Self::Overview => "Overzicht",
             Self::Evaluations => "Evaluaties",
@@ -112,7 +115,7 @@ impl Page {
         }
     }
 
-    fn icon(self) -> Icon {
+    pub(crate) fn icon(self) -> Icon {
         match self {
             Self::Overview => Icon::Home,
             Self::Evaluations => Icon::Clipboard,
@@ -133,23 +136,29 @@ impl Page {
 }
 
 pub struct Shell {
-    connection: Connection,
+    pub(crate) store: Arc<Database>,
+    pub(crate) sidebar: Sidebar,
+    /// The photo from Portflow (spec 060, F3).
+    pub(crate) picture: Option<Arc<Image>>,
+    /// Why the names could not be hidden.
+    pub(crate) hiding_problem: Option<SharedString>,
+    pub(crate) connection: Connection,
     fetcher: Fetcher,
-    status: login::Status,
+    pub(crate) status: login::Status,
     fetching: sync::Status,
-    page: Page,
+    pub(crate) page: Page,
     panel: Entity<ConnectionPanel>,
     overview: Entity<OverviewPage>,
-    evaluations: Entity<EvaluationsPage>,
+    pub(crate) evaluations: Entity<EvaluationsPage>,
     my_assessments: Entity<MyAssessmentsPage>,
     student: Entity<StudentPage>,
     reading: Entity<ReadingPanel>,
     large: Entity<LargeFile>,
     evaluation: Entity<EvaluationPage>,
-    feedback: Entity<FeedbackListPage>,
+    pub(crate) feedback: Entity<FeedbackListPage>,
     feedback_request: Entity<FeedbackRequestPage>,
     /// The page from which the student or the request was opened.
-    came_from: Page,
+    pub(crate) came_from: Page,
     /// The form was opened from the page of the student, and goes back to it.
     edits_shown_student: bool,
     students: Entity<StudentsPage>,
@@ -158,11 +167,11 @@ pub struct Shell {
     columns: Entity<ColumnsPage>,
     choice_lists: Entity<ChoiceListsPage>,
     /// The pages under "Beheer" are in sight.
-    is_management_open: bool,
+    pub(crate) is_management_open: bool,
     settings: Entity<SettingsPage>,
     ai_setup: Entity<AiSetupPage>,
     focus: FocusHandle,
-    monospace: &'static str,
+    pub(crate) monospace: &'static str,
 }
 
 impl Shell {
@@ -228,6 +237,8 @@ impl Shell {
             this.reload_students(cx);
         })
         .detach();
+        cx.subscribe(&settings, |_, _, _: &MenuChanged, cx| cx.notify())
+            .detach();
         cx.subscribe(&settings, |this, _, _: &FeedbackSwitched, cx| {
             this.feedback.update(cx, FeedbackListPage::reload);
         })
@@ -336,6 +347,7 @@ impl Shell {
         let large = cx.new(|_| LargeFile::default());
         let evidence = EvidenceParts {
             store: store.clone(),
+            names: store.clone(),
             reader,
             large: large.clone(),
         };
@@ -361,6 +373,8 @@ impl Shell {
         cx.observe(&feedback, |_, _, cx| cx.notify()).detach();
         let answering = DeskParts {
             desk,
+            store: store.clone(),
+            names: store.clone(),
             connection: connection.clone(),
         };
         let feedback_request = cx.new(|_| FeedbackRequestPage::new(evidence.clone(), answering));
@@ -383,7 +397,7 @@ impl Shell {
         // Shortcuts only work on the way to what has the focus.
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        Self {
+        let mut this = Self {
             status: connection.status(),
             fetching: fetcher.status(),
             page: Page::Overview,
@@ -411,10 +425,17 @@ impl Shell {
             fetcher,
             focus,
             monospace: monospace(cx),
-        }
+            sidebar: Sidebar::load(&*store, cx),
+            picture: None,
+            hiding_problem: None,
+            store,
+        };
+        this.load_picture();
+        this
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
+        self.load_picture();
         self.reload_status(cx);
         self.reload_students(cx);
         self.feedback.update(cx, FeedbackListPage::reload);
@@ -455,6 +476,45 @@ impl Shell {
         self.open(Page::Settings, cx);
         self.settings
             .update(cx, |settings, cx| settings.show(place, cx));
+    }
+
+    fn load_picture(&mut self) {
+        let picture = self.connection.user_picture();
+        let picture = picture.and_then(|(mime, bytes)| {
+            let format = ImageFormat::from_mime_type(&mime)?;
+            Some(Arc::new(Image::from_bytes(format, bytes)))
+        });
+        // The same one is drawn already.
+        if picture != self.picture {
+            self.picture = picture;
+        }
+    }
+
+    /// Spec 033. What the user typed is saved first, with the real names.
+    pub(crate) fn hide_names(&mut self, on: bool, cx: &mut Context<Self>) {
+        match self.page {
+            Page::Evaluation => self.evaluation.update(cx, EvaluationPage::leave),
+            Page::FeedbackRequest => self.feedback_request.update(cx, FeedbackRequestPage::leave),
+            _ => {}
+        }
+        let hidden = self.store.hide(on);
+        self.hiding_problem = hidden
+            .err()
+            .map(|error| format!("Namen verbergen lukte niet: {error}").into());
+        self.large.update(cx, |large, cx| {
+            large.close(cx);
+        });
+        self.reading.update(cx, ReadingPanel::close);
+        match self.page {
+            Page::Evaluation => self.evaluation.update(cx, EvaluationPage::reopen),
+            Page::FeedbackRequest => self
+                .feedback_request
+                .update(cx, FeedbackRequestPage::reopen),
+            // Nothing is being filled in there.
+            Page::Student | Page::Settings | Page::AiSetup => {}
+            page => self.open(page, cx),
+        }
+        self.reload(cx);
     }
 
     /// The agent did something: the overview of an evaluation or a download goes on.
@@ -510,7 +570,7 @@ impl Shell {
         cx.notify();
     }
 
-    fn open(&mut self, page: Page, cx: &mut Context<Self>) {
+    pub(crate) fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         if self.page == Page::Evaluation {
             self.evaluation.update(cx, EvaluationPage::leave);
         }
@@ -652,88 +712,6 @@ impl Shell {
         self.reload_status(cx);
     }
 
-    fn sidebar(&self, cx: &mut Context<Self>) -> Div {
-        let name = div()
-            .flex()
-            .text_size(px(21.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(theme::sidebar_text_strong())
-            .child(div().text_color(theme::mint()).child(">_"))
-            .child("\u{a0}portflow");
-        let wordmark = div()
-            .px(px(10.))
-            .pb(px(28.))
-            .font_family(self.monospace)
-            .child(name)
-            .child(
-                div()
-                    .pl(px(38.))
-                    .text_size(px(13.))
-                    .text_color(theme::sidebar_muted())
-                    .child("coach dashboard"),
-            );
-        let item = |page: Page, cx: &mut Context<Self>| {
-            let active = if self.page.is_opened_from_another() {
-                self.came_from
-            } else {
-                self.page
-            };
-            menu_item(page.title(), page.icon(), page == active)
-                .on_click(cx.listener(move |this, _, _, cx| this.open(page, cx)))
-        };
-        let arrow = if self.is_management_open {
-            "▾"
-        } else {
-            "▸"
-        };
-        let management = menu_item("Beheer", Icon::Grid, false)
-            .child(div().flex_1())
-            .child(arrow)
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.is_management_open = !this.is_management_open;
-                cx.notify();
-            }));
-        let pages = self.is_management_open.then(|| {
-            let pages = Page::MANAGEMENT.map(|page| item(page, cx));
-            div().pl(px(16.)).children(pages)
-        });
-        let overview = item(Page::Overview, cx);
-        let settings = item(Page::Settings, cx);
-        let count = self.evaluations.read(cx).count();
-        let evaluations = item(Page::Evaluations, cx).when(count > 0, |item| {
-            let number = counter(count).debug_selector(|| format!("{count} te beoordelen"));
-            item.child(div().flex_1()).child(number)
-        });
-        let feedback = self.feedback.read(cx);
-        let count = feedback.count();
-        let feedback = feedback.is_on().then(|| {
-            item(Page::Feedback, cx).when(count > 0, |item| {
-                let verb = if count == 1 { "wacht" } else { "wachten" };
-                let requests = counted(count, "feedbackverzoek", "feedbackverzoeken");
-                let hint = format!("{requests} {verb} op jouw antwoord");
-                let number = counter(count).debug_selector(|| requests);
-                item.child(div().flex_1())
-                    .child(number)
-                    .tooltip(tooltip([hint]))
-            })
-        });
-        div()
-            .w(px(260.))
-            .h_full()
-            .flex_none()
-            .px(px(18.))
-            .pt(px(28.))
-            .bg(theme::sidebar())
-            .child(wordmark)
-            .child(overview)
-            .child(evaluations)
-            .child(item(Page::MyAssessments, cx))
-            .children(feedback)
-            .child(management)
-            .children(pages)
-            .child(settings)
-    }
-
     fn top_bar(&self, width: gpui::Pixels, cx: &mut Context<Self>) -> Div {
         let title = self.title(cx);
         // The longest path has to fit in a small window.
@@ -770,18 +748,6 @@ impl Shell {
                     .children(student.into_iter().flatten())
                     .child(div().min_w_0().truncate().child(title))
             });
-        let avatar = div()
-            .size(px(40.))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .bg(theme::sidebar())
-            .text_color(theme::sidebar_text_strong())
-            .text_size(px(14.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(self.status.user_initials.clone());
         div()
             .h(px(76.))
             .flex_none()
@@ -795,9 +761,7 @@ impl Shell {
             .child(title)
             .child(self.portflow_button(width))
             .child(self.refresh_button(width, cx))
-            .when(!self.status.user_initials.is_empty(), |bar| {
-                bar.child(avatar)
-            })
+            .child(self.user_menu(cx))
     }
 
     /// The student and the title of the request that is open.
@@ -887,7 +851,8 @@ impl Shell {
         } else if !status.can_start {
             "Verbind eerst met Portflow".into()
         } else if has_failed {
-            format!("Niet gelukt: {}", status.failed.join(", "))
+            self.store
+                .shown(&format!("Niet gelukt: {}", status.failed.join(", ")))
         } else {
             "Evaluaties ophalen uit Portflow · Shift+klik: alles opnieuw ophalen".into()
         };
@@ -915,46 +880,6 @@ impl Shell {
                 }))
             })
     }
-}
-
-/// The number behind a menu item.
-fn counter(count: usize) -> Div {
-    div()
-        .min_w(px(22.))
-        .px(px(7.))
-        .flex()
-        .justify_center()
-        .rounded_full()
-        .bg(theme::accent())
-        .text_color(theme::card())
-        .text_size(px(12.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(count.to_string())
-}
-
-fn menu_item(name: &'static str, picture: Icon, is_active: bool) -> Stateful<Div> {
-    let colour = if is_active {
-        theme::sidebar_text_strong()
-    } else {
-        theme::sidebar_text()
-    };
-    div()
-        .id(name)
-        .debug_selector(|| name.into())
-        .mb(px(4.))
-        .px(px(12.))
-        .py(px(10.))
-        .flex()
-        .items_center()
-        .gap(px(12.))
-        .rounded(px(8.))
-        .text_size(px(16.))
-        .text_color(colour)
-        .cursor_pointer()
-        .when(is_active, |item| item.bg(theme::sidebar_active()))
-        .hover(|style| style.bg(theme::sidebar_active()))
-        .child(icon(picture, px(20.)).text_color(colour))
-        .child(name)
 }
 
 /// The two buttons in the top bar have the same size (spec 002, F23).
@@ -1031,6 +956,7 @@ impl Render for Shell {
             .h_full()
             .flex()
             .flex_col()
+            .children(self.hidden_names_bar(cx))
             .child(self.top_bar(button_width, cx))
             .child(div().flex_1().min_h_0().child(page));
         div()
@@ -1048,8 +974,9 @@ impl Render for Shell {
             .text_color(theme::text())
             .text_size(px(15.))
             .font_family(FONT)
-            .child(self.sidebar(cx))
+            .child(self.sidebar.place())
             .child(main)
+            .child(self.draw_sidebar(cx))
             .child(self.reading.clone())
             .child(self.large.clone())
     }

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use domain::{AiStore, LoggedLine, log_text};
+use domain::{AiStore, LoggedLine, ShownNames, log_text};
 use gpui::prelude::*;
 use gpui::{
     ClipboardItem, Context, Div, FontWeight, SharedString, Stateful, Window, div, px, relative,
@@ -20,6 +20,7 @@ pub struct OpenAiSetup;
 pub struct AiParts {
     pub agent: Arc<Agent>,
     pub store: Arc<dyn AiStore>,
+    pub names: Arc<dyn ShownNames>,
 }
 
 /// The title of a part that folds.

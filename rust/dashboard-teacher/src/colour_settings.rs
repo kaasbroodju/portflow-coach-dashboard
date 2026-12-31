@@ -12,7 +12,7 @@ use ui::{Emphasis, Popover, button, theme};
 
 use crate::ai_parts::fold;
 use crate::level_colours::{LevelColours, example};
-use crate::parts::{muted, problem_line};
+use crate::parts::{muted, problem_line, radio};
 
 const HUES: usize = 12;
 /// The lightness and the saturation of each row of the palette.
@@ -102,18 +102,7 @@ impl ColourSettings {
 
     fn scheme(&self, scheme: ColourScheme, colours: &LevelColours, cx: &Context<Self>) -> Div {
         let is_chosen = scheme == colours.scheme;
-        let round = div()
-            .size(px(16.))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .border_1()
-            .border_color(theme::text_muted())
-            .when(is_chosen, |round| {
-                round.child(div().size(px(8.)).rounded_full().bg(theme::primary()))
-            });
+        let round = radio(is_chosen);
         let kinds = scheme.kinds().iter();
         let examples = kinds.map(|kind| example(*kind, Some(colours.of(*kind))));
         // What has no colour in this scheme.

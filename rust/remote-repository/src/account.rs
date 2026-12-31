@@ -1,7 +1,11 @@
+use std::io::Read;
+
 use domain::{Ownership, PortflowAccount, Token, TokenCheck};
 use serde_json::Value;
 
 use crate::Portflow;
+
+const MOST_PICTURE_BYTES: u64 = 1_000_000;
 
 impl PortflowAccount for Portflow {
     fn check_token(&self, token: &Token) -> TokenCheck {
@@ -21,6 +25,15 @@ impl PortflowAccount for Portflow {
         names.find(|name| !name.is_empty()).map(String::from)
     }
 
+    fn own_picture(&self, token: &Token, portfolio_id: &str) -> Option<(String, Vec<u8>)> {
+        let portfolio = self.get(&format!("/portfolios/{portfolio_id}"), token);
+        let body = portfolio.body?;
+        let link = body["user"]["profile_picture_url"].as_str()?;
+        link.starts_with("https://")
+            .then(|| self.picture(link))
+            .flatten()
+    }
+
     fn ownership(&self, token: &Token, portfolio_id: &str) -> Ownership {
         let answer = self.get(&format!("/portfolios/{portfolio_id}"), token);
         match (answer.status, answer.body) {
@@ -37,6 +50,23 @@ impl PortflowAccount for Portflow {
             }
             _ => Ownership::NotFound,
         }
+    }
+}
+
+impl Portflow {
+    /// From a temporary link to a file store, so without the token.
+    fn picture(&self, link: &str) -> Option<(String, Vec<u8>)> {
+        let response = self.client().get(link).send().ok()?;
+        if response.status().as_u16() != 200 {
+            return None;
+        }
+        let mime = response.headers().get("content-type")?.to_str().ok()?;
+        let mime = mime.split(';').next()?.trim().to_lowercase();
+        let mut bytes = Vec::new();
+        let mut body = response.take(MOST_PICTURE_BYTES + 1);
+        body.read_to_end(&mut bytes).ok()?;
+        let fits = !bytes.is_empty() && bytes.len() as u64 <= MOST_PICTURE_BYTES;
+        (mime.starts_with("image/") && fits).then_some((mime, bytes))
     }
 }
 
@@ -136,6 +166,26 @@ mod tests {
         assert!(asked.join().unwrap().starts_with("GET /portfolios/23588 "));
         let (portflow, _) = server("404 Not Found", "");
         assert_eq!(portflow.own_name(&token(), "23588"), None);
+    }
+
+    /// Spec 060, F3.
+    #[test]
+    fn downloads_a_picture_without_the_token() {
+        let picture = |head: &str, body: &str| {
+            let (portflow, asked) = server(&format!("{head}\r\nX: y"), body);
+            let link = format!("{}/foto", portflow.base_url());
+            (portflow.picture(&link), asked.join().unwrap())
+        };
+        let png = "200 OK\r\nContent-Type: image/png; x=y";
+        let (found, asked) = picture(png, "PNG");
+        assert_eq!(found, Some(("image/png".into(), b"PNG".to_vec())));
+        assert!(!asked.to_lowercase().contains("authorization"));
+        assert_eq!(picture("200 OK\r\nContent-Type: text/html", "x").0, None);
+        assert_eq!(picture(png, "").0, None);
+        assert_eq!(picture(png, &"x".repeat(1_000_001)).0, None);
+        let insecure = r#"{"user":{"profile_picture_url":"http://voorbeeld.nl/a.png"}}"#;
+        let (portflow, _) = server("200 OK", insecure);
+        assert_eq!(portflow.own_picture(&token(), "1"), None);
     }
 
     #[test]

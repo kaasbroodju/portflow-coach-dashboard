@@ -15,6 +15,7 @@ mod level_colours;
 mod linking;
 mod management;
 mod markdown;
+mod menu;
 mod my_assessments;
 mod names;
 mod overview;
@@ -70,7 +71,9 @@ pub use fetch::{
     PortflowStudents, ReceivedRequest, RequestResults, Review, ReviewRequest, SharedStudent,
     StudentStore, TrackedStudent, is_behind, moment,
 };
-pub use known_people::{KnownPeople, NameReplacements, replace_names, restore_names};
+pub use known_people::{
+    KnownPeople, NameReplacements, Replacer, ShownNames, replace_names, restore_names,
+};
 pub use layout::{LaidOutPage, PageLayout, PagePart};
 pub use lef::{LevelText, level_text, skill_intro};
 pub use level_colours::{ColourScheme, LevelKind, SubmittedColour, SubmittedColours};
@@ -81,6 +84,7 @@ pub use management::{
     default_display_name, open_ict, open_ict_guild_masters,
 };
 pub use markdown::markdown;
+pub use menu::{SettingsItem, collapse_sidebar, is_sidebar_collapsed};
 pub use my_assessments::{
     Answer, AnswerCounts, AskedAndGiven, AssessedStudent, AssessmentHistory, Denial, Ribbon,
     Sankey, SankeyNode, SentRequest, sankey, show_all_assessments, shows_all_assessments,

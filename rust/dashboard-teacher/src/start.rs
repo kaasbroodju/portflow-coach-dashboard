@@ -47,6 +47,7 @@ impl<T: PortflowAccount + PortflowEvidence + PortflowFeedback + PortflowReviews 
 }
 
 pub struct Dashboard {
+    /// For the window: it can hide the names of students.
     pub(crate) store: Arc<Database>,
     pub(crate) portflow: Arc<dyn PortflowStudents>,
     pub(crate) reviews: Arc<dyn PortflowReviews>,
@@ -141,16 +142,18 @@ impl Dashboard {
                 let _ = changed.try_send(());
             }),
         });
+        let window = Arc::new(store.for_window()?);
         let ai = AiParts {
             agent: Arc::new(agent),
-            store: store.clone(),
+            store: window.clone(),
+            names: window.clone(),
         };
         let first = fetcher.clone();
         connection.after_connect(move || {
             first.start_first();
         });
         Ok(Self {
-            store,
+            store: window,
             reviews: portflow.clone(),
             portflow,
             feedback,

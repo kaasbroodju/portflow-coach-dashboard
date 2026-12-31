@@ -54,7 +54,7 @@ impl EventEmitter<ReadEvidence> for FeedbackRequestPage {}
 
 impl FeedbackRequestPage {
     pub fn new(evidence_parts: EvidenceParts, desk: DeskParts) -> Self {
-        let store = desk.desk.store.clone();
+        let store = desk.store.clone();
         Self {
             columns: Columns::new(evidence_parts.store.clone()),
             store,
@@ -82,6 +82,13 @@ impl FeedbackRequestPage {
         self.columns.scroll_to_top();
         self.reload(cx);
         cx.notify();
+    }
+
+    /// From the start, after the names were hidden or shown again.
+    pub fn reopen(&mut self, cx: &mut Context<Self>) {
+        if let Some(request) = self.id {
+            self.open(request, cx);
+        }
     }
 
     /// Before another page opens.

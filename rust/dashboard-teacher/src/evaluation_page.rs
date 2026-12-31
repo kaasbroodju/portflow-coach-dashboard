@@ -97,6 +97,13 @@ impl EvaluationPage {
         self.reload(cx);
     }
 
+    /// From the start, after the names were hidden or shown again.
+    pub fn reopen(&mut self, cx: &mut Context<Self>) {
+        if let Some(request) = self.id {
+            self.open(request, cx);
+        }
+    }
+
     /// Before another page opens.
     pub fn leave(&mut self, cx: &mut Context<Self>) {
         if let Some((form, _)) = &self.form {

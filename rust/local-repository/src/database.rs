@@ -1,18 +1,23 @@
 use std::fs::{self, File, OpenOptions};
 use std::io;
-use std::path::Path;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use domain::StoreError;
 use rusqlite::{Connection, OpenFlags, Row, params};
 
+use crate::hidden_names::Hiding;
 use crate::upgrade;
 
 pub(crate) const TOKEN_KEY: &str = "portflow_token";
 
 /// The database of the dashboard. It holds student data and the Portflow token, so only the user
 /// may read the file.
-pub struct Database(Mutex<Connection>);
+pub struct Database {
+    connection: Arc<Mutex<Connection>>,
+    /// Only for what the window shows.
+    pub(crate) hiding: Option<Hiding>,
+}
 
 impl Database {
     /// Opens the database, makes it if needed, and brings an older one up to date.
@@ -24,7 +29,10 @@ impl Database {
         let mut connection = Connection::open(path)?;
         connection.pragma_update(None, "foreign_keys", true)?;
         upgrade::run(&mut connection)?;
-        Ok(Self(Mutex::new(connection)))
+        Ok(Self {
+            connection: Arc::new(Mutex::new(connection)),
+            hiding: None,
+        })
     }
 
     /// Copies a database without its token. The original is only read, and an existing file at
@@ -43,8 +51,21 @@ impl Database {
         copied
     }
 
+    /// The same database, for the window: it can hide the names of students (spec 033).
+    pub fn for_window(&self) -> Result<Self, StoreError> {
+        let path = self.connection().path().map(PathBuf::from);
+        let path = path.ok_or("the database is not a file")?;
+        Ok(Self {
+            connection: self.connection.clone(),
+            hiding: Some(Hiding::new(&path)?),
+        })
+    }
+
+    /// For changes, and for reading what is never shown.
     pub(crate) fn connection(&self) -> MutexGuard<'_, Connection> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.connection
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 

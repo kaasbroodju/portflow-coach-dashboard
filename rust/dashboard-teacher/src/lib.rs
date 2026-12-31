@@ -29,6 +29,7 @@ mod reading_panel;
 mod review_sending;
 mod settings_page;
 mod shell;
+mod sidebar;
 mod staff_page;
 mod start;
 mod student_page;
@@ -36,5 +37,6 @@ mod student_table;
 mod students_page;
 #[cfg(test)]
 mod tests;
+mod user_menu;
 
 pub use start::{Dashboard, data_folder};

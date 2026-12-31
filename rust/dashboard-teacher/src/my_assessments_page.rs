@@ -379,7 +379,7 @@ fn statistics(shown: &Shown) -> Div {
 
 impl Render for MyAssessmentsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let width = chart_width(window);
+        let width = chart_width(window, cx);
         let content = self.shown.as_ref().map(|shown| {
             let Some(sankey) = &shown.sankey else {
                 let when = if self.shows_all {

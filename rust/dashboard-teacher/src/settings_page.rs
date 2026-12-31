@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use domain::{
-    LaidOutPage, OverviewStore, Period, StoreError, use_feedback_requests, uses_feedback_requests,
+    LaidOutPage, OverviewStore, Period, SettingsItem, StoreError, use_feedback_requests,
+    uses_feedback_requests,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -22,7 +23,7 @@ use crate::colour_settings::ColourSettings;
 use crate::connection_panel::TASKBAR;
 use crate::evaluation_parts::tag;
 use crate::layout_settings::LayoutSettings;
-use crate::parts::card;
+use crate::parts::{card, radio_line};
 use crate::student_table::{SettingsPlace, current_period};
 
 const WIDTH: Pixels = px(860.);
@@ -39,6 +40,7 @@ enum Section {
     Period,
     Overview,
     Evaluations,
+    Menu,
     Ai,
 }
 
@@ -55,6 +57,7 @@ const GROUPS: [(&str, &[Section]); 3] = [
             Section::Period,
             Section::Overview,
             Section::Evaluations,
+            Section::Menu,
         ],
     ),
     ("AI", &[Section::Ai]),
@@ -70,6 +73,7 @@ impl Section {
             Self::Period => "Semesterperiode",
             Self::Overview => "Overzicht",
             Self::Evaluations => "Evaluaties",
+            Self::Menu => "Menu",
             Self::Ai => "AI-overzicht",
         }
     }
@@ -86,6 +90,9 @@ pub struct PeriodChanged;
 
 /// The menu item for feedback requests comes or goes.
 pub struct FeedbackSwitched;
+
+/// The menu item "Instellingen" has another place.
+pub struct MenuChanged;
 
 pub struct SettingsPage {
     store: Arc<dyn OverviewStore>,
@@ -111,6 +118,7 @@ pub struct SettingsPage {
 }
 
 impl EventEmitter<PeriodChanged> for SettingsPage {}
+impl EventEmitter<MenuChanged> for SettingsPage {}
 impl EventEmitter<FeedbackSwitched> for SettingsPage {}
 
 impl SettingsPage {
@@ -218,6 +226,9 @@ impl SettingsPage {
                 let layout = self.layout.read(cx);
                 layout.summary(LaidOutPage::Evaluations).into()
             }
+            Section::Menu => {
+                format!("Instellingen {}", SettingsItem::load(&*self.store).label()).into()
+            }
             Section::Ai => self.ai.read(cx).summary(),
         }
     }
@@ -287,6 +298,7 @@ impl SettingsPage {
             Section::Evaluations => {
                 LayoutSettings::section(&self.layout, LaidOutPage::Evaluations, cx)
             }
+            Section::Menu => self.menu(cx),
             Section::Ai => div().child(self.ai.clone()),
         });
         card()
@@ -294,6 +306,25 @@ impl SettingsPage {
             .max_w(WIDTH)
             .child(head)
             .children(content.map(|content| div().px(px(32.)).pb(px(28.)).child(content)))
+    }
+
+    /// Spec 069, F1.
+    fn menu(&self, cx: &Context<Self>) -> Div {
+        let chosen = SettingsItem::load(&*self.store);
+        let lines = SettingsItem::ALL.map(|place| {
+            radio_line(place.label(), place == chosen).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    let saved = place.save(&*this.store);
+                    this.saved(saved, cx);
+                    cx.emit(MenuChanged);
+                },
+            ))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .child(div().pb(px(6.)).child("Positie van menuitem Instellingen"))
+            .children(lines)
     }
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {

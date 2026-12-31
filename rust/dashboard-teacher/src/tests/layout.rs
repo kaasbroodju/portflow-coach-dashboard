@@ -2,7 +2,7 @@
 //! Translated from tests/test_overview_parts.py, test_evaluations_parts.py, test_beeswarm.py,
 //! test_workload.py, test_table_columns.py and test_settings_sections.py.
 
-use domain::{LaidOutPage, PageLayout, PagePart};
+use domain::{LaidOutPage, PageLayout, PagePart, ShownNames};
 
 use super::*;
 
@@ -295,4 +295,137 @@ fn what_the_user_gave(cx: &mut TestAppContext) {
     click(cx, "Alles");
     assert!(is_there(cx, "totaal 2"));
     assert!(domain::shows_all_assessments(&database), "remembered");
+}
+
+/// Translated from tests/test_hide_names.py.
+#[gpui::test]
+fn hides_the_names_until_the_end(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (database, ..) = with_requests(data.path());
+    {
+        let (_, cx) = open(data.path(), false, cx);
+        tall(cx);
+        assert!(is_there(cx, "naam Sem de Wit"));
+        click(cx, "gebruikersmenu");
+        click(cx, "Namen verbergen");
+        assert!(is_there(cx, "Namen zijn verborgen"));
+        assert!(!is_there(cx, "naam Sem de Wit"));
+        assert!(is_there(cx, "naam Student 2"));
+        // What the user writes about someone has the real name in the database.
+        click(cx, "Evaluaties");
+        click(cx, "verzoek BD voor mij");
+        cx.run_until_parked();
+        click(cx, "Namen tonen");
+        assert!(!is_there(cx, "Namen zijn verborgen"));
+        click(cx, "Overzicht");
+        assert!(is_there(cx, "naam Sem de Wit"));
+        click(cx, "gebruikersmenu");
+        click(cx, "Namen verbergen");
+    }
+    drop(database);
+    let (_, cx) = open(data.path(), false, cx);
+    assert!(!is_there(cx, "Namen zijn verborgen"), "not remembered");
+}
+
+/// Translated from tests/test_sidebar_collapse.py.
+#[gpui::test]
+fn folds_the_sidebar(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    {
+        let (_, cx) = open(data.path(), false, cx);
+        let width = |cx: &mut VisualTestContext| cx.debug_bounds("zijbalk").unwrap().size.width;
+        assert_eq!(width(cx), px(260.));
+        click(cx, "Inklappen");
+        cx.simulate_mouse_move(point(px(600.), px(400.)), None, Modifiers::none());
+        assert_eq!(width(cx), px(72.));
+        let icon = cx.debug_bounds("Evaluaties").unwrap().origin;
+        // Only after a moment, and on top of the page.
+        cx.simulate_mouse_move(point(px(30.), px(400.)), None, Modifiers::none());
+        assert_eq!(width(cx), px(72.));
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(250));
+        cx.run_until_parked();
+        assert_eq!(width(cx), px(260.));
+        assert_eq!(cx.debug_bounds("Evaluaties").unwrap().origin, icon);
+        cx.simulate_mouse_move(point(px(600.), px(400.)), None, Modifiers::none());
+        assert_eq!(width(cx), px(72.));
+    }
+    let (_, cx) = open(data.path(), false, cx);
+    let sidebar = cx.debug_bounds("zijbalk").unwrap();
+    assert_eq!(sidebar.size.width, px(72.), "remembered");
+    click(cx, "Uitklappen");
+    assert_eq!(cx.debug_bounds("zijbalk").unwrap().size.width, px(260.));
+}
+
+/// Translated from tests/test_settings_place.py.
+#[gpui::test]
+fn chooses_where_the_settings_are(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), false, cx);
+    tall(cx);
+    let summary = "Instellingen in het gebruikersmenu rechtsboven";
+    // In the sidebar, and in the menu of the user.
+    let places = |cx: &mut VisualTestContext| {
+        let in_sidebar = is_there(cx, "Instellingen");
+        let near = |cx: &mut VisualTestContext| {
+            let place = cx.debug_bounds("Instellingen");
+            place.is_some_and(|place| place.left() > px(260.))
+        };
+        click(cx, "gebruikersmenu");
+        let in_menu = near(cx);
+        click(cx, "gebruikersmenu");
+        (in_sidebar, in_menu)
+    };
+    assert_eq!(places(cx), (false, true));
+    click(cx, "Instellingen");
+    assert!(is_there(cx, summary));
+    click(cx, "sectie Menu");
+    click(cx, "in de linker navigatiekolom");
+    assert_eq!(places(cx), (true, false));
+    click(cx, "allebei");
+    assert_eq!(places(cx), (true, true));
+    click(cx, "in het gebruikersmenu rechtsboven");
+    assert_eq!(places(cx), (false, true));
+}
+
+/// What goes to Portflow never has "Student 3" in it (spec 033, F7).
+#[gpui::test]
+fn sends_the_real_names_while_they_are_hidden(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let portflow = with_feedback();
+    let (_, cx) = open_with(data.path(), true, portflow.clone(), cx);
+    heighten(cx);
+    let names = own_database(data.path()).for_window().unwrap();
+    names.hide(true).unwrap();
+    let hidden = names.shown("Sem Bakker");
+    assert!(hidden.starts_with("Student "));
+    click(cx, "gebruikersmenu");
+    click(cx, "Namen verbergen");
+    click(cx, "Feedback");
+    click(cx, "feedbackverzoek Pitch");
+    write_in_field_above(cx, "Kopiëren algemeen", &format!("Vraag het {hidden}"));
+    click(cx, "Versturen naar Portflow…");
+    click(cx, "Versturen");
+    let sent = portflow.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].contains("Vraag het Sem Bakker"), "{sent:?}");
+}
+
+#[gpui::test]
+fn a_review_has_the_real_names_too(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (portflow, _, cx) = ready_to_send(data.path(), cx);
+    click(cx, "gebruikersmenu");
+    click(cx, "Namen verbergen");
+    // The page starts again.
+    cx.run_until_parked();
+    click(cx, "niveau BD 2");
+    write_in_field_above(cx, "Kopiëren BD", "Samen met Student 1");
+    click(cx, DRAFT);
+    click(cx, "overschrijven BD");
+    click(cx, "Versturen als concept");
+    let sent = sent(&portflow);
+    let saved = sent.iter().find(|sent| sent.starts_with("save")).unwrap();
+    assert!(!saved.contains("Student 1"), "{saved}");
+    assert!(saved.contains("Samen met"), "{saved}");
 }

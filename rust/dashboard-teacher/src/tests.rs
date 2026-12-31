@@ -67,6 +67,9 @@ impl PortflowAccount for FakePortflow {
     fn own_name(&self, _: &Token, _: &str) -> Option<String> {
         Some("Anna Bakker".into())
     }
+    fn own_picture(&self, _: &Token, _: &str) -> Option<(String, Vec<u8>)> {
+        None
+    }
     fn ownership(&self, _: &Token, _: &str) -> Ownership {
         Ownership::Own
     }
@@ -373,13 +376,17 @@ fn open_with<'a>(
 fn show(dashboard: Dashboard, cx: &mut TestAppContext) -> &mut VisualTestContext {
     cx.update(|cx| dashboard.open(cx));
     cx.run_until_parked();
-    let window = cx.windows()[0];
+    // A test that starts again has an older window too.
+    let window = *cx.windows().last().unwrap();
     let cx = VisualTestContext::from_window(window, cx).into_mut();
     cx.run_until_parked();
     cx
 }
 
 fn click(cx: &mut VisualTestContext, button: &'static str) {
+    if button == "Instellingen" && !is_there(cx, button) {
+        click(cx, "gebruikersmenu");
+    }
     let place = cx
         .debug_bounds(button)
         .unwrap_or_else(|| panic!("no button {button}"));
@@ -637,11 +644,11 @@ fn remembers_the_choices_in_the_overview(cx: &mut TestAppContext) {
     assert_eq!(shown(cx).len(), 3);
 
     assert!(cx.debug_bounds("sorteer Coach").is_none());
-    click(cx, "Kolommen");
+    click(cx, "kolommen kiezen");
     click(cx, "kolom Coach");
     assert!(cx.debug_bounds("sorteer Coach").is_some());
     assert!(own.column_choices(StudentTable::Overview)["coach"]);
-    click(cx, "Kolommen");
+    click(cx, "kolommen kiezen");
     click(cx, "1 evaluatie");
     assert_eq!(own.colours_off(), ["n1"]);
     click(cx, "1 evaluatie");
@@ -958,6 +965,7 @@ fn changes_students_in_the_list(cx: &mut TestAppContext) {
     cx.simulate_resize(size(px(2200.), px(900.)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("guildmaster BE Sem Bakker").is_none());
+    click(cx, "Filters");
     click(cx, "beheer guild");
     click(cx, "+ Gilde toevoegen");
     click(cx, "Open-ICT-gildes toevoegen");
@@ -997,11 +1005,29 @@ fn edits_and_hides_a_student(cx: &mut TestAppContext) {
     click(cx, "Student verbergen");
     click(cx, "Verbergen");
     assert!(cx.debug_bounds("open Sem Bakker").is_none());
+    click(cx, "Filters");
     click(cx, "wie");
     click(cx, "Studenten die ik heb verborgen");
     click(cx, "open Sem Bakker");
     click(cx, "Weer tonen");
     assert!(cx.debug_bounds("open Sem Bakker").is_none());
+}
+
+#[gpui::test]
+fn folded_filters_leave_only_the_first_line(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    widen(cx);
+    click(cx, "Beheer");
+    click(cx, "Studenten");
+    let button = cx.debug_bounds("Filters").unwrap().origin;
+    let folded = ["wie", "+ Student toevoegen", "beheer guild", "groeperen"];
+    assert!(folded.iter().all(|name| !is_there(cx, name)));
+    click(cx, "Filters");
+    all_there(cx, &folded);
+    assert_eq!(cx.debug_bounds("Filters").unwrap().origin, button);
+    click(cx, "Overzicht");
+    assert!(is_there(cx, "wie") && !is_there(cx, "+ Student toevoegen"));
 }
 
 #[gpui::test]
@@ -1016,6 +1042,7 @@ fn adds_a_student_from_the_overview(cx: &mut TestAppContext) {
             .len()
     };
     heighten(cx);
+    click(cx, "Filters");
     click(cx, "+ Student toevoegen");
     click(cx, "Handmatig invoeren");
     click(cx, "Opslaan");
@@ -1036,7 +1063,7 @@ fn becomes_coach_from_the_overview(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
     let (_, cx) = open(data.path(), true, cx);
     click(cx, "Filters");
-    click(cx, "Kolommen");
+    click(cx, "kolommen kiezen");
     click(cx, "kolom Coach");
     click(cx, "Filters");
     click(cx, "Filters");
@@ -1089,6 +1116,7 @@ fn makes_a_choice_column_and_fills_it_in(cx: &mut TestAppContext) {
     click(cx, "Opslaan");
 
     click(cx, "Studenten");
+    click(cx, "Filters");
     click(cx, "beheer custom:1");
     click(cx, "code voor Werkplek");
     cx.simulate_input("Thuis");
@@ -1112,7 +1140,6 @@ fn makes_a_choice_column_and_fills_it_in(cx: &mut TestAppContext) {
     click(cx, "Thuis");
     let filled = details(data.path(), "Sem Bakker").custom;
     assert_eq!(filled.len(), 1);
-    click(cx, "Filters");
     click(cx, "filter Werkplek");
     click(cx, "Thuis");
     assert!(cx.debug_bounds("open Sem Bakker").is_some());
@@ -1122,7 +1149,7 @@ fn makes_a_choice_column_and_fills_it_in(cx: &mut TestAppContext) {
     click(cx, "Groeperen: Werkplek");
     assert!(cx.debug_bounds("groep Thuis").is_some());
 
-    click(cx, "Kolommen");
+    click(cx, "kolommen kiezen");
     click(cx, "kolom WP");
     assert!(cx.debug_bounds("vul WP Sem Bakker").is_none());
 }
@@ -1209,6 +1236,7 @@ fn changes_the_choices_of_the_standard_lists(cx: &mut TestAppContext) {
     click(cx, "Studenten");
     click(cx, "squadrole Sem Bakker");
     click(cx, "SM");
+    click(cx, "Filters");
     click(cx, "beheer squadrole");
     click(cx, "Bewerken PO");
     click(cx, "kort, staat in de tabel");
@@ -1307,6 +1335,7 @@ fn chooses_students_from_portflow(cx: &mut TestAppContext) {
     let portflow = Arc::new(FakePortflow::default());
     let (_, cx) = open_with(data.path(), true, portflow.clone(), cx);
     *portflow.others.lock().unwrap() = vec![(104, "Eva Kok"), (105, "Tim Vos"), (106, "Bo Vos")];
+    click(cx, "Filters");
     click(cx, "+ Student toevoegen");
     click(cx, "Uit Portflow kiezen");
     assert!(cx.debug_bounds("Eva Kok").is_some());
@@ -1350,6 +1379,7 @@ fn a_new_student_is_linked_right_away(cx: &mut TestAppContext) {
     let (_, cx) = open_with(data.path(), true, portflow.clone(), cx);
     *portflow.others.lock().unwrap() = vec![(104, "Eva Kok")];
     heighten(cx);
+    click(cx, "Filters");
     for name in ["eva kok", "Tim Vos"] {
         click(cx, "Overzicht");
         click(cx, "+ Student toevoegen");

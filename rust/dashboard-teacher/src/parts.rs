@@ -343,3 +343,32 @@ pub fn question_window(
         .child(dialog);
     deferred(anchored().position(Point::default()).child(shown)).with_priority(2)
 }
+
+/// The round of a choice.
+pub fn radio(is_chosen: bool) -> Div {
+    div()
+        .size(px(16.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .border_1()
+        .border_color(theme::text_muted())
+        .when(is_chosen, |round| {
+            round.child(div().size(px(8.)).rounded_full().bg(theme::primary()))
+        })
+}
+
+pub fn radio_line(label: &'static str, is_chosen: bool) -> Stateful<Div> {
+    div()
+        .id(label)
+        .debug_selector(|| label.into())
+        .py(px(5.))
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .cursor_pointer()
+        .child(radio(is_chosen))
+        .child(label)
+}

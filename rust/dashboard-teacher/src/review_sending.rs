@@ -4,7 +4,9 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use domain::{EvaluationPage, Field, InPortflow, LEF, PortflowReviews, SendSummary, SummaryRow};
+use domain::{
+    EvaluationPage, Field, InPortflow, LEF, PortflowReviews, SendSummary, ShownNames, SummaryRow,
+};
 use gpui::prelude::*;
 use gpui::{
     Context, Deferred, Div, Entity, EventEmitter, FontWeight, SharedString, Stateful, Task, Window,
@@ -25,6 +27,7 @@ pub struct ReviewSent;
 #[derive(Clone)]
 pub struct SendParts {
     pub sender: ReviewSender,
+    pub names: Arc<dyn ShownNames>,
     pub connection: Connection,
     pub fetcher: Fetcher,
 }
@@ -38,13 +41,14 @@ impl SendParts {
         fetcher: Fetcher,
     ) -> Self {
         let sender = ReviewSender {
-            store,
+            store: store.clone(),
             portflow,
             session: reader.session.clone(),
             skills: &LEF,
         };
         Self {
             sender,
+            names: store,
             connection,
             fetcher,
         }
@@ -180,7 +184,7 @@ impl ReviewSending {
     /// First what would happen (spec 074, F2).
     fn ask(&mut self, action: Action, cx: &mut Context<Self>) {
         self.form.update(cx, AssessmentForm::save);
-        let draft = self.form.read(cx).draft().clone();
+        let draft = self.parts.names.real_draft(self.form.read(cx).draft());
         let (sender, request) = (self.parts.sender.clone(), self.request.clone());
         let work = move || sender.summary(&request, &draft);
         let then = move |this: &mut Self, summary, _: &mut Context<Self>| match summary {
@@ -212,7 +216,7 @@ impl ReviewSending {
         else {
             return;
         };
-        let draft = self.form.read(cx).draft().clone();
+        let draft = self.parts.names.real_draft(self.form.read(cx).draft());
         let (sender, request) = (self.parts.sender.clone(), self.request.clone());
         let submits = action == Action::Submit;
         let work = move || sender.send(&request, &draft, &overwrite, submits);

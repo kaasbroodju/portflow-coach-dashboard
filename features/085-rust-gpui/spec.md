@@ -88,10 +88,10 @@ Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van
 
 | Spec | Python-tests | Vertaald naar | Nog niet, en waarom |
 |---|---|---|---|
-| 003 | `tests/test_portflow.py` | `rust/common/login`; de opslag van het token in `rust/local-repository` | `TestRoutes` met de schermen; `test_missing_playwright_…` vervalt, want Playwright verdwijnt; de twee tests over de profielfoto horen bij spec 060 (fase 5) |
+| 003 | `tests/test_portflow.py` | `rust/common/login`; de opslag van het token in `rust/local-repository` | `TestRoutes` met de schermen; `test_missing_playwright_…` vervalt, want Playwright verdwijnt; de twee tests over de profielfoto staan hieronder, bij 060 |
 | 045 | `tests/test_browsers.py`, het kiezen en besturen van de inlogbrowser | `rust/common/login` | De tests over de dashboardbrowser vervallen (open vraag 1) |
 | 074 (F9–F12) | `tests/test_naar_portflow.py`: `LoginWindowTest` en `ConnectionTest` | `rust/common/login` | Openen en indienen (F1–F9) staan hieronder bij 073, 074 |
-| 001 (F6, F7, F10–F12, F18, F22), 083 (F3), 059 (F1), 046 (F1, F11) | `tests/test_progress.py` en de delen over de regels in `test_own_period.py`, `test_self_assessment.py` en `test_submitted_to.py` | `rust/common/domain` | De weergave met peilmomenten (044) volgt in fase 5, de berekening van *semester behaald* (054) in fase 6 |
+| 001 (F6, F7, F10–F12, F18, F22), 083 (F3), 059 (F1), 046 (F1, F11) | `tests/test_progress.py` en de delen over de regels in `test_own_period.py`, `test_self_assessment.py` en `test_submitted_to.py` | `rust/common/domain` | De weergave met peilmomenten (044) staat hieronder; de berekening van *semester behaald* (054) in fase 6 |
 | 005, 041, 046 (F10, F11), 047 | `tests/test_fetch.py`, `test_faster_refresh.py`, `test_waiting_skills.py`, `TestFetchStatus` en `TestFetchReviewers` in `test_submitted_to.py`, `TestVisibleFetch` in `test_simple_start.py` | Antwoorden van Portflow lezen: `rust/remote-repository`; opslaan: `rust/local-repository`; de ronde zelf: `rust/common/sync` | Alles over de pagina's volgt met de schermen |
 | 015 (F1, F2, F4), 019 (F1–F3, F11, F14) | `tests/test_portflow_link.py`: `TestAutoLink` en het koppelen bij verversen; `test_simple_start.py`: `TestFirstStart`, `TestNewShares` | `rust/local-repository`, `rust/common/sync` en `rust/dashboard-teacher` | Zelf koppelen staat hieronder, bij 004 en 015 |
 | 063 (F7–F11) | `tests/test_events.py`: `TestAutoRefreshDue` | `rust/common/sync`; de keuze van de studenten en de instelling in `rust/dashboard-teacher` | Berichten naar de browser (F1–F6) vervallen, want het venster tekent zichzelf opnieuw |
@@ -103,12 +103,16 @@ Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van
 | 004 (F3–F12), 015 (F5), 011 (Notities), 017 (F4) | `tests/test_student_intake.py`; `test_portflow_link.py`: `TestManualLink` | Regels: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher`; het tekstvak met meer regels: `rust/common/ui` | `test_after_excel_import`: de Excel-import is uitgesteld |
 | 024 (zonder E1), 026, 049 (F1), 072 (zonder de pagina's Evaluaties en Aanwezigheid), 001 (F8), 022 (F2), 027 (Kolommen, Keuzelijsten) | `tests/test_columns_choices.py`, `test_custom_in_edit.py`, `test_tribe.py` | Regels: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | `TestExcelImport`: de Excel-import is uitgesteld; `test_migration_of_text_values`: dat is van vóór versie 0.9.0; `test_reset_refills_standard`: volgt met Alles verwijderen (014, fase 6) |
 | 030, 052, 032, 059 (F2–F5), 041 (F10), 083 (F3, F5) | `tests/test_to_review.py`, `test_colleague_requests.py`, `test_student_page.py`, `test_self_assessment.py` | Regels: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Zie *Evaluaties: wat nog niet over is* |
-| 037 (zonder F5, F9, F10) | `tests/test_evaluation_panel.py`; `test_general_texts.py`: `TestParsing`, `TestFetchRound`, `TestPanel` | Veilige opmaak en het gesprek per verzoek: `rust/common/domain`; het ophalen: `rust/common/sync` en `rust/remote-repository`; opslag: `rust/local-repository`; het venster: `rust/common/ui` en `rust/dashboard-teacher` | `test_evidence_dot_…` volgt met de bewijsstukken (034); `TestAdvice` met het AI-overzicht (040, fase 4); namen verbergen (033) in fase 5 |
-| 034, 035, 036, 038, 043 | `tests/test_evidence.py`, `test_feedback.py`, `test_evidence_detail.py`, `test_evidence_files.py`; `test_evaluation_panel.py`: `test_evidence_dot_…` | Regels en teksten: `rust/common/domain`; ophalen: `rust/common/sync` en `rust/remote-repository`; opslag en bestanden: `rust/local-repository`; pdf en afbeelding: `rust/common/ui`; het venster: `rust/dashboard-teacher` | `Range` en andere vragen van de browser vervallen; namen verbergen (033) in fase 5; de AI (040) in fase 4 |
+| 037 (zonder F5, F9, F10) | `tests/test_evaluation_panel.py`; `test_general_texts.py`: `TestParsing`, `TestFetchRound`, `TestPanel` | Veilige opmaak en het gesprek per verzoek: `rust/common/domain`; het ophalen: `rust/common/sync` en `rust/remote-repository`; opslag: `rust/local-repository`; het venster: `rust/common/ui` en `rust/dashboard-teacher` | `test_evidence_dot_…` volgt met de bewijsstukken (034); `TestAdvice` staat bij het AI-overzicht (040), namen verbergen bij 033 |
+| 034, 035, 036, 038, 043 | `tests/test_evidence.py`, `test_feedback.py`, `test_evidence_detail.py`, `test_evidence_files.py`; `test_evaluation_panel.py`: `test_evidence_dot_…` | Regels en teksten: `rust/common/domain`; ophalen: `rust/common/sync` en `rust/remote-repository`; opslag en bestanden: `rust/local-repository`; pdf en afbeelding: `rust/common/ui`; het venster: `rust/dashboard-teacher` | `Range` en andere vragen van de browser vervallen; namen verbergen staat bij 033, de AI bij 040 |
 | 055 (zonder het AI-overzicht), 078, 039 (F1, F5, F6), 073 (F0), 037 (F9) | `tests/test_evaluation_page.py`, `test_evaluation_split.py`; `test_general_texts.py`: `TestEvaluationPage` | LEF-teksten, vermeldingen en het concept: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Het AI-overzicht staat hieronder, bij 040 |
 | 073, 074 | `tests/test_portflow_send.py`; `test_naar_portflow.py`: `SummaryTest` en wat van `LoginWindowTest` en `ConnectionTest` over het openen gaat | Wat er verstuurd wordt en de samenvatting: `rust/common/domain`; versturen: `rust/common/sync` en `rust/remote-repository`; openen in de inlogbrowser: `rust/common/login`; het venster: `rust/dashboard-teacher` | Experiment E1 (074), een testlink voor één gebruiker, vervalt |
-| 080 | `tests/test_feedback_requests.py` | Regels, lijst en pagina: `rust/common/domain`; ophalen, versturen en afronden: `rust/common/sync` en `rust/remote-repository`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Namen verbergen (F10) volgt met 033 in fase 5; een pagina zonder JavaScript (F11) vervalt |
+| 080 | `tests/test_feedback_requests.py` | Regels, lijst en pagina: `rust/common/domain`; ophalen, versturen en afronden: `rust/common/sync` en `rust/remote-repository`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Namen verbergen (F10) staat bij 033; een pagina zonder JavaScript (F11) vervalt |
 | 040 (zonder Claude: F13–F17, F22), 042, 050, 064, 067, 070, 075, 037 (F10), 055 (F2) | `tests/test_ai_advice.py` (zonder `TestClaude` en `TestClaudeVisibility`), `test_ai_log.py`, `test_settings_ai_section.py`; `test_general_texts.py`: `TestAdvice` | De vraag, de opdracht, de vervangen namen, de voortgang en de instellingen: `rust/common/domain`; het gesprek met Ollama, teksten uit bestanden en het werk op de achtergrond: `rust/dashboard-teacher/ollama-agent`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Claude wacht op open vraag 4; `test_reset_…` volgt met Alles verwijderen (014, fase 6) |
+| 029, 044, 046 (F9), 051, 053, 056, 057, 065, 066, 068, 082 | `tests/test_timeline.py`, `test_colour_scheme.py`, `test_settings_sections.py`, `test_workload.py`, `test_table_columns.py`, `test_evaluations_layout.py`, `test_parts_order.py` | Grafieken, werkvoorraad, indeling en kleuren: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Tests over formulieren, adressen en de pagina zonder JavaScript vervallen; de groep Onderhoud in Instellingen (053) volgt in fase 6 |
+| 084 | `tests/test_my_assessments.py` | Regels en het stroomdiagram: `rust/common/domain`; het ophalen van weigeringen: `rust/common/sync` en `rust/remote-repository`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | – |
+| 033, 080 (F10) | `tests/test_hide_names.py` | Namen vervangen: `rust/common/domain`; verbergen in alles wat het venster leest: `rust/local-repository`; het venster: `rust/dashboard-teacher` | De tests over HTML vervallen |
+| 060, 061, 069 | `tests/test_sidebar_collapse.py`, `test_settings_place.py`; `test_portflow.py`: de tests over de profielfoto | De foto: `rust/common/login` en `rust/remote-repository`; de keuzes: `rust/common/domain`; het venster: `rust/dashboard-teacher` | Uitklappen met Tab (061, F4): de menu-items zijn niet met het toetsenbord te kiezen. `test_reset_brings_back_the_default` volgt met Alles verwijderen (014, fase 6) |
 
 #### Studenten: wat nog niet over is
 
@@ -121,19 +125,17 @@ Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van
 
 | Onderdeel | Fase |
 |---|---|
-| De voortgangstabel, de weekgrafiek en andere onderdelen op *Evaluaties* (029, 056, 057, 065, 068), soorten in de legenda uitzetten (051) | 5 |
 | Notities (058) en exporteren (054) op de studentpagina | 6 |
 
 #### Overzicht: wat nog niet over is
 
 | Onderdeel | Fase |
 |---|---|
-| Andere kleurschema's (044, 046 F9), kolomvolgorde (068, 082), blokken kiezen (066), namen verbergen (033), zijbalk inklappen (061), het gebruikersmenu (069) | 5 |
 | Potlood voor notities (058) | 6 |
 
-De zijbalk toont alleen pagina's die er al zijn. *Instellingen* staat daar zolang het gebruikersmenu er niet is.
+De zijbalk toont alleen pagina's die er al zijn.
 
-De Rust-app opent databases vanaf versie 0.9.0, de eerste release. Een eigen kolom Tribe wordt één keer overgenomen (072, F5). Een andere eenmalige omzetting van de Python-app volgt met haar spec: één lijst met kolommen (082); die van de AI-opdracht (067, 075) is er al.
+De Rust-app opent databases vanaf versie 0.9.0, de eerste release. Een eigen kolom Tribe wordt één keer overgenomen (072, F5). Ook de omzettingen van de AI-opdracht (067, 075) en van de kolommen naar één lijst (082) zijn er.
 
 Nieuw, want niet gevonden in de Python-tests: het token volgt geen doorverwijzing en is niet zichtbaar in foutmeldingen (F6, `rust/remote-repository` en `rust/common/domain`).
 
@@ -179,7 +181,7 @@ De Rust-code staat in deze repository in een eigen map `rust/`, met daarin een e
 | `tungstenite` | Browsers besturen: Chrome en Edge via het Chrome DevTools Protocol (vervangt Playwright), Firefox via WebDriver BiDi zoals nu |
 | `serde_json` | JSON |
 | `jiff` | Tijdzones en datums; de standaardbibliotheek van Rust kent alleen de klok |
-| `base64` | De vervaltijd uit het token lezen |
+| `base64` | De vervaltijd uit het token lezen, en de profielfoto bewaren |
 | `unicode-normalization` | Namen van doelen en personen vergelijken zonder accenten; de standaardbibliotheek kan dat niet |
 | `unicode-segmentation` | In een tekstveld per zichtbaar teken bewegen en wissen, ook bij accenten en emoji; GPUI gebruikt hem zelf ook |
 | `async-channel` | Het venster laten weten dat de verbinding veranderd is; GPUI gebruikt hem zelf ook |
@@ -268,3 +270,10 @@ Beantwoord op 2026-12-31: vaste tien vaardigheden, eerst samenvoegen met upstrea
 - 2026-12-31 – het AI-overzicht met Ollama (040, 042, 050, 064, 067, 070, 075): het tabblad op de evaluatiepagina met modelkeuze, voortgang, stoppen en vervolgvragen; de sectie in Instellingen; de pagina *AI-overzicht instellen* met de vier stappen, de opdracht en het logboek. Bekeken op een virtueel scherm met een nagemaakte Ollama; **nog niet met een echt model**. Het werkgeheugen uitlezen is alleen op Linux gecontroleerd
 - 2026-12-31 – verschillen met de Python-app bij het AI-overzicht: Claude is er niet (open vraag 4); een overzicht dat Claude eerder maakte, blijft leesbaar, maar je kunt er geen vraag over stellen. Past het materiaal niet, dan vallen eerst de afbeeldingen weg en pas daarna de inhoud van bewijsstukken. Stopt Ollama midden in een antwoord, dan is dat een fout en geen half overzicht. In het logboek heet het onderwerp *Overzicht* in plaats van *Advies*. De keuzes bij *De laptop ontlasten* bewaren meteen, met vaste keuzes voor de wachttijd (5 tot 60 minuten)
 - 2026-12-31 – fase 4 is gebouwd, op Claude na
+- 2026-12-31 – fase 5: de onderdelen van Overzicht en Evaluaties met hun grafieken, de kleurschema's, kolommen en volgorde, en Instellingen in secties die open- en dichtklappen (029, 044, 046 F9, 051, 053, 056, 057, 065, 066, 068, 082). Bekeken op een virtueel scherm met verzonnen gegevens; **nog niet door de gebruiker**
+- 2026-12-31 – verschillen met de Python-app bij die onderdelen: keuzes in Instellingen bewaren meteen, zonder knop Opslaan en "✓ Opgeslagen"; eigen kleuren kies je uit een palet, omdat GPUI geen kleurkiezer heeft; *Inloggen bij Portflow*, *Automatisch verversen* en *Feedbackverzoeken* zijn eigen secties
+- 2026-12-31 – *Mijn beoordelingen* (084), met het stroomdiagram en de statistieken. De eerste ronde na deze versie zoekt per geweigerd verzoek op wie het weigerde. **Dat is nog niet met de echte Portflow geprobeerd**
+- 2026-12-31 – namen verbergen (033): alles wat het venster uit de database leest, gaat langs één plek die de namen vervangt; de ophaalronde, het versturen en de AI werken met de echte namen. Wat je typt terwijl de namen verborgen zijn, wordt met de echte naam bewaard en verstuurd ("Student 3" wordt weer de naam). Verschillen met de Python-app: ook een beoordelaar die niet in de lijst met coaches en gildemeesters staat, krijgt een nummer; wie al een nummer heeft, houdt het zolang de namen verborgen zijn. Net als daar blijven namen zichtbaar in bestanden (pdf, afbeelding), losse voornamen en namen van studenten bij *Uit Portflow kiezen* die nog niet in het dashboard staan
+- 2026-12-31 – het gebruikersmenu met de profielfoto (060), de zijbalk die inklapt (061) en de plek van *Instellingen* (069). *Instellingen* staat nu standaard in het menu achter de avatar. De profielfoto is **nog niet met de echte Portflow geprobeerd**
+- 2026-12-31 – hersteld: ingeklapte filters verbergen nu ook de knop "+ Student toevoegen", en bij Studenten de beheerbalk, "wie" en de pennetjes (028, F1, F2 en F7)
+- 2026-12-31 – fase 5 is gebouwd

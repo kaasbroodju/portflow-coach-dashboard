@@ -279,6 +279,9 @@ impl TableView {
 
     /// Spec 022, F2.
     pub(super) fn pencil(&self, column: Column, cx: &Context<Self>) -> Option<Stateful<Div>> {
+        if self.is_compact {
+            return None;
+        }
         let hint = match column {
             Column::Semester => "Naar Semesters",
             Column::SquadFull => "Naar Projecten",

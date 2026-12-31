@@ -24,7 +24,7 @@ const LONGEST: usize = 300;
 impl AiStore for Database {
     fn ai_request(&self, request: i64) -> Result<Option<AiRequest>, StoreError> {
         let user = self.setting(USER_NAME);
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         let sql = "SELECT s.id, s.name FROM evaluations e JOIN students s ON s.id = e.student_id
                    WHERE e.review_request_id = ?1 LIMIT 1";
@@ -59,7 +59,7 @@ impl AiStore for Database {
     }
 
     fn overview(&self, request: i64) -> Result<Option<SavedOverview>, StoreError> {
-        let db = self.connection();
+        let db = self.shown_connection();
         let sql = "SELECT model, service, created_at, seconds, advice, counts, prompt,
                           conversation, names, judgment
                    FROM ai_advice WHERE review_request_id = ?1";
@@ -171,7 +171,7 @@ impl AiStore for Database {
 
     fn log_lines(&self) -> Result<Vec<LoggedLine>, StoreError> {
         let sql = "SELECT at, topic, ok, text, detail, times FROM ai_log ORDER BY id DESC";
-        Ok(all(&self.connection(), sql, |row| {
+        Ok(all(&self.shown_connection(), sql, |row| {
             Ok(LoggedLine {
                 at: row.get(0)?,
                 topic: row.get(1)?,

@@ -2,9 +2,10 @@
 //! completes the request without an answer (spec 080, F6-F8).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::time::Duration;
 
-use domain::{FeedbackPage, GENERAL, ShownGoal, level_text};
+use domain::{FeedbackPage, FeedbackStore, GENERAL, ShownGoal, ShownNames, level_text};
 use gpui::prelude::*;
 use gpui::{
     ClipboardItem, Context, Deferred, Div, Entity, EventEmitter, FontWeight, SharedString,
@@ -29,6 +30,9 @@ pub struct Answered;
 #[derive(Clone)]
 pub struct DeskParts {
     pub desk: FeedbackDesk,
+    /// What the window shows, apart from what the desk sends.
+    pub store: Arc<dyn FeedbackStore>,
+    pub names: Arc<dyn ShownNames>,
     pub connection: Connection,
 }
 
@@ -143,7 +147,7 @@ impl AnswerForm {
         if self.saving.take().is_none() {
             return;
         }
-        let store = &self.parts.desk.store;
+        let store = &self.parts.store;
         match store.save_feedback_draft(self.request.id, &self.draft) {
             Ok(()) => {
                 self.status = Some("Concept bewaard");
@@ -191,7 +195,10 @@ impl AnswerForm {
         let Some(action) = self.question.take() else {
             return;
         };
-        let (desk, id, draft) = (self.parts.desk.clone(), self.request.id, self.draft.clone());
+        let (desk, id) = (self.parts.desk.clone(), self.request.id);
+        let draft = self.draft.iter();
+        let draft = draft.map(|(part, text)| (part.clone(), self.parts.names.real(text)));
+        let draft = draft.collect();
         let working = cx.background_spawn(async move {
             match action {
                 Action::Send => desk.answer(id, &draft),

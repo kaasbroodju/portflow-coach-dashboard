@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use domain::{
     Assessor, Category, ListItem, ListKind, MemberDetails, OverviewStore, Period, Role, Settings,
-    Skill, Staff, StaffMember, StaffStore, StoreError, normalize_name, open_ict,
+    ShownNames, Skill, Staff, StaffMember, StaffStore, StoreError, normalize_name, open_ict,
     open_ict_guild_masters,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -18,7 +18,7 @@ impl StaffStore for Database {
     fn staff(&self, skills: &[Skill], period: Period) -> Result<Staff, StoreError> {
         let counted = counted(&self.overview(skills, period)?);
         let user = self.user();
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         let mut members = members(&db)?;
         let excluded: HashSet<String> =
@@ -87,15 +87,20 @@ impl StaffStore for Database {
     }
 
     fn save_member(&self, id: i64, details: &MemberDetails) -> Result<(), StoreError> {
+        let name = self.real(&details.name());
+        let mut parts = (details.first_name.as_str(), details.last_name.as_str());
+        if name != details.name() {
+            // Of a student who is in this list too, while the names are hidden.
+            parts = name.split_once(' ').unwrap_or((&name, ""));
+        }
         let mut connection = self.connection();
         let db = connection.transaction()?;
         let Some(old) = name_of(&db, id)? else {
             return Err("this person is no longer in the list".into());
         };
-        let name = details.name();
         db.execute(
             "UPDATE staff SET name = ?1, first_name = ?2, last_name = ?3 WHERE id = ?4",
-            params![name, details.first_name, details.last_name, id],
+            params![name, parts.0, parts.1, id],
         )?;
         count_again(&db, &old)?;
         count_again(&db, &name)?;

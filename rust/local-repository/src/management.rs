@@ -11,7 +11,7 @@ use crate::database::all;
 
 impl ManagementStore for Database {
     fn lists(&self) -> Result<Lists, StoreError> {
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         // One transaction, so that a fetch round cannot change anything halfway.
         let db = connection.transaction()?;
         Ok(Lists {

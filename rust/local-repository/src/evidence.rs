@@ -16,7 +16,7 @@ impl EvidenceStore for Database {
     }
 
     fn evidence(&self, student: i64) -> Result<StudentEvidence, StoreError> {
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         Ok(evidence(&db, student)?)
     }

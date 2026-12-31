@@ -21,7 +21,7 @@ pub(crate) const LISTS: [(&str, ChoiceListKind, &str); 3] = [
 
 impl ColumnStore for Database {
     fn own_columns(&self) -> Result<Vec<ListedColumn>, StoreError> {
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         let students = "SELECT column_id, COUNT(*) FROM custom_values GROUP BY column_id";
         let students = all(&db, students, |row| {
@@ -87,7 +87,7 @@ impl ColumnStore for Database {
     }
 
     fn choice_lists(&self) -> Result<Vec<ChoiceList>, StoreError> {
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         let mut choices: HashMap<i64, Vec<ListedChoice>> = HashMap::new();
         let listed = all(

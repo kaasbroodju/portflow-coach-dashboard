@@ -63,6 +63,8 @@ pub enum Ownership {
 pub trait PortflowAccount: Send + Sync {
     fn check_token(&self, token: &Token) -> TokenCheck;
     fn own_name(&self, token: &Token, portfolio_id: &str) -> Option<String>;
+    /// The type and the bytes of the profile picture, if there is one that can be used.
+    fn own_picture(&self, token: &Token, portfolio_id: &str) -> Option<(String, Vec<u8>)>;
     fn ownership(&self, token: &Token, portfolio_id: &str) -> Ownership;
 }
 

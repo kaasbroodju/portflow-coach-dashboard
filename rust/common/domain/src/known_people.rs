@@ -5,8 +5,9 @@
 mod tests;
 
 use std::cmp::Reverse;
+use std::collections::HashMap;
 
-use crate::{Roles, name_key};
+use crate::{Draft, DraftSkill, Roles, StoreError, name_key};
 
 /// A name, and what stands for it.
 pub type NameReplacements = Vec<(String, String)>;
@@ -43,6 +44,15 @@ impl KnownPeople {
             }
         }
         numbers
+    }
+
+    /// Whoever has a number keeps it, so that a text with "Student 5" stays about the same person.
+    pub fn number_new_ones(&self, numbers: &mut NameReplacements) {
+        for (name, _) in self.numbers() {
+            if numbers.iter().all(|(known, _)| *known != name) {
+                numbers.push((name, format!("Student {}", numbers.len() + 1)));
+            }
+        }
     }
 
     /// For the AI: the student of the request is "Student", others are "Coach 1",
@@ -83,24 +93,45 @@ impl KnownPeople {
     }
 }
 
+/// Hides the names of students in the window (spec 033). Only what is shown changes: whatever is
+/// stored or goes to Portflow has the real names.
+pub trait ShownNames: Send + Sync {
+    fn are_hidden(&self) -> bool;
+    fn hide(&self, on: bool) -> Result<(), StoreError>;
+    /// The text as the window may show it.
+    fn shown(&self, text: &str) -> String;
+    /// What the user typed, with the real names in it.
+    fn real(&self, text: &str) -> String;
+
+    fn real_draft(&self, draft: &Draft) -> Draft {
+        let skills = draft.skills.iter().map(|(code, part)| {
+            let part = DraftSkill {
+                level: part.level,
+                text: self.real(&part.text),
+            };
+            (code.clone(), part)
+        });
+        Draft {
+            general: self.real(&draft.general),
+            skills: skills.collect(),
+        }
+    }
+}
+
 /// Every whole name in the text, in any case, by what stands for it: "Bas" does not change
 /// "Basis".
 pub fn replace_names(text: &str, names: &NameReplacements) -> String {
-    let words = names.iter();
-    let words = words.map(|(name, stands_for)| Word::new(name, stands_for, true));
-    replaced(text, words.collect())
+    Replacer::new(names).replace(text)
 }
 
 /// Puts the names back. "Student" has to be exactly that, so that "de student" stays.
 pub fn restore_names(text: &str, names: &NameReplacements) -> String {
     let mut words: Vec<Word> = Vec::new();
     for (name, stands_for) in names {
-        let known = words
-            .iter_mut()
-            .find(|word| word.original == stands_for.as_str());
+        let known = words.iter_mut().find(|word| word.original == *stands_for);
         match known {
             // "Lotte Bakker" and not "Lotte", when both are "Student".
-            Some(word) if name.len() > word.other.len() => word.other = name,
+            Some(word) if name.len() > word.other.len() => word.other = name.clone(),
             Some(_) => {}
             None => {
                 let ignores_case = stands_for.contains(char::is_whitespace);
@@ -108,22 +139,22 @@ pub fn restore_names(text: &str, names: &NameReplacements) -> String {
             }
         }
     }
-    replaced(text, words)
+    Replacer::with(words).replace(text)
 }
 
-struct Word<'a> {
-    original: &'a str,
+struct Word {
+    original: String,
     letters: Vec<char>,
-    other: &'a str,
+    other: String,
     ignores_case: bool,
 }
 
-impl<'a> Word<'a> {
-    fn new(original: &'a str, other: &'a str, ignores_case: bool) -> Self {
+impl Word {
+    fn new(original: &str, other: &str, ignores_case: bool) -> Self {
         Self {
-            original,
             letters: letters(original, ignores_case).map(|(_, c)| c).collect(),
-            other,
+            original: original.into(),
+            other: other.into(),
             ignores_case,
         }
     }
@@ -162,32 +193,58 @@ fn in_word(letter: char) -> bool {
     letter.is_alphanumeric() || letter == '_'
 }
 
-fn replaced(text: &str, mut words: Vec<Word>) -> String {
-    words.retain(|word| !word.letters.is_empty());
-    // The longest first: "Anna Bakker" goes before "Anna".
-    words.sort_by_key(|word| Reverse(word.letters.len()));
-    let mut result = String::with_capacity(text.len());
-    let mut before = ' ';
-    let mut rest = text;
-    while let Some(letter) = rest.chars().next() {
-        let found = (!in_word(before))
-            .then(|| {
-                let mut words = words.iter();
-                words.find_map(|word| Some((word.length_at(rest)?, word.other)))
-            })
-            .flatten();
-        let length = match found {
-            Some((length, other)) => {
-                result += other;
-                length
-            }
-            None => {
-                result.push(letter);
-                letter.len_utf8()
-            }
-        };
-        before = rest[..length].chars().next_back().unwrap_or(letter);
-        rest = &rest[length..];
+/// Replaces names in many texts.
+#[derive(Default)]
+pub struct Replacer {
+    /// By their first letter in lower case, the longest first: "Anna Bakker" goes before "Anna".
+    words: HashMap<char, Vec<Word>>,
+}
+
+impl Replacer {
+    pub fn new(names: &NameReplacements) -> Self {
+        let words = names.iter();
+        let words = words.map(|(name, stands_for)| Word::new(name, stands_for, true));
+        Self::with(words.collect())
     }
-    result
+
+    fn with(mut words: Vec<Word>) -> Self {
+        words.sort_by_key(|word| Reverse(word.letters.len()));
+        let mut by_letter: HashMap<char, Vec<Word>> = HashMap::new();
+        for word in words {
+            if let Some(first) = word.original.chars().next() {
+                by_letter.entry(lower(first)).or_default().push(word);
+            }
+        }
+        Self { words: by_letter }
+    }
+
+    pub fn replace(&self, text: &str) -> String {
+        let mut result = String::with_capacity(text.len());
+        let mut before = ' ';
+        let mut rest = text;
+        while let Some(letter) = rest.chars().next() {
+            let words = self.words.get(&lower(letter));
+            let found = words.filter(|_| !in_word(before)).and_then(|words| {
+                let mut words = words.iter();
+                words.find_map(|word| Some((word.length_at(rest)?, &word.other)))
+            });
+            let length = match found {
+                Some((length, other)) => {
+                    result += other;
+                    length
+                }
+                None => {
+                    result.push(letter);
+                    letter.len_utf8()
+                }
+            };
+            before = rest[..length].chars().next_back().unwrap_or(letter);
+            rest = &rest[length..];
+        }
+        result
+    }
+}
+
+fn lower(letter: char) -> char {
+    letter.to_lowercase().next().unwrap_or(letter)
 }

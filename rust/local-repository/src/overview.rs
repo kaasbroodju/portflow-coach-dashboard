@@ -38,7 +38,7 @@ pub(crate) const EVALUATIONS: &str =
 impl OverviewStore for Database {
     fn overview(&self, skills: &[Skill], period: Period) -> Result<Overview, StoreError> {
         let user = self.setting(USER_NAME);
-        let mut connection = self.connection();
+        let mut connection = self.shown_connection();
         // One transaction, so that a fetch round cannot change anything halfway.
         let db = connection.transaction()?;
         let input = RulesInput::read(&db, user.clone())?;
