@@ -1,15 +1,15 @@
 //! The fields of one student (spec 011, F2, F3; spec 016, F4; spec 017, F2; spec 083, F1).
 
 use domain::{
-    Choice, KnownStudent, Person, StoreError, StudentChoices, StudentDetails, StudentDetailsStore,
-    StudentExtras,
+    Choice, ColumnKind, CustomColumn, KnownStudent, Person, StoreError, StudentChoices,
+    StudentDetails, StudentDetailsStore, StudentExtras,
 };
 use gpui::prelude::*;
-use gpui::{App, Context, Div, Entity, FontWeight, SharedString, div, px};
+use gpui::{App, Context, Div, Entity, SharedString, div, px};
 use ui::{Emphasis, Select, TextField, button, checkbox, theme};
 
 use super::StudentsPage;
-use crate::parts::{card, muted};
+use crate::parts::{card, heading, labelled, muted};
 
 /// What is known about a student who is already there.
 struct Existing {
@@ -26,6 +26,8 @@ pub(super) struct Form {
     number: Entity<TextField>,
     start: Entity<TextField>,
     end: Entity<TextField>,
+    /// For the user's own columns without a list, by the id of the column.
+    custom: Vec<(i64, Entity<TextField>)>,
     /// The texts in here are those of the start; the fields above have the current ones.
     details: StudentDetails,
     choices: StudentChoices,
@@ -58,20 +60,15 @@ fn names(people: &[Person]) -> impl Iterator<Item = (i64, String)> {
     people.iter().map(|person| (person.id, person.name.clone()))
 }
 
-fn labelled(label: &'static str, field: impl IntoElement) -> Div {
-    div()
-        .flex_1()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .items_start()
-        .gap(px(4.))
-        .child(div().font_weight(FontWeight::SEMIBOLD).child(label))
-        .child(field)
-}
-
 fn pair(first: Div, second: Div) -> Div {
     div().flex().gap(px(20.)).child(first).child(second)
+}
+
+fn set_custom(details: &mut StudentDetails, column: i64, value: String) {
+    match details.custom.iter_mut().find(|(id, _)| *id == column) {
+        Some((_, own)) => *own = value,
+        None => details.custom.push((column, value)),
+    }
 }
 
 impl Form {
@@ -132,7 +129,21 @@ impl Form {
             day.map(|day| day.strftime("%d-%m-%Y").to_string())
                 .unwrap_or_default()
         };
+        let own = |column: &CustomColumn| {
+            let mut values = details.custom.iter();
+            let value = values.find(|(id, _)| *id == column.id);
+            value.map(|(_, value)| value.clone()).unwrap_or_default()
+        };
+        let custom = choices.columns.iter().filter_map(|column| {
+            let hint = match column.details.kind {
+                ColumnKind::Percentage => "0 tot en met 100",
+                ColumnKind::Text => "vrije tekst",
+                ColumnKind::Choice => return None,
+            };
+            Some((column.id, field(hint, own(column))))
+        });
         Self {
+            custom: custom.collect(),
             name: field("voor- en achternaam", details.name.clone()),
             number: field(
                 "het OV-nummer, niet verplicht",
@@ -171,6 +182,9 @@ impl Form {
         };
         // A line without a guild does not count.
         details.guilds.retain(|(guild, _)| *guild != NO_GUILD);
+        for (column, field) in &self.custom {
+            set_custom(&mut details, *column, text(field));
+        }
         self.choices
             .check(self.id(), &details, &text(&self.start), &text(&self.end))
     }
@@ -301,7 +315,9 @@ impl Form {
                 labelled("Coach", coach),
             ))
             .child(self.guilds(cx))
-            .children(self.about())
+            .children(self.portflow())
+            .children(self.own_columns(cx))
+            .children(self.notes())
             .child(self.buttons(cx))
     }
 
@@ -367,24 +383,63 @@ impl Form {
         )
     }
 
-    /// What cannot be changed here: the link to Portflow and the notes.
-    fn about(&self) -> Option<Div> {
+    fn portflow(&self) -> Option<Div> {
         let student = self.student.as_ref()?;
-        let portflow = labelled("Portflow", muted(student.portflow.clone()));
-        let notes = (!student.notes.is_empty()).then(|| {
+        Some(labelled("Portflow", muted(student.portflow.clone())))
+    }
+
+    /// Spec 026, F1, F2.
+    fn own_columns(&self, cx: &mut Context<StudentsPage>) -> Option<Div> {
+        let fields = self.choices.columns.iter().map(|column| {
+            let id = column.id;
+            let mut texts = self.custom.iter();
+            let field = match texts.find(|(own, _)| *own == id) {
+                Some((_, field)) if column.details.kind == ColumnKind::Percentage => div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(div().w(px(150.)).child(field.clone()))
+                    .child("%")
+                    .into_any_element(),
+                Some((_, field)) => field.clone().into_any_element(),
+                None => {
+                    let mut values = self.details.custom.iter();
+                    let chosen = values.find(|(own, _)| *own == id);
+                    let chosen = chosen.and_then(|(_, value)| value.parse().ok());
+                    let set = move |details: &mut StudentDetails, item: Option<i64>| {
+                        let value = item.map(|item| item.to_string());
+                        set_custom(details, id, value.unwrap_or_default());
+                    };
+                    let options = options("–", with_description(&column.choices));
+                    let name = column.details.name.clone();
+                    self.select(name, options, chosen, cx, set)
+                        .into_any_element()
+                }
+            };
+            let description = &column.details.description;
+            labelled(column.details.name.clone(), field).when(!description.is_empty(), |field| {
+                field.child(muted(description.clone()))
+            })
+        });
+        let fields: Vec<Div> = fields.collect();
+        (!fields.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(14.))
+                .child(heading("Eigen kolommen"))
+                .children(fields)
+        })
+    }
+
+    fn notes(&self) -> Option<Div> {
+        let student = self.student.as_ref()?;
+        (!student.notes.is_empty()).then(|| {
             labelled(
                 "Notities (hier alleen te lezen)",
                 muted(student.notes.clone()),
             )
-        });
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(18.))
-                .child(portflow)
-                .children(notes),
-        )
+        })
     }
 
     fn duplicate_question(&self, cx: &mut Context<StudentsPage>) -> Option<Div> {

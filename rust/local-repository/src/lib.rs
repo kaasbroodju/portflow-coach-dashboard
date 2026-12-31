@@ -4,6 +4,7 @@ mod connection;
 mod database;
 mod management;
 mod overview;
+mod own_columns;
 mod staff;
 mod student_details;
 mod students;

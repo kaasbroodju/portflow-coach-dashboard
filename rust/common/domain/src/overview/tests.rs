@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use jiff::civil::date;
 
 use super::*;
-use crate::{Evaluation, Kind, LEF, Rules, Student};
+use crate::{ColumnDetails, ColumnKind, Evaluation, Kind, LEF, Rules, Student};
 
 const USER: &str = "Marieke Ploeg";
 
@@ -55,6 +55,20 @@ fn track(id: i64, code: &str, position: i64) -> Choice {
         code: code.into(),
         description: String::new(),
         position,
+    }
+}
+
+fn own_column(id: i64, code: &str, name: &str, kind: ColumnKind) -> CustomColumn {
+    let details = ColumnDetails {
+        code: code.into(),
+        name: name.into(),
+        description: String::new(),
+        kind,
+    };
+    CustomColumn {
+        id,
+        details,
+        choices: vec![],
     }
 }
 
@@ -143,12 +157,8 @@ fn overview() -> Overview {
         guilds: vec![security(), front_end()],
         squads: vec![stopped, horizon, compass],
         tracks: vec![open, internship],
-        custom_columns: vec![CustomColumn {
-            id: 3,
-            code: "AW".into(),
-            name: "Aanwezigheid".into(),
-            description: String::new(),
-        }],
+        tribes: vec![],
+        custom_columns: vec![own_column(3, "AW", "Aanwezigheid", ColumnKind::Percentage)],
     }
 }
 
@@ -241,28 +251,28 @@ fn the_choices_of_who() {
 #[test]
 fn the_other_filters_go_together() {
     let overview = overview();
-    let all = Filters::default();
+    let all = Filters::default;
     let semester = Some(3);
     assert_eq!(
-        names(&overview, Filters { semester, ..all }, ""),
+        names(&overview, Filters { semester, ..all() }, ""),
         ["anna", "Bram"]
     );
     let (squad, track, guild) = (Some(5), Some(8), Some(2));
-    assert_eq!(names(&overview, Filters { squad, ..all }, ""), ["anna"]);
-    assert_eq!(names(&overview, Filters { track, ..all }, ""), ["Çelik"]);
+    assert_eq!(names(&overview, Filters { squad, ..all() }, ""), ["anna"]);
+    assert_eq!(names(&overview, Filters { track, ..all() }, ""), ["Çelik"]);
     assert_eq!(
-        names(&overview, Filters { guild, ..all }, ""),
+        names(&overview, Filters { guild, ..all() }, ""),
         ["anna", "Fem"]
     );
     let both = Filters {
         semester,
         guild,
-        ..all
+        ..all()
     };
     assert_eq!(names(&overview, both, ""), ["anna"]);
     let with_signal = Filters {
         with_signal: true,
-        ..all
+        ..all()
     };
     let expected = overview
         .students
@@ -364,7 +374,7 @@ fn sorts_on_any_column() {
 fn numbers_in_an_own_column_sort_by_size() {
     let mut overview = overview();
     for (row, value) in overview.students.iter_mut().zip(["100", "9", "75"]) {
-        row.custom.insert(3, value.into());
+        row.custom.insert(3, CustomValue::Text(value.into()));
     }
     let sort = by(SortKey::Column(Column::Custom(3)));
     assert_eq!(sorted(&overview, sort), [2, 3, 1, 4, 5, 6]);
@@ -537,4 +547,129 @@ fn offers_to_become_guild_master_without_replacing_anyone() {
     overview.user = None;
     overview.own_guilds = vec![own];
     assert_eq!(overview.guild_master_offer(&overview.students[4]), None);
+}
+
+/// With a choice column "Werkplek": Bram is at the office, Daan at home. Anna and Bram are in the
+/// tribe of the user, Çelik in another one.
+fn with_choices() -> Overview {
+    let mut overview = overview();
+    let (home, office) = (track(21, "Thuis", 1), track(22, "Kantoor", 0));
+    let mut workplace = own_column(4, "WP", "Werkplek", ColumnKind::Choice);
+    workplace.choices = vec![office.clone(), home.clone()];
+    overview.custom_columns.push(workplace);
+    let mut north = track(31, "Noord", 1);
+    north.description = "Tribe Noord".into();
+    let south = track(32, "Zuid", 0);
+    let students = &mut overview.students;
+    students[1].custom.insert(4, CustomValue::Choice(office));
+    students[3].custom.insert(4, CustomValue::Choice(home));
+    students[0].tribe = Some(north.clone());
+    students[1].tribe = Some(north.clone());
+    students[2].tribe = Some(south.clone());
+    overview.tribes = vec![south, north];
+    overview
+}
+
+#[test]
+fn filters_and_groups_on_an_own_choice_column() {
+    let overview = with_choices();
+    let grouping = Some(Grouping::Custom(4));
+    let filters = Filters {
+        custom: [(4, 21)].into(),
+        grouping,
+        ..Filters::default()
+    };
+    assert_eq!(names(&overview, filters.clone(), ""), ["Daan"]);
+    let saved = filters.changed();
+    assert_eq!(saved["kolom4"], "21");
+    assert_eq!(saved["groep"], "kolom4");
+    assert_eq!(Filters::from_saved(&saved, &overview), filters);
+    let labels: Vec<_> = overview
+        .groupings()
+        .into_iter()
+        .map(|choice| choice.1)
+        .collect();
+    let expected = [
+        "Niet groeperen",
+        "Project",
+        "Tribe",
+        "Invulling",
+        "Semester",
+        "Gilde",
+        "Werkplek",
+    ];
+    assert_eq!(labels, expected);
+    let expected = [
+        ("Kantoor", 1),
+        ("Thuis", 1),
+        ("Niet ingevuld", 3),
+        ("Nog in te delen", 1),
+    ];
+    let expected = expected.map(|(title, count)| (title.to_string(), count));
+    assert_eq!(titles(&overview, Grouping::Custom(4)), expected);
+
+    // The column is gone.
+    let mut without = overview;
+    without.custom_columns.pop();
+    assert_eq!(filters.valid(&without), Filters::default());
+}
+
+#[test]
+fn filters_and_groups_on_tribe() {
+    let overview = with_choices();
+    let filters = Filters {
+        tribe: Some(32),
+        ..Filters::default()
+    };
+    assert_eq!(filters.changed()["tribe"], "32");
+    assert_eq!(names(&overview, filters, ""), ["Çelik"]);
+    let expected = [
+        ("Zuid", 1),
+        ("Noord", 2),
+        ("Zonder tribe", 2),
+        ("Nog in te delen", 1),
+    ];
+    let expected = expected.map(|(title, count)| (title.to_string(), count));
+    assert_eq!(titles(&overview, Grouping::Tribe), expected);
+    let none = HashMap::new();
+    let standard = overview.columns(StudentTable::Overview, &none);
+    assert!(!standard.contains(&Column::Tribe));
+    let all = overview.all_columns(StudentTable::Overview);
+    assert_eq!(all.last(), Some(&Column::Tribe));
+}
+
+#[test]
+fn everyone_in_the_tribe_of_the_user() {
+    let mut overview = with_choices();
+    let tribes = |overview: &Overview| {
+        let choices = overview.who_choices(StudentTable::Overview);
+        let coached = choices.iter().position(|choice| choice.0 == Who::Coached);
+        let tribes = choices.into_iter().enumerate().skip(coached.unwrap() + 1);
+        let tribes = tribes.take_while(|(_, (who, _))| matches!(who, Who::OwnTribe(_)));
+        tribes.map(|(_, choice)| choice).collect::<Vec<_>>()
+    };
+    let label = |text: &str| text.to_string();
+    let own = Who::OwnTribe(31);
+    let expected = [(own, label("Alle studenten in mijn tribe"))];
+    assert_eq!(tribes(&overview), expected);
+    let filters = Filters {
+        who: own,
+        ..Filters::default()
+    };
+    assert_eq!(names(&overview, filters.clone(), ""), ["anna", "Bram"]);
+    assert_eq!(Filters::from_saved(&filters.changed(), &overview), filters);
+
+    overview.students[2].coach = Some(person(USER));
+    let expected = [
+        (
+            Who::OwnTribe(32),
+            label("Alle studenten in mijn tribe Zuid"),
+        ),
+        (own, label("Alle studenten in mijn tribe Noord")),
+    ];
+    assert_eq!(tribes(&overview), expected);
+    for row in &mut overview.students {
+        row.tribe = None;
+    }
+    assert_eq!(tribes(&overview), []);
 }

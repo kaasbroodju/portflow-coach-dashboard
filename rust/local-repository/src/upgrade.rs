@@ -6,6 +6,8 @@
 use domain::{DEFAULT_GUILD_COLOUR, ListItem, ListKind, StoreError, open_ict};
 use rusqlite::{Connection, Transaction, params};
 
+use crate::own_columns::{LISTS, add_item, adopt_tribe_column};
+
 const SCHEMA: &str = include_str!("schema.sql");
 
 /// Columns that came after their table was first released.
@@ -44,34 +46,6 @@ CREATE TRIGGER IF NOT EXISTS staff_split_name AFTER INSERT ON staff WHEN NEW.fir
     WHERE id = NEW.id;
 END;";
 
-/// The choice lists every dashboard has, with the standard items of Open-ICT (spec 024, L5, L6).
-const LISTS: &[(&str, &[(&str, &str)])] = &[
-    (
-        "track",
-        &[
-            ("Open projecten", "Open Projecten (jaar 2)"),
-            (
-                "Open innovatieproject",
-                "Open Innovatieproject (semester 5, 6 of 7)",
-            ),
-            ("Stage", "Stage (semester 5, 6 of 7)"),
-            ("Minor", "Minor (semester 6)"),
-            ("Afstuderen", "Afstuderen (semester 8)"),
-            ("Duaal", "Duaal"),
-        ],
-    ),
-    (
-        "squad_role",
-        &[
-            ("PO", "product owner"),
-            ("SM", "scrum master"),
-            ("2ePO", "tweede product owner"),
-            ("2eSM", "tweede scrum master"),
-        ],
-    ),
-    ("tribe", &[]),
-];
-
 pub fn run(connection: &mut Connection) -> Result<(), StoreError> {
     let db = connection.transaction()?;
     if exists(
@@ -94,6 +68,7 @@ pub fn run(connection: &mut Connection) -> Result<(), StoreError> {
     add_lists(&db)?;
     once(&db, "track_duaal_added", add_duaal)?;
     once(&db, "guild_colors_lef", colour_guilds)?;
+    once(&db, "tribe_column_adopted", adopt_tribe_column)?;
     Ok(db.commit()?)
 }
 
@@ -118,19 +93,16 @@ fn once(
     Ok(())
 }
 
+/// The choice lists every dashboard has (spec 024, L5, L6).
 fn add_lists(db: &Transaction) -> rusqlite::Result<()> {
-    for (kind, items) in LISTS {
-        if exists(db, "SELECT 1 FROM choice_lists WHERE kind = ?1", kind)? {
+    for (key, kind, _) in LISTS {
+        if exists(db, "SELECT 1 FROM choice_lists WHERE kind = ?1", key)? {
             continue;
         }
-        db.execute("INSERT INTO choice_lists (kind) VALUES (?1)", params![kind])?;
+        db.execute("INSERT INTO choice_lists (kind) VALUES (?1)", params![key])?;
         let list = db.last_insert_rowid();
-        for (position, (code, description)) in (0_i64..).zip(items.iter()) {
-            db.execute(
-                "INSERT INTO choice_items (list_id, code, description, position)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![list, code, description, position],
-            )?;
+        for (code, description) in kind.standard() {
+            add_item(db, list, code, description)?;
         }
     }
     Ok(())

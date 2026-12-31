@@ -37,7 +37,7 @@ fn width(column: Column, table: StudentTable) -> (f32, bool) {
             (170., true)
         }
         Column::Track => (100., true),
-        Column::Custom(_) => (80., true),
+        Column::Custom(_) => (90., true),
     };
     (width + extra, grows)
 }
@@ -204,7 +204,7 @@ impl OverviewPage {
                     .on_click(cx.listener(|this, _, _, cx| {
                         let filters = Filters {
                             who: Who::Shared,
-                            ..this.filters
+                            ..this.filters.clone()
                         };
                         this.filter(filters, cx);
                     })),
@@ -242,15 +242,13 @@ impl OverviewPage {
                 _ => full.clone(),
             };
             let hint = match column {
-                Column::Custom(id) => {
-                    let mut custom = overview.custom_columns.iter();
-                    custom
-                        .find(|column| column.id == *id)
-                        .map_or(full, |column| match column.description.as_str() {
-                            "" => column.name.clone(),
-                            description => format!("{}: {description}", column.name),
-                        })
-                }
+                Column::Custom(id) => overview.custom_column(*id).map_or(full, |column| {
+                    let details = &column.details;
+                    match details.description.as_str() {
+                        "" => details.name.clone(),
+                        description => format!("{}: {description}", details.name),
+                    }
+                }),
                 _ => full,
             };
             let sort = self.sort_button(SortKey::Column(*column), title, hint, cx);
@@ -387,6 +385,9 @@ impl OverviewPage {
             let cell = column_cell(*column, self.table);
             if let Some(offer) = self.offer(place, row, *column, cx) {
                 return cell.flex().items_center().gap(px(4.)).children(offer);
+            }
+            if let Column::Custom(id) = *column {
+                return cell.child(self.custom_cell(place, row, id, cx));
             }
             if *column == Column::Guild && !row.guilds.is_empty() {
                 return cell.child(guild_dots(row));

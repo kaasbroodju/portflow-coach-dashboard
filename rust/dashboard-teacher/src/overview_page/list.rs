@@ -1,9 +1,13 @@
 //! The student list: the basic data in lists that save at once (specs 010 and 022), and the
 //! buttons in the overview that make the user coach or guild master (spec 021).
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
-use domain::{Choice, Column, Person, StudentChoices, StudentField, StudentRow, StudentTable};
+use domain::{
+    Choice, Column, ColumnKind, CustomColumn, Person, StudentChoices, StudentField, StudentRow,
+    StudentTable,
+};
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Div, FontWeight, SharedString, Stateful, div, px};
 use ui::{Icon, Select, icon, theme, tooltip};
@@ -13,7 +17,7 @@ use super::{OverviewPage, TableEvent};
 
 /// The options of a list, and the value of each. The first one is empty.
 #[derive(Clone)]
-struct Options {
+pub(super) struct Options {
     ids: Rc<[Option<i64>]>,
     labels: Rc<[SharedString]>,
 }
@@ -57,11 +61,13 @@ pub(super) struct Choices {
     coaches_full: Options,
     guild_masters: Options,
     guild_masters_full: Options,
+    /// By the id of the user's own column.
+    custom: HashMap<i64, Options>,
 }
 
 impl Default for Choices {
     fn default() -> Self {
-        Self::new(StudentChoices::default())
+        Self::new(StudentChoices::default(), &[])
     }
 }
 
@@ -74,7 +80,9 @@ fn first_name(person: &Person) -> &String {
 }
 
 impl Choices {
-    pub(super) fn new(choices: StudentChoices) -> Self {
+    pub(super) fn new(choices: StudentChoices, columns: &[CustomColumn]) -> Self {
+        let custom = columns.iter();
+        let custom = custom.filter(|column| column.details.kind == ColumnKind::Choice);
         let squads = choices.squads.iter();
         let squads = Options::new(squads.map(|squad| (squad.id, squad.long_name().to_string())));
         let mut squads_of_internship = squads.clone();
@@ -93,6 +101,9 @@ impl Choices {
             coaches_full: Options::people(&choices.coaches, |person| &person.name),
             guild_masters: Options::people(&choices.guild_masters, first_name),
             guild_masters_full: Options::people(&choices.guild_masters, |person| &person.name),
+            custom: custom
+                .map(|column| (column.id, Options::of(&column.choices)))
+                .collect(),
         }
     }
 }
@@ -133,7 +144,7 @@ impl OverviewPage {
             .columns
             .iter()
             .map(|column| {
-                column_cell(*column, StudentTable::List).child(self.cell(row, *column, cx))
+                column_cell(*column, StudentTable::List).child(self.cell(place, row, *column, cx))
             })
             .collect();
         // The parts of all lines have the same ids, and a student can have two lines.
@@ -145,7 +156,13 @@ impl OverviewPage {
     }
 
     /// Spec 022, F1, F4, F5.
-    fn cell(&self, row: &StudentRow, column: Column, cx: &mut Context<Self>) -> AnyElement {
+    fn cell(
+        &self,
+        place: usize,
+        row: &StudentRow,
+        column: Column,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let choices = &self.choices;
         let item = |choice: &Option<Choice>| choice.as_ref().map(|choice| choice.id);
         let (options, chosen, field): (_, _, fn(Option<i64>) -> StudentField) = match column {
@@ -187,13 +204,22 @@ impl OverviewPage {
             Column::GuildMaster | Column::GuildMasterFull => {
                 return self.masters(row, column, cx).into_any_element();
             }
-            Column::Portflow | Column::Custom(_) => {
+            Column::Custom(id) => return self.custom_cell(place, row, id, cx),
+            Column::Portflow => {
                 let text = row.text(column).unwrap_or_else(|| "–".into());
                 return div().truncate().child(text).into_any_element();
             }
         };
         self.pick(row, column.key(self.table), options, chosen, field, cx)
             .into_any_element()
+    }
+
+    pub fn is_choice_column(&self, column: i64) -> bool {
+        self.choices.custom.contains_key(&column)
+    }
+
+    pub(super) fn options_of(&self, column: i64) -> Option<&Options> {
+        self.choices.custom.get(&column)
     }
 
     /// A list per guild, because each guild has its own guild master.
@@ -224,7 +250,7 @@ impl OverviewPage {
             .children(lists)
     }
 
-    fn pick(
+    pub(super) fn pick(
         &self,
         row: &StudentRow,
         name: String,
@@ -259,7 +285,10 @@ impl OverviewPage {
             Column::Guild => "Naar Gildes",
             Column::Coach | Column::CoachFull => "Naar Coaches",
             Column::GuildMaster | Column::GuildMasterFull => "Naar Gildemeesters",
-            _ => return None,
+            Column::Track | Column::Role | Column::Tribe => "Naar Keuzelijsten",
+            Column::Custom(id) if self.is_choice_column(id) => "Naar Keuzelijsten",
+            Column::Custom(_) => "Naar Kolommen",
+            Column::Portflow | Column::Squad => return None,
         };
         let name = format!("beheer {}", column.key(self.table));
         let pencil = div()

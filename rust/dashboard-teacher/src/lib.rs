@@ -1,5 +1,7 @@
 //! The dashboard for coaches and guild masters.
 
+mod choice_lists_page;
+mod columns_page;
 mod connection_panel;
 mod management_page;
 mod overview_page;

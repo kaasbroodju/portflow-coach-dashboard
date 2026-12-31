@@ -1,6 +1,6 @@
 //! Searching, filtering, the legend and choosing columns (spec 001, F3, F13-F17, F19, F23).
 
-use domain::{Filters, Grouping, Overview, StudentTable};
+use domain::{Choice, ColumnKind, Filters, Grouping, Overview, StudentTable};
 use gpui::prelude::*;
 use gpui::{Context, Div, SharedString, Stateful, div, px};
 use ui::theme::{self, Label};
@@ -38,7 +38,10 @@ pub fn colours(kind: &str) -> (Label, gpui::Rgba) {
 type Choices<T> = Vec<(Option<T>, SharedString)>;
 
 /// The first choice is "all of them".
-fn choices<T>(all: &'static str, items: impl IntoIterator<Item = (T, String)>) -> Choices<T> {
+fn choices<T>(
+    all: impl Into<SharedString>,
+    items: impl IntoIterator<Item = (T, String)>,
+) -> Choices<T> {
     let items = items.into_iter();
     let items = items.map(|(value, label)| (Some(value), label.into()));
     [(None, all.into())].into_iter().chain(items).collect()
@@ -149,11 +152,11 @@ impl OverviewPage {
 
     fn select<T: Copy + PartialEq + 'static>(
         &self,
-        name: &'static str,
+        name: impl Into<SharedString>,
         choices: Vec<(T, SharedString)>,
         chosen: T,
         cx: &mut Context<Self>,
-        set: fn(&mut Filters, T),
+        set: impl Fn(&mut Filters, T) + 'static,
     ) -> Select {
         let place = choices.iter().position(|(value, _)| *value == chosen);
         let (values, labels): (Vec<T>, Vec<SharedString>) = choices.into_iter().unzip();
@@ -164,7 +167,7 @@ impl OverviewPage {
             place.unwrap_or_default(),
             move |place, _, cx| {
                 page.update(cx, |page, cx| {
-                    let mut filters = page.filters;
+                    let mut filters = page.filters.clone();
                     set(&mut filters, values[place]);
                     page.filter(filters, cx);
                 });
@@ -173,15 +176,49 @@ impl OverviewPage {
     }
 
     fn filter_line(&self, overview: &Overview, cx: &mut Context<Self>) -> Div {
-        let filters = self.filters;
+        let filters = &self.filters;
         let semesters = (1..=8).map(|number| (number, format!("Semester {number}")));
-        let tracks = overview.tracks.iter();
-        let tracks = tracks.map(|track| (track.id, track.label().to_string()));
+        let labels = |items: &[Choice]| -> Vec<(i64, String)> {
+            let items = items.iter();
+            items
+                .map(|item| (item.id, item.label().to_string()))
+                .collect()
+        };
+        let (tribes, tracks) = (labels(&overview.tribes), labels(&overview.tracks));
+        // Only when there are tribes (spec 072, F6).
+        let tribe = (!tribes.is_empty()).then(|| {
+            let tribes = choices("Alle tribes", tribes);
+            self.select("tribe", tribes, filters.tribe, cx, |filters, tribe| {
+                filters.tribe = tribe;
+            })
+        });
+        // Spec 024, G2.
+        let own = overview.custom_columns.iter();
+        let own = own.filter(|column| column.details.kind == ColumnKind::Choice);
+        let own = own.map(|column| {
+            let (id, name) = (column.id, &column.details.name);
+            let all = format!("Alle {}", name.to_lowercase());
+            let items = choices(all, labels(&column.choices));
+            let chosen = filters.custom.get(&id).copied();
+            self.select(
+                format!("filter {name}"),
+                items,
+                chosen,
+                cx,
+                move |filters, item| {
+                    match item {
+                        Some(item) => filters.custom.insert(id, item),
+                        None => filters.custom.remove(&id),
+                    };
+                },
+            )
+        });
+        let own: Vec<Select> = own.collect();
         let squads = overview.squads.iter();
         let squads = squads.map(|squad| (squad.id, squad.long_name().to_string()));
         let guilds = overview.guilds.iter();
         let guilds = guilds.map(|guild| (guild.id, format!("{} · {}", guild.code, guild.name)));
-        let groupings = Grouping::ALL.map(|(grouping, label)| {
+        let groupings = overview.groupings().into_iter().map(|(grouping, label)| {
             let label = match grouping {
                 Grouping::None => label.into(),
                 _ => format!("Groeperen: {label}").into(),
@@ -197,7 +234,7 @@ impl OverviewPage {
                 let with_signal = !this.filters.with_signal;
                 let filters = Filters {
                     with_signal,
-                    ..this.filters
+                    ..this.filters.clone()
                 };
                 this.filter(filters, cx);
             }));
@@ -222,6 +259,7 @@ impl OverviewPage {
                 cx,
                 |filters, semester| filters.semester = semester,
             ))
+            .children(tribe)
             .child(self.select(
                 "invulling",
                 choices("Alle invullingen", tracks),
@@ -243,9 +281,10 @@ impl OverviewPage {
                 cx,
                 |filters, guild| filters.guild = guild,
             ))
+            .children(own)
             .child(self.select(
                 "groeperen",
-                groupings.into(),
+                groupings.collect(),
                 grouping,
                 cx,
                 |filters, grouping| filters.grouping = Some(grouping),

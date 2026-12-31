@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use async_channel::Receiver;
 use domain::{
-    Column, ListKind, ManagementStore, Role, StaffStore, StudentDetailsStore, StudentTable,
+    ChoiceListKind, Column, ColumnStore, ListKind, ManagementStore, Role, StaffStore,
+    StudentDetailsStore, StudentTable,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -16,6 +17,8 @@ use login::{Connection, State};
 use sync::{Fetcher, Scope};
 use ui::{FONT, Icon, Popover, icon, monospace, theme, tooltip};
 
+use crate::choice_lists_page::ChoiceListsPage;
+use crate::columns_page::ColumnsPage;
 use crate::connection_panel::{ConnectionPanel, TASKBAR, dot_colour};
 use crate::management_page::{self, ManagementPage};
 use crate::overview_page::{OverviewPage, TableEvent, automatic_scope};
@@ -43,18 +46,22 @@ enum Page {
     Students,
     Management(ListKind),
     Staff(Role),
+    Columns,
+    ChoiceLists,
     Settings,
 }
 
 impl Page {
     /// Under "Beheer", in this order.
-    const MANAGEMENT: [Self; 6] = [
+    const MANAGEMENT: [Self; 8] = [
         Self::Students,
         Self::Management(ListKind::Semesters),
         Self::Management(ListKind::Guilds),
         Self::Staff(Role::GuildMaster),
         Self::Staff(Role::Coach),
         Self::Management(ListKind::Squads),
+        Self::Columns,
+        Self::ChoiceLists,
     ];
 
     fn title(self) -> &'static str {
@@ -63,6 +70,8 @@ impl Page {
             Self::Students => "Studenten",
             Self::Management(kind) => management_page::title(kind),
             Self::Staff(role) => staff_page::title(role),
+            Self::Columns => "Kolommen",
+            Self::ChoiceLists => "Keuzelijsten",
             Self::Settings => "Instellingen",
         }
     }
@@ -76,6 +85,8 @@ impl Page {
             Self::Management(ListKind::Squads) => Icon::Folder,
             Self::Staff(Role::Coach) => Icon::Coach,
             Self::Staff(Role::GuildMaster) => Icon::Guild,
+            Self::Columns => Icon::Columns,
+            Self::ChoiceLists => Icon::List,
             Self::Settings => Icon::Sliders,
         }
     }
@@ -92,6 +103,8 @@ pub struct Shell {
     students: Entity<StudentsPage>,
     management: Entity<ManagementPage>,
     staff: Entity<StaffPage>,
+    columns: Entity<ColumnsPage>,
+    choice_lists: Entity<ChoiceListsPage>,
     /// The pages under "Beheer" are in sight.
     is_management_open: bool,
     settings: Entity<SettingsPage>,
@@ -101,7 +114,7 @@ pub struct Shell {
 
 impl Shell {
     pub fn new(
-        store: Arc<impl ManagementStore + StaffStore + StudentDetailsStore + 'static>,
+        store: Arc<impl ColumnStore + ManagementStore + StaffStore + StudentDetailsStore + 'static>,
         connection: Connection,
         fetcher: Fetcher,
         changes: Receiver<()>,
@@ -164,6 +177,13 @@ impl Shell {
                 Column::Guild => Page::Management(ListKind::Guilds),
                 Column::Coach | Column::CoachFull => Page::Staff(Role::Coach),
                 Column::GuildMaster | Column::GuildMasterFull => Page::Staff(Role::GuildMaster),
+                Column::Track => return this.open_choice_list(ChoiceListKind::Track, cx),
+                Column::Role => return this.open_choice_list(ChoiceListKind::SquadRole, cx),
+                Column::Tribe => return this.open_choice_list(ChoiceListKind::Tribe, cx),
+                Column::Custom(id) if this.is_choice_column(*id, cx) => {
+                    return this.open_choice_list(ChoiceListKind::Column(*id), cx);
+                }
+                Column::Custom(_) => Page::Columns,
                 _ => Page::Management(ListKind::Squads),
             };
             this.open(page, cx);
@@ -180,9 +200,21 @@ impl Shell {
             this.reload_students(cx);
         })
         .detach();
+        let columns = cx.new(|_| ColumnsPage::new(store.clone()));
+        cx.subscribe(&columns, |this, _, _: &ListChanged, cx| {
+            this.reload_students(cx);
+        })
+        .detach();
+        let choice_lists = cx.new(|_| ChoiceListsPage::new(store.clone()));
+        cx.subscribe(&choice_lists, |this, _, _: &ListChanged, cx| {
+            this.reload_students(cx);
+        })
+        .detach();
         // The top bar shows which part of the page is open.
         cx.observe(&management, |_, _, cx| cx.notify()).detach();
         cx.observe(&staff, |_, _, cx| cx.notify()).detach();
+        cx.observe(&columns, |_, _, cx| cx.notify()).detach();
+        cx.observe(&choice_lists, |_, _, cx| cx.notify()).detach();
         // Shortcuts only work on the way to what has the focus.
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
@@ -195,6 +227,8 @@ impl Shell {
             students,
             management,
             staff,
+            columns,
+            choice_lists,
             is_management_open: false,
             settings,
             connection,
@@ -234,10 +268,27 @@ impl Shell {
                 .management
                 .update(cx, |management, cx| management.open(kind, cx)),
             Page::Staff(role) => self.staff.update(cx, |staff, cx| staff.open(role, cx)),
+            Page::Columns => self.columns.update(cx, ColumnsPage::open),
+            Page::ChoiceLists => {
+                self.choice_lists
+                    .update(cx, |lists, cx| lists.open(None, cx));
+            }
             Page::Overview | Page::Settings => {}
         }
         self.is_management_open |= Page::MANAGEMENT.contains(&page);
         cx.notify();
+    }
+
+    /// With the list in sight (spec 024, G4).
+    fn open_choice_list(&mut self, list: ChoiceListKind, cx: &mut Context<Self>) {
+        self.open(Page::ChoiceLists, cx);
+        self.choice_lists
+            .update(cx, |lists, cx| lists.open(Some(list), cx));
+    }
+
+    fn is_choice_column(&self, id: i64, cx: &Context<Self>) -> bool {
+        let table = self.students.read(cx).table();
+        table.read(cx).is_choice_column(id)
     }
 
     fn search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -260,7 +311,11 @@ impl Shell {
                 let table = self.students.read(cx).table();
                 table.read(cx).students_on_screen()
             }
-            Page::Management(_) | Page::Staff(_) | Page::Settings => None,
+            Page::Management(_)
+            | Page::Staff(_)
+            | Page::Columns
+            | Page::ChoiceLists
+            | Page::Settings => None,
         };
         let scope = on_screen.map_or(Scope::Everyone, Scope::Screen);
         self.fetcher.start(scope, full);
@@ -375,6 +430,8 @@ impl Shell {
             Page::Students => self.students.read(cx).subpage(),
             Page::Management(_) => self.management.read(cx).subpage(),
             Page::Staff(_) => self.staff.read(cx).subpage(),
+            Page::Columns => self.columns.read(cx).subpage(),
+            Page::ChoiceLists => self.choice_lists.read(cx).subpage(),
             Page::Overview | Page::Settings => return title.into(),
         };
         let path = ["Beheer", title].into_iter();
@@ -525,6 +582,8 @@ impl Render for Shell {
             Page::Students => self.students.clone().into_any_element(),
             Page::Management(_) => self.management.clone().into_any_element(),
             Page::Staff(_) => self.staff.clone().into_any_element(),
+            Page::Columns => self.columns.clone().into_any_element(),
+            Page::ChoiceLists => self.choice_lists.clone().into_any_element(),
             Page::Settings => self.settings.clone().into_any_element(),
         };
         let main = div()

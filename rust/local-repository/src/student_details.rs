@@ -9,6 +9,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use crate::Database;
 use crate::database::all;
 use crate::overview::{USER_NAME, choice, guild, person, squad};
+use crate::own_columns::{add_item, columns, list_id, set_value, values_of};
 use crate::staff::give_role;
 
 impl StudentDetailsStore for Database {
@@ -58,6 +59,7 @@ impl StudentDetailsStore for Database {
                     })
                 },
             )?,
+            columns: columns(&db)?,
         })
     }
 
@@ -88,6 +90,7 @@ impl StudentDetailsStore for Database {
                         tribe: row.get(8)?,
                         coach: row.get(9)?,
                         guilds: vec![],
+                        custom: vec![],
                     };
                     let notes: Option<String> = row.get(10)?;
                     let extras = StudentExtras {
@@ -104,6 +107,7 @@ impl StudentDetailsStore for Database {
             return Ok(None);
         };
         details.guilds = guilds_of(&db, id)?;
+        details.custom = values_of(&db, id)?;
         let portfolios =
             "SELECT portfolio_id FROM student_portfolios WHERE student_id = ?1 ORDER BY 1";
         extras.portfolios = db
@@ -147,6 +151,9 @@ impl StudentDetailsStore for Database {
             return Err("this student is no longer there".into());
         }
         replace_guilds(&db, id, &details.guilds)?;
+        for (column, value) in &details.custom {
+            set_value(&db, id, *column, value)?;
+        }
         fill_track(&db, id)?;
         db.commit()?;
         Ok(id)
@@ -190,6 +197,7 @@ impl StudentDetailsStore for Database {
                     replace_guilds(&db, student, guilds.as_slice())?;
                 }
             }
+            StudentField::Custom { column, value } => set_value(&db, student, column, &value)?,
             StudentField::GuildMaster { guild, master } => {
                 db.execute(
                     "UPDATE student_guilds SET guild_master_id = ?1
@@ -239,7 +247,7 @@ impl Database {
     }
 }
 
-fn items(db: &Connection, kind: &str) -> rusqlite::Result<Vec<Choice>> {
+pub(crate) fn items(db: &Connection, kind: &str) -> rusqlite::Result<Vec<Choice>> {
     db.prepare(
         "SELECT i.id, i.code, i.description, i.position FROM choice_items i
          JOIN choice_lists l ON l.id = i.list_id WHERE l.kind = ?1 ORDER BY i.position, i.id",
@@ -288,15 +296,7 @@ fn fill_track(db: &Transaction, student: i64) -> rusqlite::Result<()> {
     let same = |track: &&Choice| track.code.to_lowercase() == code.to_lowercase();
     let track = match known.iter().find(same) {
         Some(track) => track.id,
-        None => {
-            let position = known.last().map_or(0, |last| last.position + 1);
-            db.execute(
-                "INSERT INTO choice_items (list_id, code, position)
-                 SELECT id, ?1, ?2 FROM choice_lists WHERE kind = 'track'",
-                params![code, position],
-            )?;
-            db.last_insert_rowid()
-        }
+        None => add_item(db, list_id(db, "track")?, code, "")?,
     };
     let sql = "UPDATE students SET track_id = ?1 WHERE id = ?2";
     db.execute(sql, params![track, student])?;

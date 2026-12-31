@@ -74,6 +74,7 @@ pub struct TextField {
     /// How far the text has moved to the left.
     scroll: Pixels,
     is_selecting: bool,
+    is_compact: bool,
 }
 
 impl TextField {
@@ -89,7 +90,14 @@ impl TextField {
             last_bounds: None,
             scroll: px(0.),
             is_selecting: false,
+            is_compact: false,
         }
+    }
+
+    /// Low enough for a line of a table.
+    pub fn compact(mut self) -> Self {
+        self.is_compact = true;
+        self
     }
 
     pub fn text(&self) -> &str {
@@ -709,8 +717,8 @@ impl Render for TextField {
             .on_action(cx.listener(|_, _: &Previous, window, cx| window.focus_prev(cx)))
             .debug_selector(|| self.placeholder.to_string())
             .w_full()
-            .px(px(10.))
-            .py(px(7.))
+            .px(px(if self.is_compact { 5. } else { 10. }))
+            .py(px(if self.is_compact { 2. } else { 7. }))
             .rounded(px(8.))
             .border_1()
             .border_color(theme::border())

@@ -1,10 +1,10 @@
 //! What the pages under "Beheer" have in common.
 
-use domain::Count;
+use domain::{Count, Direction};
 use gpui::prelude::*;
 use gpui::{Div, FontWeight, SharedString, Stateful, div, px};
 use ui::theme::Label;
-use ui::{theme, tooltip};
+use ui::{Emphasis, button, theme, tooltip};
 
 /// More people than this become "+3".
 const MOST_AVATARS: usize = 8;
@@ -171,4 +171,81 @@ pub fn problem_line(problem: SharedString) -> Div {
         .debug_selector(|| "problem".into())
         .text_color(theme::accent())
         .child(problem)
+}
+
+/// Moves a line of a list one place, with "↑" or "↓". Faint at the end of the list.
+pub fn move_button(direction: Direction, name: &str, is_possible: bool) -> Stateful<Div> {
+    let (arrow, way) = match direction {
+        Direction::Up => ("↑", "omhoog"),
+        Direction::Down => ("↓", "omlaag"),
+    };
+    let selector = format!("{way} {name}");
+    div()
+        .id(way)
+        .debug_selector(|| selector)
+        .px(px(9.))
+        .py(px(5.))
+        .rounded(px(8.))
+        .text_color(if is_possible {
+            theme::text()
+        } else {
+            theme::dot_grey()
+        })
+        .when(is_possible, |button| {
+            button
+                .cursor_pointer()
+                .hover(|style| style.bg(theme::page()))
+        })
+        .child(arrow)
+}
+
+/// A button on a line of a list; `name` tells the lines apart.
+pub fn line_button(label: &'static str, name: &str) -> Stateful<Div> {
+    let selector = format!("{label} {name}");
+    button(label, Emphasis::Plain).debug_selector(|| selector)
+}
+
+/// A line of a list with a code, texts and buttons.
+pub fn list_line(code: &str) -> Div {
+    let code = div()
+        .px(px(8.))
+        .py(px(2.))
+        .rounded(px(6.))
+        .bg(theme::page())
+        .text_size(px(13.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(code.to_string());
+    div()
+        .py(px(8.))
+        .flex()
+        .items_center()
+        .gap(px(14.))
+        .border_t_1()
+        .border_color(theme::border())
+        .child(div().w(px(170.)).flex_none().flex().child(code))
+}
+
+/// The counts at the top of a page.
+pub fn counts_bar(counts: impl IntoIterator<Item = Count>) -> Div {
+    card()
+        .flex_none()
+        .px(px(20.))
+        .py(px(14.))
+        .flex()
+        .items_center()
+        .gap(px(28.))
+        .children(counts.into_iter().map(shown_count))
+}
+
+/// A field with its label above it.
+pub fn labelled(label: impl Into<SharedString>, field: impl IntoElement) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(px(4.))
+        .child(div().font_weight(FontWeight::SEMIBOLD).child(label.into()))
+        .child(field)
 }

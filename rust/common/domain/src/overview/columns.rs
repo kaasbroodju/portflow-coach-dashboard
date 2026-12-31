@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use super::{Overview, Person, StudentRow};
+use crate::CustomColumn;
 
 /// The two tables with students. Each has its own columns and remembers its own choices.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +35,7 @@ pub enum Column {
 }
 
 impl Column {
-    const EXTRA: [Self; 9] = [
+    const EXTRA: [Self; 10] = [
         Self::Guild,
         Self::Squad,
         Self::Semester,
@@ -44,6 +45,7 @@ impl Column {
         Self::GuildMaster,
         Self::GuildMasterFull,
         Self::Track,
+        Self::Tribe,
     ];
 
     const LIST: [Self; 11] = [
@@ -135,7 +137,7 @@ impl StudentRow {
             Column::GuildMaster => masters(|master| &master.first_name),
             Column::GuildMasterFull => masters(|master| &master.name),
             Column::Track => self.track.as_ref()?.code.clone(),
-            Column::Custom(id) => self.custom.get(&id)?.clone(),
+            Column::Custom(id) => self.custom.get(&id)?.text().into(),
         };
         (!text.is_empty()).then_some(text)
     }
@@ -172,6 +174,10 @@ impl Overview {
         columns
     }
 
+    pub fn custom_column(&self, id: i64) -> Option<&CustomColumn> {
+        self.custom_columns.iter().find(|column| column.id == id)
+    }
+
     pub fn column_title(&self, column: Column) -> String {
         let title = match column {
             Column::Guild => "Gilde",
@@ -186,10 +192,8 @@ impl Overview {
             Column::GuildMasterFull => "Gildemeester (volledig)",
             Column::Track => "Invulling",
             Column::Custom(id) => {
-                let mut custom = self.custom_columns.iter();
-                custom
-                    .find(|column| column.id == id)
-                    .map_or("", |column| &column.code)
+                let column = self.custom_column(id);
+                column.map_or("", |column| &column.details.code)
             }
         };
         title.into()

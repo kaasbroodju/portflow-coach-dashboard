@@ -3,7 +3,7 @@
 use jiff::civil::Date;
 
 use crate::period::typed_day;
-use crate::{Choice, Guild, OverviewStore, Person, Squad, StoreError, name_key};
+use crate::{Choice, CustomColumn, Guild, OverviewStore, Person, Squad, StoreError, name_key};
 
 /// What the user fills in about a student.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -21,6 +21,9 @@ pub struct StudentDetails {
     pub coach: Option<i64>,
     /// Each guild with its guild master.
     pub guilds: Vec<(i64, Option<i64>)>,
+    /// What is filled in in the user's own columns, as it is stored. Empty clears it, and a column
+    /// that is not in here stays as it is (spec 026).
+    pub custom: Vec<(i64, String)>,
 }
 
 /// What is shown about a student, but not changed.
@@ -54,10 +57,11 @@ pub struct StudentChoices {
     pub coaches: Vec<Person>,
     pub guild_masters: Vec<Person>,
     pub students: Vec<KnownStudent>,
+    pub columns: Vec<CustomColumn>,
 }
 
 /// One change in the student list. None empties the field.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StudentField {
     Semester(Option<u8>),
     Squad(Option<i64>),
@@ -70,6 +74,11 @@ pub enum StudentField {
     GuildMaster {
         guild: i64,
         master: Option<i64>,
+    },
+    /// A checked value of one of the user's own columns. Empty clears it.
+    Custom {
+        column: i64,
+        value: String,
     },
 }
 
@@ -129,11 +138,19 @@ impl StudentChoices {
                 return Err(format!("Dit studentnummer hoort al bij {}.", owner.name));
             }
         }
+        let mut custom = Vec::new();
+        for (id, value) in &details.custom {
+            // A column that is gone in the meantime does not count.
+            if let Some(column) = self.columns.iter().find(|column| column.id == *id) {
+                custom.push((*id, column.check_value(value)?));
+            }
+        }
         Ok(StudentDetails {
             name,
             number,
             start,
             end,
+            custom,
             ..details.clone()
         })
     }
@@ -168,6 +185,7 @@ mod tests {
     use jiff::civil::date;
 
     use super::*;
+    use crate::{ColumnDetails, ColumnKind};
 
     fn choices() -> StudentChoices {
         StudentChoices {
@@ -234,6 +252,33 @@ mod tests {
             "Dit studentnummer hoort al bij Eva Kok."
         );
         assert!(choices().check(Some(7), &numbered, "", "").is_ok());
+    }
+
+    #[test]
+    fn checks_the_values_of_the_own_columns() {
+        let details = ColumnDetails {
+            code: "AW".into(),
+            name: "Aanwezigheid".into(),
+            kind: ColumnKind::Percentage,
+            ..ColumnDetails::default()
+        };
+        let choices = StudentChoices {
+            columns: vec![CustomColumn {
+                id: 3,
+                details,
+                choices: vec![],
+            }],
+            ..choices()
+        };
+        let check = |value: &str| {
+            let details = StudentDetails {
+                custom: vec![(3, value.into()), (4, "van een kolom die weg is".into())],
+                ..named("A")
+            };
+            choices.check(Some(7), &details, "", "")
+        };
+        assert_eq!(check("80%").unwrap().custom, [(3, "80".to_string())]);
+        assert!(check("120").unwrap_err().starts_with("Aanwezigheid: "));
     }
 
     #[test]

@@ -74,12 +74,12 @@ Elke fase levert een bruikbaar programma op. Binnen een fase geldt de volgorde i
 |---|---|---|
 | 0. Basis | F1–F3 van deze spec | een leeg venster openen op NixOS |
 | 1. Verbinden en Overzicht | 002, 003, 045, 005, 041, 047, 019, 001, 063 | inloggen, ophalen en de voortgang zien |
-| 2. Beheer | 009, 018, 008, 012, 006, 007, 021, 016, 010, 022, 011, 083, 017, 004, 015, 013, 024, 025, 026, 049, 072, 027 | studenten en lijsten beheren |
+| 2. Beheer | 009, 018, 008, 012, 006, 007, 021, 016, 010, 022, 011, 083, 017, 004, 015, 024, 025, 026, 049, 072, 027 | studenten en lijsten beheren |
 | 3. Beoordelen | 030, 046, 052, 039, 037, 059, 032, 034, 035, 043, 036, 038, 055, 078, 073, 074, 080 | evaluaties lezen, invullen en versturen |
 | 4. AI | 040, 067, 064, 075, 042, 050, 070 | een AI-overzicht maken |
 | 5. Weergave | 029, 056, 057, 051, 084, 023, 028, 065, 066, 068, 082, 044, 048, 062, 033, 060, 061, 069, 053 | alles tonen en indelen zoals nu |
 | 6. Overig | 058, 071, 054, 031, 014, 077, 020 | overstappen van de Python-app |
-| Later | 076, 079, 081 (sets van vaardigheden) | – |
+| Later | 076, 079, 081 (sets van vaardigheden); 013 en 024 (E1), de Excel-import | – |
 | Vervalt | 086 (PWA) | – |
 
 Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van de ene app niet in de andere.
@@ -97,33 +97,31 @@ Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van
 | 063 (F7–F11) | `tests/test_events.py`: `TestAutoRefreshDue` | `rust/common/sync`; de keuze van de studenten en de instelling in `rust/dashboard-teacher` | Berichten naar de browser (F1–F6) vervallen, want het venster tekent zichzelf opnieuw |
 | 001 (F1–F7, F9–F11, F13–F20, F22, F23), 019 (F4–F6, F8, F9), 023, 028 | `tests/test_overview_pages.py`: `TestStudentTable`; `test_simple_start.py`: `TestHiding`, `TestEmptyColumns`, `test_no_grouping_…`; uit `test_filters_remembered.py`, `test_filters_fold.py` en `test_own_guilds.py` wat over Overzicht gaat | Regels: `rust/common/domain`; query's: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Zie *Overzicht: wat nog niet over is* |
 | 002, 048, 049 | `tests/test_database_upgrade.py` | `rust/local-repository` | `test_pages_open` volgt met de schermen; van `test_fetch_round_works` is het opslaan vertaald, de ronde zelf staat bij 047 |
-| 009, 012, 018 (F1–F5), 006 (F12–F17), 027 (Semesters, Gildes, Projecten), 048 (F1, F4) | `tests/test_overview_pages.py`: `TestSemesters`, `TestProjects`, `TestGuilds` (zonder F18, F19); `test_management_bar.py` en `test_guild_colors.py` voor deze drie pagina's | Controle, tellingen en Open-ICT-lijsten: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Kolommen en keuzelijsten volgen |
+| 009, 012, 018 (F1–F5), 006 (F12–F17), 027 (Semesters, Gildes, Projecten), 048 (F1, F4) | `tests/test_overview_pages.py`: `TestSemesters`, `TestProjects`, `TestGuilds` (zonder F18, F19); `test_management_bar.py` en `test_guild_colors.py` voor deze drie pagina's | Controle, tellingen en Open-ICT-lijsten: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | – |
 | 006 (F1–F11, F18, F20, F22), 007, 019 (F12, F13), 016 (F7), 027 (Coaches, Gildemeesters), 048 (F3) | `tests/test_overview_pages.py`: `TestStaff`, `TestGuilds` (F18); `test_simple_start.py`: `TestAssessors`; uit `test_student_guilds.py` en `test_management_bar.py` wat over deze pagina's gaat | Regels: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Splitsen van bestaande namen stond al bij het opwaarderen |
 | 010, 011, 016 (F1–F6), 017, 021, 022, 025 (F1–F4), 027 (Studenten), 083 (F1, F2), 004 (F1, F2) | `tests/test_overview_pages.py`: `TestStudentList`, `TestStudentEdit`; `test_list_inline.py`, `test_make_me.py`; uit `test_student_guilds.py`, `test_track_from_semester.py` en `test_own_period.py` wat over deze lijst en dit formulier gaat | Regels: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | Zie *Studenten: wat nog niet over is* |
+| 024 (zonder E1), 026, 049 (F1), 072 (zonder de pagina's Evaluaties en Aanwezigheid), 001 (F8), 022 (F2), 027 (Kolommen, Keuzelijsten) | `tests/test_columns_choices.py`, `test_custom_in_edit.py`, `test_tribe.py` | Regels: `rust/common/domain`; opslag: `rust/local-repository`; het venster: `rust/dashboard-teacher` | `TestExcelImport`: de Excel-import is uitgesteld; `test_migration_of_text_values`: dat is van vóór versie 0.9.0; `test_reset_refills_standard`: volgt met Alles verwijderen (014, fase 6) |
 
 #### Studenten: wat nog niet over is
 
 | Onderdeel | Fase |
 |---|---|
 | Notities wijzigen (011): ze staan er wel, alleen te lezen, tot er een tekstvak met meer regels is | 2 |
-| Eigen kolommen invullen in de lijst en het formulier (024, 026) en de potloodjes naar Keuzelijsten (022, F2) | 2 |
 | Zelf koppelen aan Portflow (015, F5) en "Uit Portflow kiezen" (004, F3–F12) | 2 |
-| Filteren en groeperen op tribe (072) en de Excel-import (013) | 2 |
+| De Excel-import (013; 024, E1): de gebruiker heeft hem zelf nooit gebruikt | Later |
 | "Ingevuld uit Portflow op …" (079) | 6 |
 
 #### Overzicht: wat nog niet over is
 
 | Onderdeel | Fase |
 |---|---|
-| Eigen kolommen invullen in de tabel (001, F8) en filteren of groeperen op een eigen keuzelijst (024); de waarden staan er al wel | 2 |
-| Tribe als kolom, filter en groepering (072) | 2 |
 | Klikken op een naam (032) of cel (037) | 3 |
 | Andere kleurschema's (044, 046 F9), kolomvolgorde (068, 082), blokken kiezen (066), namen verbergen (033), zijbalk inklappen (061), het gebruikersmenu (069) | 5 |
 | Potlood voor notities (058) | 6 |
 
 De zijbalk toont alleen pagina's die er al zijn. *Instellingen* staat daar zolang het gebruikersmenu er niet is.
 
-De Rust-app opent databases vanaf versie 0.9.0, de eerste release. Drie eenmalige omzettingen van de Python-app volgen met hun spec: een eigen kolom Tribe (072), één lijst met kolommen (082) en de AI-prompt (067, 075).
+De Rust-app opent databases vanaf versie 0.9.0, de eerste release. Een eigen kolom Tribe wordt één keer overgenomen (072, F5). Twee andere eenmalige omzettingen van de Python-app volgen met hun spec: één lijst met kolommen (082) en de AI-prompt (067, 075).
 
 Nieuw, want niet gevonden in de Python-tests: het token volgt geen doorverwijzing en is niet zichtbaar in foutmeldingen (F6, `rust/remote-repository` en `rust/common/domain`).
 
@@ -234,3 +232,6 @@ Beantwoord op 2026-12-31: vaste tien vaardigheden, eerst samenvoegen met upstrea
 - 2026-12-31 – verschillen met de Python-app: bij *Namen typen of plakken* komen de namen één voor één in een lijst (Enter, of *Plakken* voor een gekopieerde lijst), omdat er nog geen tekstvak met meer regels is; de waarschuwing bij een onbekende naam staat daar direct bij, zonder extra vinkje; de uitleg zonder coaches of gildemeesters zegt dat beoordelaars vanzelf bijkomen (019, F11); verwijder je jezelf, dan zegt de vraag dat je eigen evaluaties blijven meetellen
 - 2026-12-31 – Beheer › Studenten gebouwd: de lijst met keuzelijsten die meteen bewaren, het formulier voor bewerken en toevoegen, en verbergen. In het Overzicht staan de knop "+ Student toevoegen" en het icoontje om jezelf coach of gildemeester te maken. Bekeken op een virtueel scherm; **nog niet door de gebruiker**
 - 2026-12-31 – verschillen met de Python-app: "+ Student toevoegen" opent meteen het formulier, omdat dat nu de enige manier is; een nieuwe student wordt pas bij Verversen aan Portflow gekoppeld, niet direct bij opslaan; een coach zonder die rol en een semester dat niet in de lijst staat, blijven in het formulier staan en verdwijnen dus niet bij opslaan; datums typ je als 01-09-2026
+- 2026-12-31 – de gebruiker stelt de Excel-import (013; 024, E1) uit: hij gaat van fase 2 naar *Later*
+- 2026-12-31 – Beheer › Kolommen en Keuzelijsten gebouwd, eigen kolommen invullen in beide tabellen en in het studentformulier, filteren en groeperen op eigen keuzelijsten, en Tribe als kolom, filter, groepering en keuze bij "wie". Een eigen keuzelijstkolom "Tribe" wordt bij de eerste start één keer overgenomen. Bekeken op een virtueel scherm; **nog niet door de gebruiker**
+- 2026-12-31 – verschillen met de Python-app: een percentage of tekst in de tabel wordt een invulveld na een klik; Enter of ergens anders klikken bewaart, Escape niet, en een ongeldige waarde blijft staan met de reden erboven; de vraag bij verwijderen staat direct onder de regel

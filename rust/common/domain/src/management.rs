@@ -399,7 +399,7 @@ fn is_colour(text: &str) -> bool {
 }
 
 /// Without line breaks and extra spaces.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
     words.join(" ")
 }

@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use domain::{
-    Choice, CustomColumn, Evaluation, Guild, Kind, Overview, OverviewStore, Period, Person, Rules,
+    Choice, CustomValue, Evaluation, Guild, Kind, Overview, OverviewStore, Period, Person, Rules,
     Settings, Skill, Squad, StoreError, Student, StudentGuild, StudentRow, StudentTable,
     normalize_name,
 };
@@ -12,6 +12,8 @@ use serde_json::Value;
 
 use crate::Database;
 use crate::database::all;
+use crate::own_columns::columns;
+use crate::student_details::items;
 
 /// The columns of the student list that the user turned off, as `{"hidden": [...]}`.
 const LIST_HIDDEN: &str = "list_hidden_columns";
@@ -37,18 +39,6 @@ impl OverviewStore for Database {
         })?;
         let excluded = excluded.iter().map(String::as_str);
         let rules = Rules::new(skills, period, excluded, to_me.as_ref(), user.as_deref());
-        let custom_columns = all(
-            &db,
-            "SELECT id, code, name, description FROM custom_columns ORDER BY position, id",
-            |row| {
-                Ok(CustomColumn {
-                    id: row.get(0)?,
-                    code: row.get(1)?,
-                    name: row.get(2)?,
-                    description: row.get(3)?,
-                })
-            },
-        )?;
         Ok(Overview {
             students: students(&db, &rules)?,
             own_guilds: own_guilds(&db, user.as_deref())?,
@@ -63,14 +53,9 @@ impl OverviewStore for Database {
                 "SELECT id, name, full_name, display_name FROM squads ORDER BY full_name",
                 |row| squad(row, 0),
             )?,
-            tracks: all(
-                &db,
-                "SELECT i.id, i.code, i.description, i.position FROM choice_items i
-                 JOIN choice_lists l ON l.id = i.list_id AND l.kind = 'track'
-                 ORDER BY i.position, i.id",
-                |row| choice(row, 0),
-            )?,
-            custom_columns,
+            tracks: items(&db, "track")?,
+            tribes: items(&db, "tribe")?,
+            custom_columns: columns(&db)?,
         })
     }
 
@@ -257,15 +242,22 @@ fn students(db: &Connection, rules: &Rules) -> rusqlite::Result<Vec<StudentRow>>
             })
         },
     )?;
-    // The value of a choice column is the id of an item: show the code (spec 024).
+    // The value of a choice column is the id of an item (spec 024).
     let mut custom = per_student(
         db,
-        "SELECT v.student_id, v.column_id,
-                CASE c.type WHEN 'choice' THEN COALESCE(i.code, '') ELSE v.value END
+        "SELECT v.student_id, v.column_id, v.value, c.type = 'choice',
+                i.id, i.code, i.description, i.position
          FROM custom_values v JOIN custom_columns c ON c.id = v.column_id
          LEFT JOIN choice_lists l ON l.column_id = c.id
          LEFT JOIN choice_items i ON i.list_id = l.id AND CAST(i.id AS TEXT) = v.value",
-        |row| Ok((row.get(1)?, row.get(2)?)),
+        |row| {
+            let value = if row.get(3)? {
+                optional(row, 4, choice)?.map(CustomValue::Choice)
+            } else {
+                Some(CustomValue::Text(row.get(2)?))
+            };
+            Ok((row.get(1)?, value))
+        },
     )?;
     all(
         db,
@@ -305,7 +297,11 @@ fn students(db: &Connection, rules: &Rules) -> rusqlite::Result<Vec<StudentRow>>
                 has_access,
                 is_hidden: row.get(6)?,
                 progress: rules.progress(student, &evaluations),
-                custom: custom.remove(&id).unwrap_or_default().into_iter().collect(),
+                custom: {
+                    let values = custom.remove(&id).unwrap_or_default().into_iter();
+                    let filled = values.filter_map(|(column, value)| Some((column, value?)));
+                    filled.collect()
+                },
             })
         },
     )

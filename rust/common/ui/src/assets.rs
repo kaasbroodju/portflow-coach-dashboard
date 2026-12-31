@@ -37,6 +37,8 @@ pub enum Icon {
     Grid,
     Guild,
     Home,
+    Columns,
+    List,
     Pencil,
     Refresh,
     Sliders,
@@ -45,7 +47,9 @@ pub enum Icon {
 }
 
 impl Icon {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 16] = [
+        Self::Columns,
+        Self::List,
         Self::Pencil,
         Self::UserPlus,
         Self::Users,
@@ -66,6 +70,8 @@ impl Icon {
         match self {
             Self::Calendar => "icons/calendar.svg",
             Self::Coach => "icons/coach.svg",
+            Self::Columns => "icons/columns.svg",
+            Self::List => "icons/list.svg",
             Self::Pencil => "icons/pencil.svg",
             Self::UserPlus => "icons/user-plus.svg",
             Self::Users => "icons/users.svg",
@@ -85,6 +91,8 @@ impl Icon {
         match self {
             Self::Calendar => include_bytes!("../assets/icons/calendar.svg"),
             Self::Coach => include_bytes!("../assets/icons/coach.svg"),
+            Self::Columns => include_bytes!("../assets/icons/columns.svg"),
+            Self::List => include_bytes!("../assets/icons/list.svg"),
             Self::Pencil => include_bytes!("../assets/icons/pencil.svg"),
             Self::UserPlus => include_bytes!("../assets/icons/user-plus.svg"),
             Self::Users => include_bytes!("../assets/icons/users.svg"),

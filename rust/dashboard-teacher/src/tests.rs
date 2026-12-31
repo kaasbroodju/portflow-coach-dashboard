@@ -5,10 +5,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use domain::{
-    ConnectionStore, FeedbackItem, FetchError, Fetched, Goal, Kind, LEF, Lists, ManagementStore,
-    OverviewStore, Ownership, Period, PortflowAccount, PortflowStudents, ReceivedRequest,
-    RequestResults, Review, ReviewRequest, Role, Settings, SharedStudent, Staff, StaffStore,
-    StudentDetailsStore, StudentStore, StudentTable, Token, TokenCheck,
+    ChoiceListKind, ColumnStore, ConnectionStore, FeedbackItem, FetchError, Fetched, Goal, Kind,
+    LEF, Lists, ManagementStore, OverviewStore, Ownership, Period, PortflowAccount,
+    PortflowStudents, ReceivedRequest, RequestResults, Review, ReviewRequest, Role, Settings,
+    SharedStudent, Staff, StaffStore, StudentDetailsStore, StudentStore, StudentTable, Token,
+    TokenCheck,
 };
 use gpui::{
     ClipboardItem, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
@@ -805,4 +806,187 @@ fn becomes_coach_from_the_overview(cx: &mut TestAppContext) {
     let user = staff.members.iter().find(|member| member.is_user).unwrap();
     assert_eq!(coach, Some(user.id));
     assert!(cx.debug_bounds("mij coach Sem Bakker").is_none());
+}
+
+/// Makes the window wide enough for every column of the student list.
+fn widen(cx: &mut VisualTestContext) {
+    cx.simulate_resize(gpui::size(px(2400.), px(1200.)));
+    cx.run_until_parked();
+}
+
+fn add_column(cx: &mut VisualTestContext, code: &str, name: &str, kind: &'static str) {
+    click(cx, "+ Kolom toevoegen");
+    click(cx, "bijvoorbeeld AW");
+    cx.simulate_input(code);
+    click(cx, "bijvoorbeeld Aanwezigheid");
+    cx.simulate_input(name);
+    click(cx, "type");
+    click(cx, kind);
+    click(cx, "Opslaan");
+}
+
+/// The codes in the last list of this kind.
+fn codes(data: &Path, kind: fn(ChoiceListKind) -> bool) -> Vec<String> {
+    let mut lists = own_database(data).choice_lists().unwrap().into_iter();
+    let list = lists.rfind(|list| kind(list.kind)).unwrap();
+    let choices = list.choices.into_iter();
+    choices.map(|listed| listed.choice.code).collect()
+}
+
+#[gpui::test]
+fn makes_a_choice_column_and_fills_it_in(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    widen(cx);
+    click(cx, "Beheer");
+    click(cx, "Kolommen");
+    assert!(cx.debug_bounds("nothing").is_some());
+    add_column(cx, "OC", "Werkplek", "Keuzelijst");
+    assert!(cx.debug_bounds("problem").is_some(), "OC is a skill");
+    click(cx, "bijvoorbeeld AW");
+    cx.simulate_keystrokes("secondary-a backspace");
+    cx.simulate_input("WP");
+    click(cx, "Opslaan");
+
+    click(cx, "Studenten");
+    click(cx, "beheer custom:1");
+    click(cx, "code voor Werkplek");
+    cx.simulate_input("Thuis");
+    cx.simulate_keystrokes("enter");
+    click(cx, "code voor Werkplek");
+    cx.simulate_input("thuis");
+    click(cx, "+ Toevoegen Werkplek");
+    assert!(cx.debug_bounds("problem").is_some(), "it is there already");
+    cx.simulate_keystrokes("secondary-a backspace");
+    click(cx, "code voor Werkplek");
+    cx.simulate_keystrokes("secondary-a backspace");
+    cx.simulate_input("Kantoor");
+    click(cx, "+ Toevoegen Werkplek");
+    let of_column = |kind| matches!(kind, ChoiceListKind::Column(_));
+    assert_eq!(codes(data.path(), of_column), ["Thuis", "Kantoor"]);
+    click(cx, "omhoog Kantoor");
+    assert_eq!(codes(data.path(), of_column), ["Kantoor", "Thuis"]);
+
+    click(cx, "Studenten");
+    click(cx, "vul WP Sem Bakker");
+    click(cx, "Thuis");
+    let filled = details(data.path(), "Sem Bakker").custom;
+    assert_eq!(filled.len(), 1);
+    click(cx, "Filters");
+    click(cx, "filter Werkplek");
+    click(cx, "Thuis");
+    assert!(cx.debug_bounds("open Sem Bakker").is_some());
+    assert!(cx.debug_bounds("open Noor Peters").is_none());
+    click(cx, "Filters wissen");
+    click(cx, "groeperen");
+    click(cx, "Groeperen: Werkplek");
+    assert!(cx.debug_bounds("groep Thuis").is_some());
+
+    click(cx, "Kolommen");
+    click(cx, "kolom WP");
+    assert!(cx.debug_bounds("vul WP Sem Bakker").is_none());
+}
+
+#[gpui::test]
+fn types_a_percentage_in_the_overview(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    widen(cx);
+    click(cx, "Beheer");
+    click(cx, "Kolommen");
+    add_column(cx, "AW", "Aanwezigheid", "Percentage");
+    click(cx, "Overzicht");
+    let filled = |name: &str| -> Vec<String> {
+        let custom = details(data.path(), name).custom.into_iter();
+        custom.map(|(_, value)| value).collect()
+    };
+    click(cx, "vul AW Sem Bakker");
+    cx.simulate_input("120");
+    cx.simulate_keystrokes("enter");
+    assert!(cx.debug_bounds("overview-problem").is_some());
+    assert!(filled("Sem Bakker").is_empty());
+    cx.simulate_keystrokes("secondary-a backspace");
+    cx.simulate_input("80%");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(filled("Sem Bakker"), ["80"]);
+    assert!(cx.debug_bounds("overview-problem").is_none());
+    assert!(cx.debug_bounds("invullen").is_none());
+
+    // Going to another cell saves too, and escape does not.
+    click(cx, "vul AW Noor Peters");
+    cx.simulate_input("55");
+    click(cx, "vul AW Lars Koster");
+    assert_eq!(filled("Noor Peters"), ["55"]);
+    cx.simulate_input("10");
+    cx.simulate_keystrokes("escape");
+    assert!(filled("Lars Koster").is_empty());
+    click(cx, "vul AW Sem Bakker");
+    cx.simulate_keystrokes("backspace enter");
+    cx.run_until_parked();
+    assert!(filled("Sem Bakker").is_empty());
+}
+
+#[gpui::test]
+fn fills_in_the_own_columns_in_the_form(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    widen(cx);
+    click(cx, "Beheer");
+    click(cx, "Kolommen");
+    add_column(cx, "AW", "Aanwezigheid", "Percentage");
+    click(cx, "Studenten");
+    click(cx, "open Sem Bakker");
+    click(cx, "0 tot en met 100");
+    cx.simulate_input("120");
+    click(cx, "voor- en achternaam");
+    cx.simulate_input("x");
+    click(cx, "Opslaan");
+    assert!(cx.debug_bounds("problem").is_some());
+    assert!(details(data.path(), "Sem Bakker").custom.is_empty());
+    click(cx, "0 tot en met 100");
+    cx.simulate_keystrokes("secondary-a backspace");
+    cx.simulate_input("75");
+    click(cx, "Opslaan");
+    let custom = details(data.path(), "Sem Bakkerx").custom;
+    assert_eq!(custom[0].1, "75");
+
+    click(cx, "Kolommen");
+    click(cx, "Verwijderen AW");
+    assert!(cx.debug_bounds("confirmation").is_some());
+    click(cx, "Definitief verwijderen");
+    assert!(cx.debug_bounds("nothing").is_some());
+    assert!(details(data.path(), "Sem Bakkerx").custom.is_empty());
+}
+
+#[gpui::test]
+fn changes_the_choices_of_the_standard_lists(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    widen(cx);
+    let roles = || codes(data.path(), |kind| kind == ChoiceListKind::SquadRole);
+    click(cx, "Beheer");
+    click(cx, "Studenten");
+    click(cx, "squadrole Sem Bakker");
+    click(cx, "SM");
+    click(cx, "beheer squadrole");
+    click(cx, "Bewerken PO");
+    click(cx, "kort, staat in de tabel");
+    cx.simulate_keystrokes("secondary-a backspace");
+    cx.simulate_input("sm");
+    click(cx, "Opslaan");
+    assert!(cx.debug_bounds("problem").is_some());
+    cx.simulate_keystrokes("secondary-a backspace");
+    click(cx, "kort, staat in de tabel");
+    cx.simulate_keystrokes("secondary-a backspace");
+    cx.simulate_input("Owner");
+    click(cx, "Opslaan");
+    assert_eq!(roles(), ["Owner", "SM", "2ePO", "2eSM"]);
+
+    click(cx, "Verwijderen SM");
+    click(cx, "Definitief verwijderen");
+    assert_eq!(details(data.path(), "Sem Bakker").squad_role, None);
+    click(cx, "Open-ICT-standaard toevoegen Rol in de squad");
+    assert!(cx.debug_bounds("note").is_some());
+    assert_eq!(roles(), ["Owner", "2ePO", "2eSM", "PO", "SM"]);
 }

@@ -3,35 +3,47 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use super::{Column, Overview, StudentRow};
-use crate::name_key;
+use super::{Choice, Column, Overview, StudentRow};
+use crate::{ColumnKind, CustomValue, name_key};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Grouping {
     None,
     Squad,
+    Tribe,
     Track,
     Semester,
     Guild,
+    /// By the choice column of the user with this id (spec 024, G3).
+    Custom(i64),
+}
+
+/// As the filter and the grouping of a choice column are stored.
+pub(super) fn column_key(id: i64) -> String {
+    format!("kolom{id}")
 }
 
 impl Grouping {
-    pub const ALL: [(Self, &str); 5] = [
+    const STANDARD: [(Self, &str); 6] = [
         (Self::None, "Niet groeperen"),
         (Self::Squad, "Project"),
+        (Self::Tribe, "Tribe"),
         (Self::Track, "Invulling"),
         (Self::Semester, "Semester"),
         (Self::Guild, "Gilde"),
     ];
 
-    pub(super) fn key(self) -> &'static str {
-        match self {
+    pub(super) fn key(self) -> String {
+        let key = match self {
             Self::None => "none",
             Self::Squad => "squad",
+            Self::Tribe => "tribe",
             Self::Track => "track",
             Self::Semester => "semester",
             Self::Guild => "guild",
-        }
+            Self::Custom(id) => return column_key(id),
+        };
+        key.into()
     }
 }
 
@@ -141,6 +153,16 @@ fn without(row: &StudentRow, title: &str) -> (Place, String, String, Option<Stri
 }
 
 impl Overview {
+    /// Everything there is to group by.
+    pub fn groupings(&self) -> Vec<(Grouping, String)> {
+        let standard = Grouping::STANDARD.map(|(grouping, label)| (grouping, label.into()));
+        let columns = self.custom_columns.iter();
+        let columns = columns.filter(|column| column.details.kind == ColumnKind::Choice);
+        let columns =
+            columns.map(|column| (Grouping::Custom(column.id), column.details.name.clone()));
+        standard.into_iter().chain(columns).collect()
+    }
+
     /// By project, once anyone has a project, semester or guild (spec 019, F8).
     pub fn standard_grouping(&self) -> Grouping {
         let is_assigned = |row: &StudentRow| {
@@ -181,6 +203,11 @@ impl Overview {
 fn places(row: &StudentRow, grouping: Grouping) -> Vec<(Place, String, String, Option<String>)> {
     let ordinary = |position: i64, id: i64| (Rank::Ordinary, position, String::new(), id);
     let plain = || Some(PLAIN.to_string());
+    let of_choice = |choice: &Choice| {
+        let place = ordinary(choice.position, choice.id);
+        let (title, subtitle) = (choice.code.clone(), choice.description.clone());
+        (place, title, subtitle, plain())
+    };
     let place = match grouping {
         Grouping::None => (ordinary(0, 0), String::new(), String::new(), None),
         Grouping::Squad => match &row.squad {
@@ -199,12 +226,20 @@ fn places(row: &StudentRow, grouping: Grouping) -> Vec<(Place, String, String, O
             }
             None => without(row, "Zonder project"),
         },
+        Grouping::Tribe => match &row.tribe {
+            Some(tribe) => of_choice(tribe),
+            None => without(row, "Zonder tribe"),
+        },
         Grouping::Track => match &row.track {
             Some(track) => {
-                let place = ordinary(track.position, track.id);
-                (place, track.code.clone(), String::new(), plain())
+                let (place, title, _, colour) = of_choice(track);
+                (place, title, String::new(), colour)
             }
             None => without(row, "Zonder invulling"),
+        },
+        Grouping::Custom(id) => match row.custom.get(&id).and_then(CustomValue::choice) {
+            Some(choice) => of_choice(choice),
+            None => without(row, "Niet ingevuld"),
         },
         Grouping::Semester => match row.semester {
             Some(semester) => {

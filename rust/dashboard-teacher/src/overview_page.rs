@@ -1,5 +1,6 @@
 //! The overview of all students with their progress (spec 001; spec 019, F4-F9; spec 023; spec 028).
 
+mod cells;
 mod list;
 mod table;
 mod toolbar;
@@ -78,6 +79,8 @@ pub struct OverviewPage {
     store: Arc<dyn StudentDetailsStore>,
     /// What the lists in the cells offer. Only for the student list.
     choices: list::Choices,
+    /// The cell of an own column that the user is typing in.
+    editing: Option<cells::Editing>,
     /// The next load keeps every student in place (spec 022, F3).
     keeps_places: bool,
     /// None until it is loaded for the first time.
@@ -119,6 +122,7 @@ impl OverviewPage {
         let mut page = Self {
             table,
             choices: list::Choices::default(),
+            editing: None,
             keeps_places: false,
             overview: None,
             is_loading: false,
@@ -174,8 +178,10 @@ impl OverviewPage {
                         };
                         let is_same = this.overview.as_ref().map(ids) == Some(ids(&overview));
                         keeps_places = std::mem::take(&mut this.keeps_places) && is_same;
-                        this.choices = list::Choices::new(choices);
-                        this.filters = filters.unwrap_or(this.filters).valid(&overview);
+                        this.choices = list::Choices::new(choices, &overview.custom_columns);
+                        this.filters = filters
+                            .unwrap_or_else(|| this.filters.clone())
+                            .valid(&overview);
                         this.overview = Some(overview);
                         this.problem = None;
                     }
@@ -224,6 +230,7 @@ impl OverviewPage {
             let students = students.map(|row| Line::Student(places[&row.id]));
             self.lines.extend(students);
         }
+        self.keep_editing();
     }
 
     pub fn counts(&self) -> Option<[Count; 3]> {

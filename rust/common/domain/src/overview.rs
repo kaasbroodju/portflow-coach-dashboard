@@ -12,7 +12,7 @@ pub use columns::{Column, StudentTable, link_text};
 pub use filters::{Filters, Who};
 pub use groups::{Group, Grouping, Sort, SortKey};
 
-use crate::{Count, Period, Progress, Settings, Skill, StoreError};
+use crate::{Count, CustomColumn, CustomValue, Period, Progress, Settings, Skill, StoreError};
 
 /// The code of the track that needs no project (spec 025, F4).
 const INTERNSHIP: &str = "stage";
@@ -96,14 +96,6 @@ impl Choice {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CustomColumn {
-    pub id: i64,
-    pub code: String,
-    pub name: String,
-    pub description: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StudentRow {
     pub id: i64,
     pub name: String,
@@ -121,8 +113,8 @@ pub struct StudentRow {
     pub has_access: bool,
     pub is_hidden: bool,
     pub progress: Progress,
-    /// What the user's own columns show, by the id of the column.
-    pub custom: HashMap<i64, String>,
+    /// What is filled in in the user's own columns, by the id of the column.
+    pub custom: HashMap<i64, CustomValue>,
 }
 
 impl StudentRow {
@@ -164,6 +156,7 @@ pub struct Overview {
     /// By project number.
     pub squads: Vec<Squad>,
     pub tracks: Vec<Choice>,
+    pub tribes: Vec<Choice>,
     pub custom_columns: Vec<CustomColumn>,
 }
 
