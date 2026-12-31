@@ -1,6 +1,7 @@
 //! Uses the window as people do, with a real database but no real browser or Portflow.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ use domain::{
 };
 use gpui::{
     ClipboardItem, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
-    px,
+    px, size,
 };
 use jiff::Timestamp;
 use local_repository::Database;
@@ -32,6 +33,8 @@ const TOKEN: &str = "e30.eyJleHAiOjQxMDI0NDQ4MDB9.x";
 struct FakePortflow {
     /// The portfolios that were fetched.
     fetched: Mutex<Vec<i64>>,
+    /// Who shares a portfolio besides the three.
+    others: Mutex<Vec<(i64, &'static str)>>,
 }
 
 const STUDENTS: [(i64, &str); 3] = [
@@ -54,12 +57,14 @@ impl PortflowAccount for FakePortflow {
 
 impl PortflowStudents for FakePortflow {
     fn shared_students(&self, _: &Token) -> Fetched<Vec<SharedStudent>> {
-        let students = STUDENTS.map(|(portfolio, name)| SharedStudent {
-            portflow_id: portfolio,
-            name: name.into(),
-            portfolios: vec![portfolio],
+        let others = self.others.lock().unwrap();
+        let students = STUDENTS.iter().chain(others.iter());
+        let students = students.map(|(portfolio, name)| SharedStudent {
+            portflow_id: *portfolio,
+            name: (*name).into(),
+            portfolios: vec![*portfolio],
         });
-        Ok(students.into())
+        Ok(students.collect())
     }
     fn goals(&self, _: &Token, portfolio: i64) -> Fetched<Vec<Goal>> {
         self.fetched.lock().unwrap().push(portfolio);
@@ -94,7 +99,7 @@ impl PortflowStudents for FakePortflow {
 
 /// Logs in, or not, and remembers with which browser.
 struct FakeBrowser {
-    works: bool,
+    works: AtomicBool,
     used: Mutex<Vec<Browser>>,
     closed: Mutex<usize>,
 }
@@ -105,7 +110,7 @@ impl LoginBrowser for FakeBrowser {
     }
     fn capture(&self, request: &CaptureRequest) -> Result<Captured, LoginError> {
         self.used.lock().unwrap().push(request.browser);
-        if !self.works {
+        if !self.works.load(Ordering::Relaxed) {
             return Err(LoginError::new(LoginErrorKind::Closed, "Niet afgerond."));
         }
         Ok(Captured {
@@ -134,7 +139,7 @@ fn open_with<'a>(
     cx: &'a mut TestAppContext,
 ) -> (Arc<FakeBrowser>, &'a mut VisualTestContext) {
     let browser = Arc::new(FakeBrowser {
-        works,
+        works: works.into(),
         used: Mutex::default(),
         closed: Mutex::default(),
     });
@@ -718,7 +723,7 @@ fn changes_students_in_the_list(cx: &mut TestAppContext) {
     assert_eq!(details(data.path(), "Sem Bakker").semester, None);
 
     // The guild master comes after the guild. All columns fit in this window.
-    cx.simulate_resize(gpui::size(px(2200.), px(900.)));
+    cx.simulate_resize(size(px(2200.), px(900.)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("guildmaster BE Sem Bakker").is_none());
     click(cx, "beheer guild");
@@ -737,6 +742,7 @@ fn changes_students_in_the_list(cx: &mut TestAppContext) {
 fn edits_and_hides_a_student(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
     let (_, cx) = open(data.path(), true, cx);
+    heighten(cx);
     click(cx, "Beheer");
     click(cx, "Studenten");
     click(cx, "open Sem Bakker");
@@ -777,7 +783,9 @@ fn adds_a_student_from_the_overview(cx: &mut TestAppContext) {
             .students
             .len()
     };
+    heighten(cx);
     click(cx, "+ Student toevoegen");
+    click(cx, "Handmatig invoeren");
     click(cx, "Opslaan");
     assert!(cx.debug_bounds("problem").is_some(), "no name");
     click(cx, "voor- en achternaam");
@@ -810,7 +818,7 @@ fn becomes_coach_from_the_overview(cx: &mut TestAppContext) {
 
 /// Makes the window wide enough for every column of the student list.
 fn widen(cx: &mut VisualTestContext) {
-    cx.simulate_resize(gpui::size(px(2400.), px(1200.)));
+    cx.simulate_resize(size(px(2400.), px(1200.)));
     cx.run_until_parked();
 }
 
@@ -989,4 +997,136 @@ fn changes_the_choices_of_the_standard_lists(cx: &mut TestAppContext) {
     click(cx, "Open-ICT-standaard toevoegen Rol in de squad");
     assert!(cx.debug_bounds("note").is_some());
     assert_eq!(roles(), ["Owner", "2ePO", "2eSM", "PO", "SM"]);
+}
+
+fn link(data: &Path, name: &str) -> Option<i64> {
+    let choices = own_database(data).student_choices().unwrap();
+    let mut students = choices.students.into_iter();
+    students
+        .rfind(|student| student.name == name)
+        .unwrap()
+        .portflow_id
+}
+
+/// The whole form of a student has to be in sight.
+fn heighten(cx: &mut VisualTestContext) {
+    cx.simulate_resize(size(px(1300.), px(1500.)));
+    cx.run_until_parked();
+}
+
+fn open_form(cx: &mut VisualTestContext, student: &'static str) {
+    heighten(cx);
+    if cx.debug_bounds(student).is_none() {
+        click(cx, "Beheer");
+        click(cx, "Studenten");
+    }
+    click(cx, student);
+}
+
+#[gpui::test]
+fn writes_notes_of_more_lines(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    open_form(cx, "open Sem Bakker");
+    click(cx, "notities over deze student, alleen voor jou");
+    cx.simulate_input("Wil naar het buitenland");
+    cx.simulate_keystrokes("enter enter");
+    cx.simulate_input("Vraag naar de stage ");
+    click(cx, "Opslaan");
+    let notes = "Wil naar het buitenland\n\nVraag naar de stage";
+    assert_eq!(details(data.path(), "Sem Bakker").notes, notes);
+    click(cx, "open Sem Bakker");
+    click(cx, "Opslaan");
+    assert_eq!(details(data.path(), "Sem Bakker").notes, notes);
+}
+
+#[gpui::test]
+fn links_a_student_by_hand(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let portflow = Arc::new(FakePortflow::default());
+    let (_, cx) = open_with(data.path(), true, portflow.clone(), cx);
+    // Two with the same name are not linked by themselves.
+    *portflow.others.lock().unwrap() = vec![(104, "Eva Kok"), (105, "Eva Kok")];
+    open_form(cx, "open Sem Bakker");
+    click(cx, "koppeling");
+    assert!(cx.debug_bounds("Noor Peters").is_none(), "someone else's");
+    click(cx, "Eva Kok · portfolio 105");
+    click(cx, "Opslaan");
+    assert_eq!(link(data.path(), "Sem Bakker"), Some(105));
+    click(cx, "open Sem Bakker");
+    click(cx, "koppeling");
+    click(cx, "Niet gekoppeld");
+    click(cx, "Opslaan");
+    assert_eq!(link(data.path(), "Sem Bakker"), None);
+
+    click(cx, "Portflow");
+    click(cx, "Verbinding verbreken");
+    click(cx, "Klik nog een keer om te verbreken");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    click(cx, "open Noor Peters");
+    click(cx, "Opslaan");
+    assert_eq!(link(data.path(), "Noor Peters"), Some(102), "it stays");
+}
+
+#[gpui::test]
+fn chooses_students_from_portflow(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let portflow = Arc::new(FakePortflow::default());
+    let (_, cx) = open_with(data.path(), true, portflow.clone(), cx);
+    *portflow.others.lock().unwrap() = vec![(104, "Eva Kok"), (105, "Tim Vos"), (106, "Bo Vos")];
+    click(cx, "+ Student toevoegen");
+    click(cx, "Uit Portflow kiezen");
+    assert!(cx.debug_bounds("Eva Kok").is_some());
+    assert!(cx.debug_bounds("Sem Bakker").is_none(), "not a choice");
+    click(cx, "Zoek op naam");
+    cx.simulate_input("vos");
+    click(cx, "Selecteer alles");
+    click(cx, "Bo Vos");
+    click(cx, "1 student toevoegen");
+    assert!(cx.debug_bounds("note").is_some());
+    assert_eq!(link(data.path(), "Tim Vos"), Some(105));
+    assert!(details(data.path(), "Tim Vos").coach.is_some());
+    let students = own_database(data.path())
+        .student_choices()
+        .unwrap()
+        .students;
+    assert_eq!(students.len(), 4);
+}
+
+#[gpui::test]
+fn logs_in_before_choosing_from_portflow(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (browser, cx) = open(data.path(), false, cx);
+    click(cx, "Studenten toevoegen");
+    click(cx, "Uit Portflow kiezen");
+    assert_eq!(
+        browser.used.lock().unwrap().len(),
+        2,
+        "at the start and now"
+    );
+    assert!(cx.debug_bounds("Selecteer alles").is_none());
+    browser.works.store(true, Ordering::Relaxed);
+    click(cx, "Inloggen bij Portflow");
+    assert!(cx.debug_bounds("Selecteer alles").is_some());
+}
+
+#[gpui::test]
+fn a_new_student_is_linked_right_away(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let portflow = Arc::new(FakePortflow::default());
+    let (_, cx) = open_with(data.path(), true, portflow.clone(), cx);
+    *portflow.others.lock().unwrap() = vec![(104, "Eva Kok")];
+    heighten(cx);
+    for name in ["eva kok", "Tim Vos"] {
+        click(cx, "Overzicht");
+        click(cx, "+ Student toevoegen");
+        click(cx, "Handmatig invoeren");
+        click(cx, "voor- en achternaam");
+        cx.simulate_input(name);
+        click(cx, "Opslaan");
+        assert!(cx.debug_bounds("note").is_some());
+    }
+    assert_eq!(link(data.path(), "eva kok"), Some(104));
+    assert_eq!(link(data.path(), "Tim Vos"), None);
 }

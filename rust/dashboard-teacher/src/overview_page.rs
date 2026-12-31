@@ -338,7 +338,7 @@ fn card() -> Div {
 }
 
 /// Spec 001, F20.
-fn no_students(add: Stateful<Div>) -> Div {
+fn no_students(cx: &mut Context<OverviewPage>) -> Div {
     let title = div()
         .text_size(px(18.))
         .font_weight(FontWeight::SEMIBOLD)
@@ -354,12 +354,12 @@ fn no_students(add: Stateful<Div>) -> Div {
         .gap(px(10.))
         .child(title)
         .child(div().text_color(theme::text_muted()).child(hint))
-        .child(div().flex().child(add))
+        .child(div().flex().child(add_button("Studenten toevoegen", cx)))
 }
 
 /// Spec 004, F2.
-fn add_button(cx: &mut Context<OverviewPage>) -> Stateful<Div> {
-    button("+ Student toevoegen", Emphasis::Primary)
+fn add_button(label: &'static str, cx: &mut Context<OverviewPage>) -> Stateful<Div> {
+    button(label, Emphasis::Primary)
         .flex_none()
         .on_click(cx.listener(|_, _, _, cx| cx.emit(TableEvent::Add)))
 }
@@ -374,7 +374,7 @@ impl Render for OverviewPage {
         });
         let content = self.overview.as_ref().map(|overview| {
             if overview.students.is_empty() {
-                return no_students(add_button(cx));
+                return no_students(cx);
             }
             card()
                 .flex_1()

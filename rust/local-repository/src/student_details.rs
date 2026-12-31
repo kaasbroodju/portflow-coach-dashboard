@@ -1,8 +1,9 @@
 //! Changing one student (specs 011, 016, 017, 021, 022 and 025).
 
 use domain::{
-    Choice, KnownStudent, Role, Settings, StoreError, StudentChoices, StudentDetails,
-    StudentDetailsStore, StudentExtras, StudentField, link_text, track_of_semester,
+    Added, Choice, Followed, KnownStudent, Role, Settings, SharedStudent, StoreError,
+    StudentChoices, StudentDetails, StudentDetailsStore, StudentExtras, StudentField, followed,
+    link_text, same_name, track_of_semester,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -11,6 +12,7 @@ use crate::database::all;
 use crate::overview::{USER_NAME, choice, guild, person, squad};
 use crate::own_columns::{add_item, columns, list_id, set_value, values_of};
 use crate::staff::give_role;
+use crate::students::link;
 
 impl StudentDetailsStore for Database {
     fn student_choices(&self) -> Result<StudentChoices, StoreError> {
@@ -48,17 +50,7 @@ impl StudentDetailsStore for Database {
                 "is_guild_master",
                 "SELECT guild_master_id FROM student_guilds",
             )?,
-            students: all(
-                &db,
-                "SELECT id, name, student_number FROM students ORDER BY id",
-                |row| {
-                    Ok(KnownStudent {
-                        id: row.get(0)?,
-                        name: row.get(1)?,
-                        number: row.get(2)?,
-                    })
-                },
-            )?,
+            students: known_students(&db)?,
             columns: columns(&db)?,
         })
     }
@@ -74,10 +66,11 @@ impl StudentDetailsStore for Database {
             .query_row(
                 "SELECT name, student_number, semester, start_date, end_date, squad_id, track_id,
                         squad_role_id, tribe_id, coach_id, notes,
-                        is_hidden, portflow_user_id IS NOT NULL, has_access
+                        is_hidden, portflow_user_id, has_access
                  FROM students WHERE id = ?1",
                 params![id],
                 |row| {
+                    let notes: Option<String> = row.get(10)?;
                     let details = StudentDetails {
                         name: row.get(0)?,
                         number: row.get(1)?,
@@ -91,12 +84,13 @@ impl StudentDetailsStore for Database {
                         coach: row.get(9)?,
                         guilds: vec![],
                         custom: vec![],
-                    };
-                    let notes: Option<String> = row.get(10)?;
-                    let extras = StudentExtras {
                         notes: notes.unwrap_or_default(),
+                    };
+                    let portflow_id: Option<i64> = row.get(12)?;
+                    let extras = StudentExtras {
                         is_hidden: row.get(11)?,
-                        link: link_text(row.get(12)?, row.get(13)?).into(),
+                        portflow_id,
+                        link: link_text(portflow_id.is_some(), row.get(13)?).into(),
                         portfolios: vec![],
                     };
                     Ok((details, extras))
@@ -127,12 +121,12 @@ impl StudentDetailsStore for Database {
                 db.last_insert_rowid()
             }
         };
-        // The notes and the link to Portflow stay as they are.
+        // The link to Portflow stays as it is.
         let changed = db.execute(
             "UPDATE students SET name = ?1, student_number = ?2, semester = ?3, start_date = ?4,
                     end_date = ?5, squad_id = ?6, track_id = ?7, squad_role_id = ?8,
-                    tribe_id = ?9, coach_id = ?10
-             WHERE id = ?11",
+                    tribe_id = ?9, coach_id = ?10, notes = NULLIF(?11, '')
+             WHERE id = ?12",
             params![
                 details.name,
                 details.number,
@@ -144,6 +138,7 @@ impl StudentDetailsStore for Database {
                 details.squad_role,
                 details.tribe,
                 details.coach,
+                details.notes,
                 id,
             ],
         )?;
@@ -209,6 +204,53 @@ impl StudentDetailsStore for Database {
         Ok(db.commit()?)
     }
 
+    fn set_link(&self, student: i64, shared: Option<&SharedStudent>) -> Result<(), StoreError> {
+        let mut connection = self.connection();
+        let db = connection.transaction()?;
+        for sql in [
+            "DELETE FROM evaluations WHERE student_id = ?1 AND is_demo = 0",
+            "DELETE FROM student_portfolios WHERE student_id = ?1",
+            "UPDATE students SET portflow_user_id = NULL, fetched_at = NULL WHERE id = ?1",
+        ] {
+            db.execute(sql, params![student])?;
+        }
+        if let Some(shared) = shared {
+            link(&db, student, shared)?;
+        }
+        Ok(db.commit()?)
+    }
+
+    fn add_shared(
+        &self,
+        shared: &[SharedStudent],
+        with_user_as_coach: bool,
+    ) -> Result<Added, StoreError> {
+        let user = self.known_user().ok().filter(|_| with_user_as_coach);
+        let mut connection = self.connection();
+        let db = connection.transaction()?;
+        let mut result = Added::default();
+        for shared in shared {
+            let students = known_students(&db)?;
+            if followed(shared, &students) == Followed::Yes {
+                continue;
+            }
+            if let Some(student) = same_name(shared, &students) {
+                link(&db, student.id, shared)?;
+                result.linked += 1;
+                continue;
+            }
+            let coach = user.as_deref();
+            let coach = coach.map(|user| give_role(&db, user, None, Role::Coach));
+            let coach = coach.transpose()?.map(|(id, _)| id);
+            let add = "INSERT INTO students (name, coach_id) VALUES (?1, ?2)";
+            db.execute(add, params![shared.name, coach])?;
+            link(&db, db.last_insert_rowid(), shared)?;
+            result.added += 1;
+        }
+        db.commit()?;
+        Ok(result)
+    }
+
     fn make_user_coach(&self, student: i64) -> Result<(), StoreError> {
         let user = self.known_user()?;
         let mut connection = self.connection();
@@ -245,6 +287,20 @@ impl Database {
         let user = user.filter(|name| !name.trim().is_empty());
         user.ok_or_else(|| "the name of the user is not known yet".into())
     }
+}
+
+fn known_students(db: &Connection) -> rusqlite::Result<Vec<KnownStudent>> {
+    let sql =
+        "SELECT id, name, student_number, portflow_user_id, is_demo FROM students ORDER BY id";
+    all(db, sql, |row| {
+        Ok(KnownStudent {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            number: row.get(2)?,
+            portflow_id: row.get(3)?,
+            is_demo: row.get(4)?,
+        })
+    })
 }
 
 pub(crate) fn items(db: &Connection, kind: &str) -> rusqlite::Result<Vec<Choice>> {

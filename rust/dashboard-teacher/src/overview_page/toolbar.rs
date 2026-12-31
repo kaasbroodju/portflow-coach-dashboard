@@ -133,7 +133,7 @@ impl OverviewPage {
             .child(search)
             .child(who)
             .child(fold)
-            .child(add_button(cx));
+            .child(add_button("+ Student toevoegen", cx));
         div()
             .flex_none()
             .px(px(24.))

@@ -1,10 +1,11 @@
 //! Translated from tests/test_list_inline.py, test_make_me.py, test_track_from_semester.py,
-//! test_student_guilds.py, test_own_period.py and test_overview_pages.py (`TestStudentEdit`), as
-//! far as they are about what is stored. All names are invented.
+//! test_student_guilds.py, test_own_period.py, test_portflow_link.py (`TestManualLink`),
+//! test_student_intake.py and test_overview_pages.py (`TestStudentEdit`), as far as they are about
+//! what is stored. All names are invented.
 
 use domain::{
-    LEF, OverviewStore, Period, Settings, StudentDetails, StudentDetailsStore, StudentField,
-    StudentRow,
+    Added, LEF, OverviewStore, Period, Settings, SharedStudent, StudentDetails,
+    StudentDetailsStore, StudentField, StudentRow,
 };
 use jiff::civil::date;
 use local_repository::Database;
@@ -91,6 +92,7 @@ fn a_field_is_saved_and_emptied() {
         .for_each(|field| case.set(1, field));
     let empty = StudentDetails {
         name: "Lotte Bakker".into(),
+        notes: "eerste regel\ntweede regel".into(),
         ..StudentDetails::default()
     };
     assert_eq!(case.details(1), empty);
@@ -158,6 +160,7 @@ fn saves_the_form_and_leaves_the_rest() {
         squad: Some(7),
         coach: Some(1),
         guilds: vec![(1, Some(2)), (2, None)],
+        notes: "eerste regel\nandere regel".into(),
         ..StudentDetails::default()
     };
     assert_eq!(case.database.save_student(Some(1), &details).unwrap(), 1);
@@ -168,7 +171,7 @@ fn saves_the_form_and_leaves_the_rest() {
     };
     assert_eq!(saved, filled);
     assert_eq!(case.track(1).as_deref(), Some("Open projecten"));
-    assert_eq!(extras.notes, "eerste regel\ntweede regel");
+    assert_eq!(extras.portflow_id, Some(900));
     assert_eq!(extras.portfolios, [31, 32]);
     assert!(case.row(1).is_linked);
 
@@ -203,4 +206,73 @@ fn the_user_becomes_coach_and_guild_master() {
     assert_eq!(case.details(2).guilds, [(1, Some(2)), (2, user)]);
     case.database.make_user_guild_master(1, &[2]).unwrap();
     assert_eq!(case.details(1).guilds, [(2, user)]);
+}
+
+fn shared(portflow_id: i64, name: &str, portfolios: &[i64]) -> SharedStudent {
+    SharedStudent {
+        portflow_id,
+        name: name.into(),
+        portfolios: portfolios.into(),
+    }
+}
+
+#[test]
+fn another_link_replaces_what_came_from_the_old_one() {
+    let case = Case::new();
+    let evaluation = "INSERT INTO evaluations (student_id, skill, kind, level, date)
+                      VALUES (1, 'OC', 'assessed', '1', '')";
+    let link = || {
+        let (_, extras) = case.database.student_details(1).unwrap().unwrap();
+        (extras.portflow_id, extras.portfolios)
+    };
+    let evaluations = || {
+        let sql = "SELECT COUNT(*) FROM evaluations";
+        let count = case.sql.query_row(sql, [], |row| row.get::<_, i64>(0));
+        count.unwrap()
+    };
+    case.sql.execute(evaluation, []).unwrap();
+    let other = shared(901, "Lotte B.", &[41, 42]);
+    case.database.set_link(1, Some(&other)).unwrap();
+    assert_eq!(link(), (Some(901), vec![41, 42]));
+    assert_eq!(evaluations(), 0);
+
+    case.sql.execute(evaluation, []).unwrap();
+    case.database.set_link(1, None).unwrap();
+    assert_eq!(link(), (None, vec![]));
+    assert_eq!(evaluations(), 0);
+}
+
+#[test]
+fn adds_shared_students_or_links_the_ones_with_the_same_name() {
+    let case = Case::new();
+    case.database
+        .set_setting("portflow_user_name", "Anna Coach")
+        .unwrap();
+    let chosen = [
+        shared(900, "Lotte Bakker", &[31]),
+        shared(901, "sem  DE wit", &[41]),
+        shared(902, "Noor Peters", &[42, 43]),
+    ];
+    let result = case.database.add_shared(&chosen, true).unwrap();
+    assert_eq!(
+        result,
+        Added {
+            added: 1,
+            linked: 1
+        }
+    );
+    let sem = case.row(2);
+    assert_eq!((&*sem.name, sem.is_linked), ("Sem de Wit", true));
+    assert!(sem.coach.is_none(), "only new students get a coach");
+    let (noor, extras) = case.database.student_details(3).unwrap().unwrap();
+    assert_eq!(noor.name, "Noor Peters");
+    assert_eq!(case.row(3).coach.unwrap().name, "Anna Coach");
+    assert_eq!((noor.semester, noor.guilds), (None, vec![]));
+    assert_eq!(extras.portfolios, [42, 43]);
+
+    let again = case.database.add_shared(&chosen, true).unwrap();
+    assert_eq!(again, Added::default());
+    let other = [shared(903, "Tim Vos", &[])];
+    case.database.add_shared(&other, false).unwrap();
+    assert!(case.row(4).coach.is_none());
 }

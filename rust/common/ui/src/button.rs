@@ -1,5 +1,5 @@
 use gpui::prelude::*;
-use gpui::{Div, Stateful, div, px};
+use gpui::{Div, SharedString, Stateful, div, px};
 
 use crate::theme;
 
@@ -11,10 +11,12 @@ pub enum Emphasis {
     Plain,
 }
 
-pub fn button(label: &'static str, emphasis: Emphasis) -> Stateful<Div> {
+pub fn button(label: impl Into<SharedString>, emphasis: Emphasis) -> Stateful<Div> {
+    let label = label.into();
+    let selector = label.to_string();
     let shape = div()
-        .id(label)
-        .debug_selector(|| label.into())
+        .id(label.clone())
+        .debug_selector(move || selector)
         .px(px(14.))
         .py(px(7.))
         .rounded(px(8.))

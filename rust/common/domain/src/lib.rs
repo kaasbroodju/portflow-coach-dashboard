@@ -2,6 +2,7 @@
 
 mod connection;
 mod fetch;
+mod linking;
 mod management;
 mod names;
 mod overview;
@@ -20,6 +21,7 @@ pub use fetch::{
     PortflowStudents, ReceivedRequest, RequestResults, Review, ReviewRequest, SharedStudent,
     StudentStore, TrackedStudent, is_behind, moment,
 };
+pub use linking::{Added, Followed, followed, link_choices, same_name, sure_match};
 pub use management::{
     Count, DEFAULT_GUILD_COLOUR, GuildDetails, GuildMasterPreset, ListItem, ListKind,
     ListedStudent, Lists, ManagementStore, Phase, Semester, SquadDetails, Stored,

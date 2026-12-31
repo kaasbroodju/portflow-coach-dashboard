@@ -1,4 +1,6 @@
-//! A field for one line of text. Based on the `input` example of GPUI (Apache-2.0).
+//! A field for text of one or more lines. Based on the `input` example of GPUI (Apache-2.0).
+
+mod rows;
 
 use std::ops::Range;
 
@@ -7,12 +9,13 @@ use gpui::{
     App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, ElementId, ElementInputHandler,
     Entity, EntityInputHandler, FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
-    ShapedLine, SharedString, Style, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window,
-    actions, div, fill, point, px, relative, size,
+    ScrollEvent, SharedString, Style, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window,
+    WrappedLine, actions, div, fill, point, px, relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::theme;
+use rows::Rows;
 
 actions!(
     text_field,
@@ -23,6 +26,11 @@ actions!(
         Right,
         SelectLeft,
         SelectRight,
+        Up,
+        Down,
+        SelectUp,
+        SelectDown,
+        NewLine,
         SelectAll,
         Home,
         End,
@@ -39,6 +47,7 @@ const CURSOR: Pixels = px(2.);
 /// The keys that work in a text field; once per program.
 pub(crate) fn bind_keys(cx: &mut App) {
     let field = Some("TextField");
+    let lines = Some("TextField && lines");
     let [all, paste, copy, cut] = if cfg!(target_os = "macos") {
         ["cmd-a", "cmd-v", "cmd-c", "cmd-x"]
     } else {
@@ -51,6 +60,11 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("right", Right, field),
         KeyBinding::new("shift-left", SelectLeft, field),
         KeyBinding::new("shift-right", SelectRight, field),
+        KeyBinding::new("up", Up, lines),
+        KeyBinding::new("down", Down, lines),
+        KeyBinding::new("shift-up", SelectUp, lines),
+        KeyBinding::new("shift-down", SelectDown, lines),
+        KeyBinding::new("enter", NewLine, lines),
         KeyBinding::new("home", Home, field),
         KeyBinding::new("end", End, field),
         KeyBinding::new(all, SelectAll, field),
@@ -69,10 +83,16 @@ pub struct TextField {
     selected_range: Range<usize>,
     selection_reversed: bool,
     marked_range: Option<Range<usize>>,
-    last_layout: Option<ShapedLine>,
+    last_layout: Option<Rows>,
     last_bounds: Option<Bounds<Pixels>>,
-    /// How far the text has moved to the left.
-    scroll: Pixels,
+    /// How far the text has moved to the left, or up when there are more lines.
+    scroll: Point<Pixels>,
+    /// Turning the wheel may move the cursor out of sight, until it is used again.
+    shows_cursor: bool,
+    /// Where the cursor goes back to on a longer row, when it goes up or down.
+    column: Option<Pixels>,
+    /// How many rows are in sight. With one, the text has no line breaks.
+    rows: usize,
     is_selecting: bool,
     is_compact: bool,
 }
@@ -88,7 +108,10 @@ impl TextField {
             marked_range: None,
             last_layout: None,
             last_bounds: None,
-            scroll: px(0.),
+            scroll: Point::default(),
+            shows_cursor: true,
+            column: None,
+            rows: 1,
             is_selecting: false,
             is_compact: false,
         }
@@ -97,6 +120,12 @@ impl TextField {
     /// Low enough for a line of a table.
     pub fn compact(mut self) -> Self {
         self.is_compact = true;
+        self
+    }
+
+    /// For a text of more lines.
+    pub fn rows(mut self, rows: usize) -> Self {
+        self.rows = rows;
         self
     }
 
@@ -110,11 +139,20 @@ impl TextField {
 
     /// With the cursor at the end.
     pub fn set_text(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
-        self.content = text.into();
+        self.content = self.fitting(text.into());
         self.selected_range = self.content.len()..self.content.len();
         self.selection_reversed = false;
         self.marked_range = None;
         cx.notify();
+    }
+
+    fn fitting(&self, text: SharedString) -> SharedString {
+        if !text.contains(['\n', '\r']) {
+            return text;
+        }
+        let new_line = if self.rows > 1 { "\n" } else { " " };
+        let text = text.replace("\r\n", "\n").replace(['\n', '\r'], new_line);
+        text.into()
     }
 
     pub fn select_everything(&mut self, cx: &mut Context<Self>) {
@@ -152,12 +190,94 @@ impl TextField {
         self.select_to(self.content.len(), window, cx)
     }
 
+    /// The start and the end of the row with the cursor.
+    fn row_ends(&self) -> (usize, usize) {
+        match self.current_rows() {
+            Some(rows) if self.rows > 1 => rows.row_ends(self.cursor_offset()),
+            _ => (0, self.content.len()),
+        }
+    }
+
     fn home(&mut self, _: &Home, window: &mut Window, cx: &mut Context<Self>) {
-        self.move_to(0, window, cx);
+        self.move_to(self.row_ends().0, window, cx);
     }
 
     fn end(&mut self, _: &End, window: &mut Window, cx: &mut Context<Self>) {
-        self.move_to(self.content.len(), window, cx);
+        self.move_to(self.row_ends().1, window, cx);
+    }
+
+    /// Where the cursor comes a row lower, or higher with -1, and the column to keep.
+    fn beside(&self, rows_down: f32) -> Option<(usize, Pixels)> {
+        let rows = self.current_rows()?;
+        let mut position = rows.position(self.cursor_offset());
+        position.x = self.column.unwrap_or(position.x);
+        // Halfway the row, so that rounding does not matter.
+        position.y += rows.line_height * (rows_down + 0.5);
+        Some((rows.index(position), position.x))
+    }
+
+    fn go_beside(
+        &mut self,
+        rows_down: f32,
+        selects: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((offset, column)) = self.beside(rows_down) {
+            if selects {
+                self.select_to(offset, window, cx);
+            } else {
+                self.move_to(offset, window, cx);
+            }
+            self.column = Some(column);
+        }
+    }
+
+    fn up(&mut self, _: &Up, window: &mut Window, cx: &mut Context<Self>) {
+        self.go_beside(-1., false, window, cx);
+    }
+
+    fn down(&mut self, _: &Down, window: &mut Window, cx: &mut Context<Self>) {
+        self.go_beside(1., false, window, cx);
+    }
+
+    fn select_up(&mut self, _: &SelectUp, window: &mut Window, cx: &mut Context<Self>) {
+        self.go_beside(-1., true, window, cx);
+    }
+
+    fn select_down(&mut self, _: &SelectDown, window: &mut Window, cx: &mut Context<Self>) {
+        self.go_beside(1., true, window, cx);
+    }
+
+    fn new_line(&mut self, _: &NewLine, window: &mut Window, cx: &mut Context<Self>) {
+        self.replace_text_in_range(None, "\n", window, cx);
+    }
+
+    fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let (Some(rows), Some(bounds)) = (&self.last_layout, self.last_bounds) else {
+            return;
+        };
+        let furthest = (rows.height() - bounds.size.height).max(px(0.));
+        let moved = self.scroll.y - event.delta.pixel_delta(rows.line_height).y;
+        let moved = moved.clamp(px(0.), furthest);
+        // At the end of the text the page moves on.
+        if self.rows > 1 && moved != self.scroll.y {
+            self.scroll.y = moved;
+            self.shows_cursor = false;
+            cx.stop_propagation();
+            cx.notify();
+        }
+    }
+
+    /// None when the text has changed since it was drawn.
+    fn current_rows(&self) -> Option<&Rows> {
+        let rows = self.last_layout.as_ref();
+        rows.filter(|rows| rows.text == self.content)
+    }
+
+    fn cursor_moved(&mut self) {
+        self.shows_cursor = true;
+        self.column = None;
     }
 
     fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
@@ -217,7 +337,7 @@ impl TextField {
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.replace_text_in_range(None, &text.replace(['\n', '\r'], " "), window, cx);
+            self.replace_text_in_range(None, &self.fitting(text.into()), window, cx);
         }
     }
 
@@ -238,6 +358,7 @@ impl TextField {
     }
 
     fn move_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+        self.cursor_moved();
         self.selected_range = offset..offset;
         self.selection_reversed = false;
         window.notify_text_selection_changed(&self.focus_handle);
@@ -257,20 +378,14 @@ impl TextField {
             return 0;
         }
 
-        let (Some(bounds), Some(line)) = (self.last_bounds.as_ref(), self.last_layout.as_ref())
-        else {
+        let (Some(bounds), Some(rows)) = (self.last_bounds, self.current_rows()) else {
             return 0;
         };
-        if position.y < bounds.top() {
-            return 0;
-        }
-        if position.y > bounds.bottom() {
-            return self.content.len();
-        }
-        line.closest_index_for_x(position.x - bounds.left() + self.scroll)
+        rows.index(position - bounds.origin + self.scroll)
     }
 
     fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+        self.cursor_moved();
         if self.selection_reversed {
             self.selected_range.start = offset
         } else {
@@ -406,6 +521,7 @@ impl EntityInputHandler for TextField {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.cursor_moved();
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
@@ -430,6 +546,7 @@ impl EntityInputHandler for TextField {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.cursor_moved();
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
@@ -467,20 +584,13 @@ impl EntityInputHandler for TextField {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let last_layout = self.last_layout.as_ref()?;
-        if last_layout.text != self.content {
-            return None;
-        }
+        let rows = self.current_rows()?;
         let range = self.range_from_utf16(&range_utf16);
+        let origin = bounds.origin - self.scroll;
+        let (start, end) = (rows.position(range.start), rows.position(range.end));
         Some(Bounds::from_corners(
-            point(
-                bounds.left() - self.scroll + last_layout.x_for_index(range.start),
-                bounds.top(),
-            ),
-            point(
-                bounds.left() - self.scroll + last_layout.x_for_index(range.end),
-                bounds.bottom(),
-            ),
+            origin + start,
+            origin + end + point(px(0.), rows.line_height),
         ))
     }
 
@@ -488,12 +598,18 @@ impl EntityInputHandler for TextField {
         &mut self,
         range_utf16: Range<usize>,
         bounds: Bounds<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
     ) -> Vec<Bounds<Pixels>> {
-        self.bounds_for_range(range_utf16, bounds, window, cx)
-            .into_iter()
-            .collect()
+        let range = self.range_from_utf16(&range_utf16);
+        let areas = self
+            .current_rows()
+            .map(|rows| rows.areas(&range, bounds.size.width));
+        let mut areas = areas.unwrap_or_default();
+        for area in &mut areas {
+            area.origin += bounds.origin - self.scroll;
+        }
+        areas
     }
 
     fn character_index_for_point(
@@ -503,13 +619,8 @@ impl EntityInputHandler for TextField {
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
         let line_point = self.last_bounds?.localize(&point)?;
-        let last_layout = self.last_layout.as_ref()?;
-
-        if last_layout.text != self.content {
-            return None;
-        }
-        let utf8_index = last_layout.closest_index_for_x(line_point.x + self.scroll);
-        Some(self.offset_to_utf16(utf8_index))
+        let index = self.current_rows()?.index(line_point + self.scroll);
+        Some(self.offset_to_utf16(index))
     }
 }
 
@@ -518,10 +629,11 @@ struct TextElement {
 }
 
 struct PrepaintState {
-    scroll: Pixels,
-    line: Option<ShapedLine>,
+    scroll: Point<Pixels>,
+    lines: Vec<WrappedLine>,
+    rows: Option<Rows>,
     cursor: Option<PaintQuad>,
-    selection: Option<PaintQuad>,
+    selection: Vec<PaintQuad>,
 }
 
 impl Element for TextElement {
@@ -545,7 +657,8 @@ impl Element for TextElement {
     ) -> (LayoutId, Self::RequestLayoutState) {
         let mut style = Style::default();
         style.size.width = relative(1.).into();
-        style.size.height = window.line_height().into();
+        let rows = self.input.read(cx).rows as f32;
+        style.size.height = (window.line_height() * rows).into();
         (window.request_layout(style, [], cx), ())
     }
 
@@ -606,45 +719,51 @@ impl Element for TextElement {
         };
 
         let font_size = style.font_size.to_pixels(window.rem_size());
-        let line = window
+        let has_lines = input.rows > 1;
+        let wrap_width = has_lines.then_some(bounds.size.width - CURSOR);
+        let lines = window
             .text_system()
-            .shape_line(display_text, font_size, &runs, None);
+            .shape_text(display_text.clone(), font_size, &runs, wrap_width, None)
+            .map(|lines| lines.into_vec())
+            .unwrap_or_default();
+        let line_height = window.line_height();
+        let rows = Rows::new(display_text, &lines, line_height);
 
-        // A text that is wider than the field moves along with the cursor.
-        let cursor_pos = line.x_for_index(cursor);
-        let furthest = (line.width + CURSOR - bounds.size.width).max(px(0.));
-        let scroll = input
-            .scroll
-            .min(cursor_pos)
-            .max(cursor_pos + CURSOR - bounds.size.width)
-            .clamp(px(0.), furthest);
-        let left = bounds.left() - scroll;
-        let (selection, cursor) = if selected_range.is_empty() {
-            (
-                None,
-                Some(fill(
-                    Bounds::new(
-                        point(left + cursor_pos, bounds.top()),
-                        size(CURSOR, bounds.bottom() - bounds.top()),
-                    ),
-                    theme::text(),
-                )),
-            )
+        // A text that does not fit moves along with the cursor.
+        let cursor_pos = rows.position(cursor);
+        let mut scroll = input.scroll;
+        if has_lines {
+            scroll.x = px(0.);
+            if input.shows_cursor {
+                scroll.y = scroll
+                    .y
+                    .min(cursor_pos.y)
+                    .max(cursor_pos.y + line_height - bounds.size.height);
+            }
+            let furthest = (rows.height() - bounds.size.height).max(px(0.));
+            scroll.y = scroll.y.clamp(px(0.), furthest);
         } else {
-            (
-                Some(fill(
-                    Bounds::from_corners(
-                        point(left + line.x_for_index(selected_range.start), bounds.top()),
-                        point(left + line.x_for_index(selected_range.end), bounds.bottom()),
-                    ),
-                    theme::selection(),
-                )),
-                None,
-            )
+            let furthest = (rows.width() + CURSOR - bounds.size.width).max(px(0.));
+            let left = scroll.x.min(cursor_pos.x);
+            let left = left.max(cursor_pos.x + CURSOR - bounds.size.width);
+            scroll = point(left.clamp(px(0.), furthest), px(0.));
+        }
+        let origin = bounds.origin - scroll;
+        let (selection, cursor) = if selected_range.is_empty() {
+            let cursor = Bounds::new(origin + cursor_pos, size(CURSOR, line_height));
+            (vec![], Some(fill(cursor, theme::text())))
+        } else {
+            let areas = rows.areas(&selected_range, bounds.size.width);
+            let areas = areas.into_iter().map(|mut area| {
+                area.origin += origin;
+                fill(area, theme::selection())
+            });
+            (areas.collect(), None)
         };
         PrepaintState {
             scroll,
-            line: Some(line),
+            lines,
+            rows: Some(rows),
             cursor,
             selection,
         }
@@ -666,15 +785,17 @@ impl Element for TextElement {
             ElementInputHandler::new(bounds, self.input.clone()),
             cx,
         );
-        let line = prepaint.line.take().unwrap();
         let mask = Some(ContentMask { bounds });
         window.with_content_mask(mask, |window| {
-            if let Some(selection) = prepaint.selection.take() {
+            for selection in prepaint.selection.drain(..) {
                 window.paint_quad(selection);
             }
-            let origin = point(bounds.left() - prepaint.scroll, bounds.top());
+            let mut origin = bounds.origin - prepaint.scroll;
             let height = window.line_height();
-            let _ = line.paint(origin, height, TextAlign::Left, None, window, cx);
+            for line in &prepaint.lines {
+                let _ = line.paint(origin, height, TextAlign::Left, None, window, cx);
+                origin.y += line.size(height).height;
+            }
             if focus_handle.is_focused(window)
                 && let Some(cursor) = prepaint.cursor.take()
             {
@@ -683,7 +804,7 @@ impl Element for TextElement {
         });
 
         self.input.update(cx, |input, _cx| {
-            input.last_layout = Some(line);
+            input.last_layout = prepaint.rows.take();
             input.last_bounds = Some(bounds);
             input.scroll = prepaint.scroll;
         });
@@ -694,7 +815,11 @@ impl Render for TextField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .flex()
-            .key_context("TextField")
+            .key_context(if self.rows > 1 {
+                "TextField lines"
+            } else {
+                "TextField"
+            })
             .track_focus(&self.focus_handle(cx))
             .cursor(CursorStyle::IBeam)
             .on_action(cx.listener(Self::backspace))
@@ -704,6 +829,15 @@ impl Render for TextField {
             .on_action(cx.listener(Self::select_left))
             .on_action(cx.listener(Self::select_right))
             .on_action(cx.listener(Self::select_all))
+            .when(self.rows > 1, |field| {
+                field
+                    .on_action(cx.listener(Self::up))
+                    .on_action(cx.listener(Self::down))
+                    .on_action(cx.listener(Self::select_up))
+                    .on_action(cx.listener(Self::select_down))
+                    .on_action(cx.listener(Self::new_line))
+                    .on_scroll(cx.listener(Self::on_scroll))
+            })
             .on_action(cx.listener(Self::home))
             .on_action(cx.listener(Self::end))
             .on_action(cx.listener(Self::paste))
@@ -743,8 +877,15 @@ mod tests {
     use super::*;
 
     fn open(cx: &mut TestAppContext) -> (Entity<TextField>, &mut VisualTestContext) {
+        open_with(1, cx)
+    }
+
+    fn open_with(
+        rows: usize,
+        cx: &mut TestAppContext,
+    ) -> (Entity<TextField>, &mut VisualTestContext) {
         cx.update(bind_keys);
-        let (field, cx) = cx.add_window_view(|_, cx| TextField::new("Typ hier", cx));
+        let (field, cx) = cx.add_window_view(|_, cx| TextField::new("Typ hier", cx).rows(rows));
         cx.run_until_parked();
         let place = cx.debug_bounds("Typ hier").unwrap().center();
         cx.simulate_click(place, Modifiers::none());
@@ -782,9 +923,83 @@ mod tests {
         let (field, cx) = open(cx);
         cx.simulate_input(&"abc.".repeat(500));
         cx.run_until_parked();
-        assert!(field.read_with(cx, |field, _| field.scroll) > px(0.));
+        assert!(field.read_with(cx, |field, _| field.scroll.x) > px(0.));
         cx.simulate_keystrokes("home");
         cx.run_until_parked();
-        assert_eq!(field.read_with(cx, |field, _| field.scroll), px(0.));
+        assert_eq!(field.read_with(cx, |field, _| field.scroll.x), px(0.));
+    }
+
+    #[gpui::test]
+    fn types_more_lines_and_goes_up_and_down(cx: &mut TestAppContext) {
+        let (field, cx) = open_with(4, cx);
+        cx.simulate_input("lange eerste");
+        cx.simulate_keystrokes("enter");
+        cx.simulate_input("kort");
+        cx.simulate_keystrokes("enter enter");
+        cx.simulate_input("nog een lange");
+        assert_eq!(text(&field, cx), "lange eerste\nkort\n\nnog een lange");
+        // The column is kept past the shorter rows.
+        cx.simulate_keystrokes("home right right right right right up up up");
+        cx.simulate_input("|");
+        cx.simulate_keystrokes("down end");
+        cx.simulate_input("!");
+        cx.simulate_keystrokes("shift-up backspace");
+        assert_eq!(text(&field, cx), "lange\n\nnog een lange");
+    }
+
+    #[gpui::test]
+    fn keeps_the_lines_of_a_pasted_text(cx: &mut TestAppContext) {
+        let (field, cx) = open_with(4, cx);
+        cx.write_to_clipboard(ClipboardItem::new_string("een\r\ntwee\n".into()));
+        cx.simulate_keystrokes("secondary-v");
+        assert_eq!(text(&field, cx), "een\ntwee\n");
+    }
+
+    #[gpui::test]
+    fn goes_through_the_rows_of_a_long_line(cx: &mut TestAppContext) {
+        let (field, cx) = open_with(4, cx);
+        cx.simulate_input(&"woord ".repeat(200));
+        cx.run_until_parked();
+        let state = |cx: &mut VisualTestContext| {
+            field.read_with(cx, |field, _| (field.cursor_offset(), field.scroll.y))
+        };
+        let (end, bottom) = state(cx);
+        assert!(bottom > px(0.), "the cursor is in sight");
+        let mut offsets = vec![end];
+        for _ in 0..200 {
+            cx.simulate_keystrokes("up");
+            cx.run_until_parked();
+            offsets.push(state(cx).0);
+        }
+        let first = offsets.iter().position(|offset| *offset == 0).unwrap();
+        assert!(first > 4, "more rows than there are in sight");
+        assert!(offsets[..=first].is_sorted_by(|a, b| a > b), "no row twice");
+        assert_eq!(state(cx).1, px(0.));
+        cx.simulate_keystrokes("end");
+        let (end_of_row, _) = state(cx);
+        cx.simulate_keystrokes("right");
+        cx.simulate_keystrokes("home");
+        assert_eq!(state(cx).0, end_of_row + 1, "the next row");
+    }
+
+    #[gpui::test]
+    fn the_wheel_moves_only_the_text(cx: &mut TestAppContext) {
+        let (field, cx) = open_with(3, cx);
+        for _ in 0..9 {
+            cx.simulate_keystrokes("enter");
+        }
+        cx.run_until_parked();
+        let before = field.read_with(cx, |field, _| field.scroll.y);
+        let position = cx.debug_bounds("Typ hier").unwrap().center();
+        cx.simulate_event(ScrollEvent {
+            position,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(30.))),
+            ..ScrollEvent::default()
+        });
+        cx.run_until_parked();
+        field.read_with(cx, |field, _| {
+            assert_eq!(field.scroll.y, before - px(30.));
+            assert_eq!(field.cursor_offset(), 9);
+        });
     }
 }

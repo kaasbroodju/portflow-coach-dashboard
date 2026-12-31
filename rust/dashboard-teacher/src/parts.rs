@@ -98,31 +98,33 @@ pub fn item_card(block: Div, texts: Div) -> Div {
         .child(head)
 }
 
+/// The initials of a person in a circle.
+pub fn avatar(text: String) -> Div {
+    let Label {
+        background,
+        text: colour,
+    } = theme::initials();
+    div()
+        .size(px(28.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(background)
+        .text_color(colour)
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(text)
+}
+
 pub fn avatars(names: &[&str]) -> Option<Div> {
     if names.is_empty() {
         return None;
     }
-    let circle = |text: String| {
-        let Label {
-            background,
-            text: colour,
-        } = theme::initials();
-        div()
-            .size(px(28.))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .bg(background)
-            .text_color(colour)
-            .text_size(px(11.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(text)
-    };
     let shown = names.iter().take(MOST_AVATARS).enumerate();
     let shown = shown.map(|(place, name)| {
-        circle(domain::initials(name))
+        avatar(domain::initials(name))
             .id(("avatar", place))
             .tooltip(tooltip([name.to_string()]))
     });
@@ -132,8 +134,23 @@ pub fn avatars(names: &[&str]) -> Option<Div> {
             .flex()
             .gap(px(4.))
             .children(shown)
-            .when(more > 0, |row| row.child(circle(format!("+{more}")))),
+            .when(more > 0, |row| row.child(avatar(format!("+{more}")))),
     )
+}
+
+/// One of the ways to add something, with the button that starts it.
+pub fn way_card(title: &'static str, hint: impl Into<SharedString>, button: Stateful<Div>) -> Div {
+    card()
+        .w(px(300.))
+        .p(px(24.))
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(px(12.))
+        .child(heading(title))
+        .child(muted(hint))
+        .child(div().flex_1())
+        .child(button)
 }
 
 /// The question before something is deleted.

@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use async_channel::Receiver;
 use domain::{
-    ChoiceListKind, Column, ColumnStore, ListKind, ManagementStore, Role, StaffStore,
-    StudentDetailsStore, StudentTable,
+    ChoiceListKind, Column, ColumnStore, ListKind, ManagementStore, PortflowStudents, Role,
+    StaffStore, StudentDetailsStore, StudentTable,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -115,6 +115,7 @@ pub struct Shell {
 impl Shell {
     pub fn new(
         store: Arc<impl ColumnStore + ManagementStore + StaffStore + StudentDetailsStore + 'static>,
+        portflow: Arc<dyn PortflowStudents>,
         connection: Connection,
         fetcher: Fetcher,
         changes: Receiver<()>,
@@ -161,7 +162,8 @@ impl Shell {
             TableEvent::Edit(_) | TableEvent::Manage(_) => {}
         })
         .detach();
-        let students = cx.new(|cx| StudentsPage::new(store.clone(), cx));
+        let students =
+            cx.new(|cx| StudentsPage::new(store.clone(), portflow, connection.clone(), cx));
         cx.subscribe(&students, |this, _, _: &ListChanged, cx| {
             this.overview.update(cx, OverviewPage::reload);
             this.management.update(cx, ManagementPage::reload);

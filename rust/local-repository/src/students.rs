@@ -34,9 +34,7 @@ impl StudentStore for Database {
                 waiting.insert(key);
                 continue;
             };
-            let link = "UPDATE students SET portflow_user_id = ?1, has_access = 1 WHERE id = ?2";
-            db.execute(link, params![student.portflow_id, id])?;
-            add_portfolios(&db, id, student)?;
+            link(&db, id, student)?;
             linked.insert(student.portflow_id, id);
         }
         let mut added = Vec::new();
@@ -207,6 +205,12 @@ fn unlinked_students(db: &Connection) -> rusqlite::Result<Vec<(i64, String)>> {
     db.prepare(sql)?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect()
+}
+
+pub(crate) fn link(db: &Connection, student: i64, shared: &SharedStudent) -> rusqlite::Result<()> {
+    let sql = "UPDATE students SET portflow_user_id = ?1, has_access = 1 WHERE id = ?2";
+    db.execute(sql, params![shared.portflow_id, student])?;
+    add_portfolios(db, student, shared)
 }
 
 fn add_portfolios(db: &Connection, id: i64, student: &SharedStudent) -> rusqlite::Result<()> {

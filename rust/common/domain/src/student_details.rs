@@ -3,7 +3,10 @@
 use jiff::civil::Date;
 
 use crate::period::typed_day;
-use crate::{Choice, CustomColumn, Guild, OverviewStore, Person, Squad, StoreError, name_key};
+use crate::{
+    Added, Choice, CustomColumn, Guild, OverviewStore, Person, SharedStudent, Squad, StoreError,
+    name_key,
+};
 
 /// What the user fills in about a student.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -24,23 +27,27 @@ pub struct StudentDetails {
     /// What is filled in in the user's own columns, as it is stored. Empty clears it, and a column
     /// that is not in here stays as it is (spec 026).
     pub custom: Vec<(i64, String)>,
+    pub notes: String,
 }
 
 /// What is shown about a student, but not changed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StudentExtras {
-    pub notes: String,
     pub is_hidden: bool,
+    /// Who they are in Portflow.
+    pub portflow_id: Option<i64>,
     /// Such as "Gekoppeld".
     pub link: String,
     pub portfolios: Vec<i64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KnownStudent {
     pub id: i64,
     pub name: String,
     pub number: Option<String>,
+    pub portflow_id: Option<i64>,
+    pub is_demo: bool,
 }
 
 /// What there is to choose from.
@@ -145,7 +152,9 @@ impl StudentChoices {
                 custom.push((*id, column.check_value(value)?));
             }
         }
+        let notes: Vec<&str> = details.notes.trim().lines().map(str::trim_end).collect();
         Ok(StudentDetails {
+            notes: notes.join("\n"),
             name,
             number,
             start,
@@ -173,6 +182,16 @@ pub trait StudentDetailsStore: OverviewStore {
     /// Adds a student when there is no id. Returns the id.
     fn save_student(&self, id: Option<i64>, details: &StudentDetails) -> Result<i64, StoreError>;
     fn set_field(&self, student: i64, field: StudentField) -> Result<(), StoreError>;
+    /// Links to another Portflow student, or to none. What came from the old one goes away
+    /// (spec 015, F5).
+    fn set_link(&self, student: i64, shared: Option<&SharedStudent>) -> Result<(), StoreError>;
+    /// Adds whoever is not followed yet. One with the name of a student without a link becomes
+    /// the link of that student (spec 004, F10, F11).
+    fn add_shared(
+        &self,
+        shared: &[SharedStudent],
+        with_user_as_coach: bool,
+    ) -> Result<Added, StoreError>;
     /// The user becomes the coach of a student without one (spec 021, F1).
     fn make_user_coach(&self, student: i64) -> Result<(), StoreError>;
     /// The user becomes guild master in these guilds, where the student has none. A guild that
@@ -199,6 +218,7 @@ mod tests {
                 id: 7,
                 name: "Eva Kok".into(),
                 number: Some("123".into()),
+                ..KnownStudent::default()
             }],
             ..StudentChoices::default()
         }
@@ -216,12 +236,14 @@ mod tests {
         let details = StudentDetails {
             number: Some("  ".into()),
             semester: Some(3),
+            notes: "\n een  \r\n\n twee\n\n".into(),
             ..named(" Sem   Bakker ")
         };
         let checked = choices().check(None, &details, "02-02-2026", "2027-01-31");
         let checked = checked.unwrap();
         assert_eq!((&*checked.name, &checked.number), ("Sem Bakker", &None));
         assert_eq!(checked.semester, Some(3));
+        assert_eq!(checked.notes, "een\n\n twee");
         assert_eq!(checked.start, Some(date(2026, 2, 2)));
         assert_eq!(checked.end, Some(date(2027, 1, 31)));
     }

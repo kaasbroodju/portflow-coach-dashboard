@@ -1,14 +1,14 @@
 //! The fields of one student (spec 011, F2, F3; spec 016, F4; spec 017, F2; spec 083, F1).
 
 use domain::{
-    Choice, ColumnKind, CustomColumn, KnownStudent, Person, StoreError, StudentChoices,
-    StudentDetails, StudentDetailsStore, StudentExtras,
+    Choice, ColumnKind, CustomColumn, KnownStudent, Person, SharedStudent, StoreError,
+    StudentChoices, StudentDetails, StudentDetailsStore, StudentExtras, link_choices, name_key,
 };
 use gpui::prelude::*;
 use gpui::{App, Context, Div, Entity, SharedString, div, px};
 use ui::{Emphasis, Select, TextField, button, checkbox, theme};
 
-use super::StudentsPage;
+use super::{Shared, StudentsPage, View};
 use crate::parts::{card, heading, labelled, muted};
 
 /// What is known about a student who is already there.
@@ -17,7 +17,8 @@ struct Existing {
     name: String,
     is_hidden: bool,
     portflow: String,
-    notes: String,
+    /// Who they are in Portflow, as it is stored.
+    linked: Option<i64>,
 }
 
 pub(super) struct Form {
@@ -26,6 +27,9 @@ pub(super) struct Form {
     number: Entity<TextField>,
     start: Entity<TextField>,
     end: Entity<TextField>,
+    notes: Entity<TextField>,
+    /// Who they are in Portflow, as the user chose it.
+    link: Option<i64>,
     /// For the user's own columns without a list, by the id of the column.
     custom: Vec<(i64, Entity<TextField>)>,
     /// The texts in here are those of the start; the fields above have the current ones.
@@ -91,10 +95,10 @@ impl Form {
             return Ok(None);
         };
         let StudentExtras {
-            notes,
             portfolios,
             is_hidden,
             link,
+            portflow_id,
         } = extras;
         let portfolios: Vec<String> = portfolios.iter().map(i64::to_string).collect();
         let portflow = if portfolios.is_empty() {
@@ -107,7 +111,7 @@ impl Form {
             name: details.name.clone(),
             is_hidden,
             portflow,
-            notes,
+            linked: portflow_id,
         };
         Ok(Some(Self::with(Some(student), details, choices, cx)))
     }
@@ -118,6 +122,11 @@ impl Form {
         choices: StudentChoices,
         cx: &mut Context<StudentsPage>,
     ) -> Self {
+        let notes = cx.new(|cx| {
+            let mut notes = TextField::new(NOTES_HINT, cx).rows(8);
+            notes.set_text(details.notes.clone(), cx);
+            notes
+        });
         let mut field = |hint: &'static str, text: String| {
             cx.new(|cx| {
                 let mut field = TextField::new(hint, cx);
@@ -142,8 +151,11 @@ impl Form {
             };
             Some((column.id, field(hint, own(column))))
         });
+        let custom = custom.collect();
         Self {
-            custom: custom.collect(),
+            custom,
+            notes,
+            link: student.as_ref().and_then(|student| student.linked),
             name: field("voor- en achternaam", details.name.clone()),
             number: field(
                 "het OV-nummer, niet verplicht",
@@ -178,6 +190,7 @@ impl Form {
         let mut details = StudentDetails {
             name: text(&self.name),
             number: Some(text(&self.number)),
+            notes: text(&self.notes),
             ..self.details.clone()
         };
         // A line without a guild does not count.
@@ -187,6 +200,28 @@ impl Form {
         }
         self.choices
             .check(self.id(), &details, &text(&self.start), &text(&self.end))
+    }
+
+    /// The link to store, when the user chose another one (spec 015, F5).
+    pub(super) fn changed_link(
+        &self,
+        shared: &Shared,
+    ) -> Result<Option<Option<SharedStudent>>, String> {
+        let student = self.student.as_ref();
+        if student.is_none_or(|student| student.linked == self.link) {
+            return Ok(None);
+        }
+        let Some(link) = self.link else {
+            return Ok(Some(None));
+        };
+        let found = match shared {
+            Shared::There(shared) => shared.iter().find(|shared| shared.portflow_id == link),
+            _ => None,
+        };
+        match found {
+            Some(shared) => Ok(Some(Some(shared.clone()))),
+            None => Err("Kies een Portflow-student uit de lijst.".into()),
+        }
     }
 
     /// Asks whether to add a new student with the name of another one.
@@ -210,6 +245,19 @@ impl Form {
         cx: &mut Context<StudentsPage>,
         set: impl Fn(&mut StudentDetails, Option<T>) + 'static,
     ) -> Select {
+        self.select_with(name, options, chosen, cx, move |form, value| {
+            set(&mut form.details, value);
+        })
+    }
+
+    fn select_with<T: Copy + PartialEq + 'static>(
+        &self,
+        name: impl Into<SharedString>,
+        options: Options<T>,
+        chosen: Option<T>,
+        cx: &mut Context<StudentsPage>,
+        set: impl Fn(&mut Self, Option<T>) + 'static,
+    ) -> Select {
         let place = options.iter().position(|(value, _)| *value == chosen);
         let (values, labels): (Vec<_>, Vec<_>) = options.into_iter().unzip();
         let page = cx.entity();
@@ -219,8 +267,8 @@ impl Form {
             place.unwrap_or_default(),
             move |place, _, cx| {
                 page.update(cx, |page, cx| {
-                    if let Some(form) = &mut page.form {
-                        set(&mut form.details, values[place]);
+                    if let Some(form) = page.form_mut() {
+                        set(form, values[place]);
                     }
                     cx.notify();
                 });
@@ -228,7 +276,7 @@ impl Form {
         )
     }
 
-    pub(super) fn fields(&self, cx: &mut Context<StudentsPage>) -> Div {
+    pub(super) fn fields(&self, shared: &Shared, cx: &mut Context<StudentsPage>) -> Div {
         let (choices, details) = (&self.choices, &self.details);
         let mut semesters = choices.semesters.clone();
         // One that is not in the list of semesters (any more) has to stay.
@@ -315,9 +363,9 @@ impl Form {
                 labelled("Coach", coach),
             ))
             .child(self.guilds(cx))
-            .children(self.portflow())
+            .children(self.portflow(shared, cx))
             .children(self.own_columns(cx))
-            .children(self.notes())
+            .child(labelled("Notities", self.notes.clone()))
             .child(self.buttons(cx))
     }
 
@@ -343,7 +391,7 @@ impl Form {
             );
             let remove = button("Verwijderen", Emphasis::Plain).on_click(cx.listener(
                 move |this, _, _, cx| {
-                    if let Some(form) = &mut this.form {
+                    if let Some(form) = this.form_mut() {
                         form.details.guilds.remove(place);
                     }
                     cx.notify();
@@ -362,7 +410,7 @@ impl Form {
         }
         let add =
             button("+ Gilde toevoegen", Emphasis::Plain).on_click(cx.listener(|this, _, _, cx| {
-                if let Some(form) = &mut this.form {
+                if let Some(form) = this.form_mut() {
                     form.details.guilds.push((NO_GUILD, None));
                 }
                 cx.notify();
@@ -383,9 +431,65 @@ impl Form {
         )
     }
 
-    fn portflow(&self) -> Option<Div> {
+    /// Spec 015, F5.
+    fn portflow(&self, shared: &Shared, cx: &mut Context<StudentsPage>) -> Option<Div> {
         let student = self.student.as_ref()?;
-        Some(labelled("Portflow", muted(student.portflow.clone())))
+        let message = match shared {
+            Shared::There(shared) => {
+                let choices = link_choices(shared, &self.choices.students, student.id);
+                let field = div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(4.))
+                    .child(self.link_select(student, &choices, cx))
+                    .when(student.linked.is_some(), |field| {
+                        field.child(muted(student.portflow.clone()))
+                    });
+                let is_replaced = student.linked.is_some() && student.linked != self.link;
+                let field = field.when(is_replaced, |field| {
+                    field.child(
+                        "Bij opslaan vervallen de opgehaalde evaluaties van de oude koppeling.",
+                    )
+                });
+                return Some(labelled("Portflow", field));
+            }
+            Shared::Loading => "Je gedeelde portfolio's worden opgehaald…",
+            Shared::NotConnected => "Verbind met Portflow om te koppelen.",
+            Shared::Unreachable => "Portflow is niet bereikbaar. Probeer het later opnieuw.",
+        };
+        let field = muted(format!("{} · {message}", student.portflow));
+        Some(labelled("Portflow", field))
+    }
+
+    fn link_select(
+        &self,
+        student: &Existing,
+        choices: &[&SharedStudent],
+        cx: &mut Context<StudentsPage>,
+    ) -> Select {
+        let names: Vec<String> = choices.iter().map(|one| name_key(&one.name)).collect();
+        let mut items: Vec<(i64, String)> = Vec::new();
+        for (shared, key) in choices.iter().zip(&names) {
+            // These are the ones that are not linked by themselves (F1), so tell them apart.
+            let is_only_one = names.iter().filter(|name| *name == key).count() == 1;
+            let label = match shared.portfolios.first() {
+                Some(portfolio) if !is_only_one => {
+                    format!("{} · portfolio {portfolio}", shared.name)
+                }
+                _ => shared.name.clone(),
+            };
+            items.push((shared.portflow_id, label));
+        }
+        if let Some(linked) = student.linked
+            && !items.iter().any(|(id, _)| *id == linked)
+        {
+            items.push((linked, "Huidige koppeling (niet meer gedeeld)".into()));
+        }
+        let options = options("Niet gekoppeld", items);
+        self.select_with("koppeling", options, self.link, cx, |form, link| {
+            form.link = link;
+        })
     }
 
     /// Spec 026, F1, F2.
@@ -432,16 +536,6 @@ impl Form {
         })
     }
 
-    fn notes(&self) -> Option<Div> {
-        let student = self.student.as_ref()?;
-        (!student.notes.is_empty()).then(|| {
-            labelled(
-                "Notities (hier alleen te lezen)",
-                muted(student.notes.clone()),
-            )
-        })
-    }
-
     fn duplicate_question(&self, cx: &mut Context<StudentsPage>) -> Option<Div> {
         let duplicate = self.duplicate.as_ref()?;
         let id = duplicate.id;
@@ -453,7 +547,7 @@ impl Form {
             .on_click(cx.listener(move |this, _, _, cx| this.edit(id, cx)));
         let anyway =
             checkbox("Toch toevoegen", self.adds_anyway).on_click(cx.listener(|this, _, _, cx| {
-                if let Some(form) = &mut this.form {
+                if let Some(form) = this.form_mut() {
                     form.adds_anyway = !form.adds_anyway;
                 }
                 cx.notify();
@@ -480,7 +574,7 @@ impl Form {
 
     fn buttons(&self, cx: &mut Context<StudentsPage>) -> Div {
         let cancel = button("Annuleren", Emphasis::Plain)
-            .on_click(cx.listener(|this, _, _, cx| this.show(None, cx)));
+            .on_click(cx.listener(|this, _, _, cx| this.show(View::List, cx)));
         let save = button("Opslaan", Emphasis::Primary)
             .on_click(cx.listener(|this, _, _, cx| this.save(cx)));
         let hide = self.student.as_ref().map(|student| {
@@ -505,5 +599,6 @@ impl Form {
     }
 }
 
+const NOTES_HINT: &str = "notities over deze student, alleen voor jou";
 /// A line in which no guild is chosen yet.
 const NO_GUILD: i64 = 0;

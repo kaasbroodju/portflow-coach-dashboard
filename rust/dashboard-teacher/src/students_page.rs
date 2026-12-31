@@ -1,25 +1,56 @@
-//! Beheer › Studenten: the student list, and the form for one student (specs 010, 011, 017).
+//! Beheer › Studenten: the student list, the form for one student and adding students (specs 004,
+//! 010, 011, 015 and 017).
 
+mod choosing;
 mod form;
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use domain::{StoreError, StudentDetailsStore, StudentTable};
+use domain::{
+    FetchError, Fetched, PortflowStudents, SharedStudent, StoreError, StudentDetailsStore,
+    StudentTable, Token, sure_match,
+};
 use gpui::prelude::*;
 use gpui::{
-    Context, Div, Entity, EventEmitter, Point, ScrollHandle, SharedString, Window, div, px,
+    Context, Div, Entity, EventEmitter, Point, ScrollHandle, SharedString, Task, Window, div, px,
 };
+use login::Connection;
 use ui::{Emphasis, button};
 
 use crate::overview_page::{OverviewPage, TableEvent};
 use crate::parts::{ListChanged, card, confirmation, note_line, problem_line, shown_count};
+use choosing::Choosing;
 use form::Form;
+
+/// After this long the shared portfolios are fetched again for the form.
+const KEEPS: Duration = Duration::from_secs(5 * 60);
+
+enum View {
+    List,
+    /// The ways to add students (spec 004, F3).
+    Ways,
+    Choosing(Choosing),
+    Form(Box<Form>),
+}
+
+/// The students who share a portfolio with the user.
+enum Shared {
+    NotConnected,
+    Loading,
+    Unreachable,
+    There(Vec<SharedStudent>),
+}
 
 pub struct StudentsPage {
     store: Arc<dyn StudentDetailsStore>,
     table: Entity<OverviewPage>,
-    /// None shows the list.
-    form: Option<Form>,
+    view: View,
+    portflow: Arc<dyn PortflowStudents>,
+    connection: Connection,
+    shared: Shared,
+    /// When and with which token.
+    shared_since: Option<(Instant, Token)>,
     /// The user has to say once more that the student has to be hidden.
     is_hiding: bool,
     note: Option<SharedString>,
@@ -30,7 +61,12 @@ pub struct StudentsPage {
 impl EventEmitter<ListChanged> for StudentsPage {}
 
 impl StudentsPage {
-    pub fn new(store: Arc<dyn StudentDetailsStore>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        store: Arc<dyn StudentDetailsStore>,
+        portflow: Arc<dyn PortflowStudents>,
+        connection: Connection,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let table = cx.new(|cx| OverviewPage::new(StudentTable::List, store.clone(), cx));
         cx.subscribe(&table, |this, _, event: &TableEvent, cx| match event {
             TableEvent::Changed => {
@@ -48,7 +84,11 @@ impl StudentsPage {
         Self {
             store,
             table,
-            form: None,
+            view: View::List,
+            portflow,
+            connection,
+            shared: Shared::NotConnected,
+            shared_since: None,
             is_hiding: false,
             note: None,
             problem: None,
@@ -62,15 +102,77 @@ impl StudentsPage {
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         self.table.update(cx, OverviewPage::reload);
+        if let View::Choosing(choosing) = &mut self.view
+            && let Ok(choices) = self.store.student_choices()
+        {
+            choosing.students = choices.students;
+        }
+        // The user logged in while this page was waiting for it (spec 004, F5).
+        let is_waiting = matches!(self.view, View::Choosing(_) | View::Form(_))
+            && matches!(self.shared, Shared::NotConnected);
+        if is_waiting {
+            self.load_shared(false, cx);
+        }
+        cx.notify();
+    }
+
+    /// Fetches who shares a portfolio, unless that is known already. `afresh` always does.
+    fn load_shared(&mut self, afresh: bool, cx: &mut Context<Self>) {
+        cx.notify();
+        let Some(token) = self.connection.token() else {
+            self.shared = Shared::NotConnected;
+            return;
+        };
+        let is_known = matches!(self.shared, Shared::There(_))
+            && self
+                .shared_since
+                .as_ref()
+                .is_some_and(|(since, with)| since.elapsed() < KEEPS && *with == token);
+        if matches!(self.shared, Shared::Loading) || (is_known && !afresh) {
+            return;
+        }
+        self.shared = Shared::Loading;
+        let since = Some((Instant::now(), token.clone()));
+        let fetched = self.fetch_shared(token, cx);
+        cx.spawn(async move |this, cx| {
+            let fetched = fetched.await;
+            let _ = this.update(cx, |this, cx| {
+                this.shared = match fetched {
+                    Ok(shared) => Shared::There(shared),
+                    Err(FetchError::Unauthorized) => Shared::NotConnected,
+                    Err(_) => Shared::Unreachable,
+                };
+                this.shared_since = since;
+                if matches!(this.shared, Shared::NotConnected) {
+                    this.connection.mark_unauthorized();
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn fetch_shared(
+        &self,
+        token: Token,
+        cx: &mut Context<Self>,
+    ) -> Task<Fetched<Vec<SharedStudent>>> {
+        let portflow = self.portflow.clone();
+        cx.background_spawn(async move { portflow.shared_students(&token) })
     }
 
     /// The list, without a message of an earlier visit.
     pub fn open(&mut self, cx: &mut Context<Self>) {
-        self.show(None, cx);
+        self.show(View::List, cx);
         self.reload(cx);
     }
 
+    /// The ways to add students (spec 004, F2, F3).
     pub fn add(&mut self, cx: &mut Context<Self>) {
+        self.show(View::Ways, cx);
+    }
+
+    fn add_by_hand(&mut self, cx: &mut Context<Self>) {
         let form = Form::new(&*self.store, cx);
         self.show_form(form.map(Some), cx);
     }
@@ -78,28 +180,37 @@ impl StudentsPage {
     fn edit(&mut self, id: i64, cx: &mut Context<Self>) {
         let form = Form::edit(id, &*self.store, cx);
         self.show_form(form, cx);
+        self.load_shared(false, cx);
     }
 
     pub fn subpage(&self) -> Option<&'static str> {
-        let form = self.form.as_ref()?;
-        Some(if form.is_new() {
-            "Student toevoegen"
-        } else {
-            "Student bewerken"
-        })
+        match &self.view {
+            View::List => None,
+            View::Ways => Some("Studenten toevoegen"),
+            View::Choosing(_) => Some("Uit Portflow kiezen"),
+            View::Form(form) if form.is_new() => Some("Student toevoegen"),
+            View::Form(_) => Some("Student bewerken"),
+        }
+    }
+
+    fn form_mut(&mut self) -> Option<&mut Form> {
+        match &mut self.view {
+            View::Form(form) => Some(form),
+            _ => None,
+        }
     }
 
     fn show_form(&mut self, form: Result<Option<Form>, StoreError>, cx: &mut Context<Self>) {
         match form {
-            Ok(Some(form)) => self.show(Some(form), cx),
+            Ok(Some(form)) => self.show(View::Form(Box::new(form)), cx),
             Ok(None) => self.problem = Some("Deze student bestaat niet meer.".into()),
             Err(_) => self.problem = Some("De gegevens konden niet worden gelezen.".into()),
         }
         cx.notify();
     }
 
-    fn show(&mut self, form: Option<Form>, cx: &mut Context<Self>) {
-        self.form = form;
+    fn show(&mut self, view: View, cx: &mut Context<Self>) {
+        self.view = view;
         self.is_hiding = false;
         self.note = None;
         self.problem = None;
@@ -122,7 +233,7 @@ impl StudentsPage {
 
     /// Spec 011, F4, F5; spec 017, F3, F4.
     fn save(&mut self, cx: &mut Context<Self>) {
-        let Some(form) = &mut self.form else {
+        let View::Form(form) = &mut self.view else {
             return;
         };
         let id = form.id();
@@ -135,22 +246,76 @@ impl StudentsPage {
             self.scroll.set_offset(Point::default());
             return cx.notify();
         }
-        match self.store.save_student(id, &details) {
-            Ok(_) if id.is_none() => self.done(
-                format!(
-                    "{} toegevoegd. Klik op Verversen om de student aan Portflow te koppelen.",
-                    details.name
-                ),
-                cx,
-            ),
-            Ok(_) => self.done(format!("Gegevens van {} opgeslagen.", details.name), cx),
+        let link = match form.changed_link(&self.shared) {
+            Ok(link) => link,
+            Err(problem) => return self.failed(problem, cx),
+        };
+        let saved = self.store.save_student(id, &details).and_then(|id| {
+            if let Some(shared) = &link {
+                self.store.set_link(id, shared.as_ref())?;
+            }
+            Ok(id)
+        });
+        match saved {
+            Ok(new) if id.is_none() => self.link_new(new, &details.name, cx),
+            Ok(_) => {
+                let mut note = format!("Gegevens van {} opgeslagen.", details.name);
+                if let Some(Some(_)) = link {
+                    note += " Klik op Verversen om de evaluaties op te halen.";
+                }
+                self.done(note, cx);
+            }
             Err(_) => self.failed("De wijziging kon niet worden bewaard.", cx),
         }
     }
 
+    /// Links a new student to Portflow right away, when there is a connection (spec 017, F4).
+    fn link_new(&mut self, id: i64, name: &str, cx: &mut Context<Self>) {
+        let note = |text: &str| format!("{name} toegevoegd. {text}");
+        let later = note("Klik op Verversen om de student aan Portflow te koppelen.");
+        let Some(token) = self.connection.token() else {
+            return self.done(later, cx);
+        };
+        let busy = note("De student wordt gekoppeld aan Portflow…");
+        let linked =
+            note("Gekoppeld aan Portflow. Klik op Verversen om de evaluaties op te halen.");
+        let unknown = note("Niet gevonden in je gedeelde portfolio's.");
+        self.done(busy.clone(), cx);
+        let fetched = self.fetch_shared(token, cx);
+        cx.spawn(async move |this, cx| {
+            let fetched = fetched.await;
+            let _ = this.update(cx, |this, cx| {
+                if fetched == Err(FetchError::Unauthorized) {
+                    this.connection.mark_unauthorized();
+                }
+                let text = match fetched.map(|shared| this.link_sure(id, &shared)) {
+                    Ok(Ok(true)) => linked,
+                    Ok(Ok(false)) => unknown,
+                    Ok(Err(_)) | Err(_) => later,
+                };
+                // Unless the user went on with something else.
+                if this.note.as_ref().is_some_and(|note| *note == busy) {
+                    this.note = Some(text.into());
+                }
+                this.reload(cx);
+                cx.emit(ListChanged);
+            });
+        })
+        .detach();
+    }
+
+    fn link_sure(&self, id: i64, shared: &[SharedStudent]) -> Result<bool, StoreError> {
+        let students = self.store.student_choices()?.students;
+        let Some(shared) = sure_match(id, shared, &students) else {
+            return Ok(false);
+        };
+        self.store.set_link(id, Some(shared))?;
+        Ok(true)
+    }
+
     /// Spec 011, F6.
     fn set_hidden(&mut self, is_hidden: bool, cx: &mut Context<Self>) {
-        let Some((id, name)) = self.form.as_ref().and_then(Form::student) else {
+        let Some((id, name)) = self.form_mut().and_then(|form| form.student()) else {
             return;
         };
         let note = if is_hidden {
@@ -186,7 +351,20 @@ impl Render for StudentsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let note = self.note.clone().map(note_line);
         let problem = self.problem.clone().map(problem_line);
-        if let Some(form) = &self.form {
+        let content = match &self.view {
+            View::List => None,
+            View::Ways => Some(self.ways(cx)),
+            View::Choosing(choosing) => Some(self.choosing(choosing, cx)),
+            View::Form(form) => Some(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(20.))
+                    .children(self.hiding(form, cx))
+                    .child(form.fields(&self.shared, cx)),
+            ),
+        };
+        if let Some(content) = content {
             return div()
                 .id("student-form")
                 .size_full()
@@ -198,8 +376,7 @@ impl Render for StudentsPage {
                 .flex_col()
                 .gap(px(20.))
                 .children(problem)
-                .children(self.hiding(form, cx))
-                .child(form.fields(cx))
+                .child(content)
                 .into_any_element();
         }
         let counts = self.table.read(cx).counts().map(|counts| {

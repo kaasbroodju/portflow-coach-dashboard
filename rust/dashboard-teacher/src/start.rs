@@ -30,6 +30,7 @@ pub fn data_folder() -> PathBuf {
 
 pub struct Dashboard {
     store: Arc<Database>,
+    portflow: Arc<dyn PortflowStudents>,
     connection: Connection,
     fetcher: Fetcher,
     changes: Receiver<()>,
@@ -77,7 +78,7 @@ impl Dashboard {
         });
         let fetcher = Fetcher::new(sync::Parts {
             store: store.clone(),
-            portflow,
+            portflow: portflow.clone(),
             session: Arc::new(connection.clone()),
             skills: &LEF,
             now: Box::new(Timestamp::now),
@@ -90,6 +91,7 @@ impl Dashboard {
         });
         Ok(Self {
             store,
+            portflow,
             connection,
             fetcher,
             changes,
@@ -99,6 +101,7 @@ impl Dashboard {
     pub fn open(self, cx: &mut App) {
         let Self {
             store,
+            portflow,
             connection,
             fetcher,
             changes,
@@ -112,7 +115,7 @@ impl Dashboard {
         shell::bind_keys(cx);
         open_main_window("Portflow coach dashboard", cx, move |window, cx| {
             connection.start_up();
-            Shell::new(store, connection, fetcher, changes, window, cx)
+            Shell::new(store, portflow, connection, fetcher, changes, window, cx)
         });
     }
 }

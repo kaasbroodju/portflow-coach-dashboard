@@ -154,7 +154,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 082 | [Volgorde van de onderdelen kiezen, en één rijtje kolommen](082-onderdelen-volgorde-en-een-kolomrij/spec.md) | `klaar` |
 | 083 | [Eigen periode per student (afwijkende start- en einddatum)](083-eigen-periode-per-student/spec.md) | `in bouw` (gebouwd, nog te bekijken door de gebruiker) |
 | 084 | [Sankey: gevraagde en toegekende niveaus](084-sankey-gevraagd-en-toegekend/spec.md) | `in bouw` |
-| 085 | [Dashboard in Rust met GPUI](085-rust-gpui/spec.md) | `in bouw` (fase 2) |
+| 085 | [Dashboard in Rust met GPUI](085-rust-gpui/spec.md) | `in bouw` (fase 2 gebouwd) |
 | 086 | [Installeerbare app (PWA)](086-installeerbare-app/spec.md) | `in bouw` (vervalt met de Python-app, spec 085) |
 
 ## Kandidaten

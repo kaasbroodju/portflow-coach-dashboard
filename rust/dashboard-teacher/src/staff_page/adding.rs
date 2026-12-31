@@ -4,11 +4,11 @@ use std::collections::HashSet;
 
 use domain::{Assessor, Role, names_from_lines, normalize_name, open_ict_guild_masters};
 use gpui::prelude::*;
-use gpui::{Context, Div, Entity, Focusable, KeyDownEvent, SharedString, Stateful, div, px};
+use gpui::{Context, Div, Entity, Focusable, KeyDownEvent, div, px};
 use ui::{Emphasis, TextField, button, checkbox, theme};
 
 use super::{StaffPage, View, empty_card, texts, toggle, warning};
-use crate::parts::{card, counted, heading, muted};
+use crate::parts::{card, counted, muted, way_card};
 
 const UNKNOWN: &str = "Nog geen evaluaties van deze naam gevonden; controleer of de naam precies \
                        zo in Portflow staat.";
@@ -16,19 +16,6 @@ const UNKNOWN: &str = "Nog geen evaluaties van deze naam gevonden; controleer of
 impl StaffPage {
     /// Spec 006, F4 and F11.
     pub(super) fn ways(&self, cx: &mut Context<Self>) -> Div {
-        let way = |title: &'static str, hint: SharedString, button: Stateful<Div>| {
-            card()
-                .w(px(300.))
-                .p(px(24.))
-                .flex()
-                .flex_col()
-                .items_start()
-                .gap(px(12.))
-                .child(heading(title))
-                .child(muted(hint))
-                .child(div().flex_1())
-                .child(button)
-        };
         let choose = button("Uit Portflow kiezen", Emphasis::Primary).on_click(cx.listener(
             |this, _, _, cx| {
                 let search = cx.new(|cx| TextField::new("Zoek op naam", cx));
@@ -63,22 +50,21 @@ impl StaffPage {
                     this.added(added, cx);
                 }),
             );
-            way("Open-ICT-gildemeesters toevoegen", hint.into(), add)
+            way_card("Open-ICT-gildemeesters toevoegen", hint, add)
         });
         let ways = div()
             .flex()
             .flex_wrap()
             .gap(px(20.))
-            .child(way(
+            .child(way_card(
                 "Uit Portflow kiezen",
                 "Kies uit iedereen die evaluaties heeft beoordeeld in de opgehaalde portfolio's \
-                 van je studenten."
-                    .into(),
+                 van je studenten.",
                 choose,
             ))
-            .child(way(
+            .child(way_card(
                 "Namen typen of plakken",
-                "Typ of plak één naam per regel, precies zoals de naam in Portflow staat.".into(),
+                "Typ of plak één naam per regel, precies zoals de naam in Portflow staat.",
                 write,
             ))
             .children(open_ict);
