@@ -10,9 +10,9 @@ use domain::Token;
 use serde_json::{Value, json};
 
 use super::client::{BrowserSocket, Client, Closed, Socket};
-use super::page::{self, OpenBrowser, PORTFOLIO_ID_JS, bearer_token, is_portflow};
+use super::page::{self, PORTFOLIO_ID_JS, Session, bearer_token, is_portflow};
 use super::process::Process;
-use super::{CaptureRequest, Captured, LoginError, LoginErrorKind};
+use super::{CaptureRequest, LoginError, LoginErrorKind, Window};
 
 /// No welcome pages or questions in our own profile.
 const PREFERENCES: &str = r#"user_pref("browser.shell.checkDefaultBrowser", false);
@@ -28,11 +28,11 @@ user_pref("browser.warnOnQuit", false);
 user_pref("browser.sessionstore.resume_from_crash", false);
 "#;
 
-pub fn capture(
+pub fn start(
     program: &Path,
     preferences: &[&str],
     request: &CaptureRequest,
-) -> Result<Captured, LoginError> {
+) -> Result<Firefox<BrowserSocket>, LoginError> {
     let unusable = |error: io::Error| {
         let message = format!("Het browserprofiel is niet te gebruiken ({error}).");
         LoginError::new(LoginErrorKind::Other, message)
@@ -52,26 +52,12 @@ pub fn capture(
     ];
     arguments.push(request.profile.clone().into());
     arguments.push("--no-remote".into());
-    if request.headless {
+    if matches!(request.window, Window::Headless) {
         arguments.push("--headless".into());
     }
     let mut process = Process::start(program, arguments, request.browser.name())?;
     let socket = process.connect(request, || BrowserSocket::connect(port, "/session"))?;
-    let mut firefox = Firefox {
-        client: Client::new(socket),
-    };
-    let captured = firefox
-        .open(&request.canvas_url)
-        .map_err(|Closed| page::closed())
-        .and_then(|()| page::wait(&mut firefox, request));
-    if firefox
-        .client
-        .post("browser.close", json!({}), None)
-        .is_ok()
-    {
-        process.wait();
-    }
-    captured
+    Firefox::new(socket, Some(process)).map_err(|Closed| page::closed())
 }
 
 fn free_port() -> io::Result<u16> {
@@ -99,32 +85,25 @@ fn in_use(profile: &Path) -> bool {
 }
 
 pub struct Firefox<S> {
-    pub client: Client<S>,
+    client: Client<S>,
+    process: Option<Process>,
+    temporary: Option<Value>,
 }
 
 impl<S: Socket> Firefox<S> {
-    /// Opens the address in the first tab.
-    pub fn open(&mut self, url: &str) -> Result<(), Closed> {
-        self.client
-            .command("session.new", json!({"capabilities": {}}), None)?;
+    pub fn new(socket: S, process: Option<Process>) -> Result<Self, Closed> {
+        let mut client = Client::new(socket);
+        client.command("session.new", json!({"capabilities": {}}), None)?;
         let events = [
             "network.beforeRequestSent",
             "browsingContext.contextDestroyed",
         ];
-        self.client
-            .command("session.subscribe", json!({"events": events}), None)?;
-        let tab = match self.tree()?.first() {
-            Some(tab) => tab["context"].clone(),
-            None => {
-                let new = json!({"type": "tab"});
-                let tab = self.client.command("browsingContext.create", new, None)?;
-                tab.unwrap_or_default()["context"].take()
-            }
-        };
-        let page = json!({"context": tab, "url": url, "wait": "none"});
-        self.client
-            .command("browsingContext.navigate", page, None)?;
-        Ok(())
+        client.command("session.subscribe", json!({"events": events}), None)?;
+        Ok(Self {
+            client,
+            process,
+            temporary: None,
+        })
     }
 
     /// The open tabs, each with its frames.
@@ -136,6 +115,46 @@ impl<S: Socket> Firefox<S> {
             .as_array()
             .cloned()
             .unwrap_or_default())
+    }
+
+    /// The first tab that is not the temporary one.
+    fn first_tab(&mut self) -> Result<Option<Value>, Closed> {
+        let tabs = self
+            .tree()?
+            .into_iter()
+            .map(|mut tab| tab["context"].take());
+        let temporary = self.temporary.as_ref();
+        Ok(tabs.into_iter().find(|tab| Some(tab) != temporary))
+    }
+
+    fn create_tab(&mut self) -> Result<Value, Closed> {
+        let new = json!({"type": "tab", "background": true});
+        let tab = self.client.command("browsingContext.create", new, None)?;
+        Ok(tab.unwrap_or_default()["context"].take())
+    }
+
+    fn navigate(&mut self, tab: Value, url: &str) -> Result<(), Closed> {
+        let page = json!({"context": tab, "url": url, "wait": "none"});
+        self.client
+            .command("browsingContext.navigate", page, None)?;
+        Ok(())
+    }
+
+    fn window(&mut self) -> Option<Value> {
+        let answer = self
+            .client
+            .command("browser.getClientWindows", json!({}), None);
+        let mut answer = answer.ok()??;
+        answer["clientWindows"].get_mut(0).map(Value::take)
+    }
+
+    fn set_window(&mut self, state: &str) {
+        if let Some(window) = self.window() {
+            let state = json!({"clientWindow": window["clientWindow"], "state": state});
+            let _ = self
+                .client
+                .command("browser.setClientWindowState", state, None);
+        }
     }
 }
 
@@ -151,7 +170,7 @@ fn portflow_frames(tree: &[Value], found: &mut Vec<Value>) {
     }
 }
 
-impl<S: Socket> OpenBrowser for Firefox<S> {
+impl<S: Socket> Session for Firefox<S> {
     fn poll(&mut self) -> Result<Option<Token>, Closed> {
         let Some(event) = self.client.next_event()? else {
             return Ok(None);
@@ -178,9 +197,36 @@ impl<S: Socket> OpenBrowser for Firefox<S> {
         ))
     }
 
+    fn load(&mut self, url: &str) -> Result<(), Closed> {
+        let tab = match self.first_tab()? {
+            Some(tab) => tab,
+            None => self.create_tab()?,
+        };
+        self.navigate(tab, url)
+    }
+
+    fn open_tab(&mut self, url: &str) -> Result<(), Closed> {
+        let tab = self.create_tab()?;
+        self.temporary = Some(tab.clone());
+        self.navigate(tab, url)
+    }
+
+    fn close_tab(&mut self) -> Result<(), Closed> {
+        if let Some(tab) = self.temporary.take() {
+            self.client
+                .command("browsingContext.close", json!({"context": tab}), None)?;
+        }
+        Ok(())
+    }
+
     fn portfolio_id(&mut self) -> Result<Option<String>, Closed> {
+        let mut tabs = self.tree()?;
+        if let Some(temporary) = &self.temporary {
+            // Another tab may show the portfolio of someone else.
+            tabs.retain(|tab| tab["context"] == *temporary);
+        }
         let mut frames = Vec::new();
-        portflow_frames(&self.tree()?, &mut frames);
+        portflow_frames(&tabs, &mut frames);
         for frame in frames {
             let call = json!({
                 "functionDeclaration": PORTFOLIO_ID_JS,
@@ -193,5 +239,36 @@ impl<S: Socket> OpenBrowser for Firefox<S> {
             }
         }
         Ok(None)
+    }
+
+    fn is_visible(&mut self) -> bool {
+        self.window()
+            .is_none_or(|window| window["state"] != "minimized")
+    }
+
+    fn minimize(&mut self) {
+        self.set_window("minimized");
+    }
+
+    fn restore(&mut self) {
+        self.set_window("normal");
+        let tab = match self.temporary.clone() {
+            Some(tab) => Some(tab),
+            None => self.first_tab().unwrap_or_default(),
+        };
+        if let Some(tab) = tab {
+            let _ = self
+                .client
+                .command("browsingContext.activate", json!({"context": tab}), None);
+        }
+    }
+
+    fn close(&mut self) {
+        let closing = self.client.post("browser.close", json!({}), None);
+        if let Some(mut process) = self.process.take()
+            && closing.is_ok()
+        {
+            process.wait();
+        }
     }
 }

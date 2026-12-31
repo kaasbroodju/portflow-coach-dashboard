@@ -16,7 +16,7 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::browser::{self, Browser, CaptureRequest, Captured, LoginBrowser};
-use crate::browser::{LoginError, LoginErrorKind};
+use crate::browser::{LoginError, LoginErrorKind, Window};
 use crate::text::{initials, local_time, remaining};
 use crate::token::{expires_at, looks_like_token};
 
@@ -35,6 +35,7 @@ mod setting {
     pub const USER_NAME: &str = "portflow_user_name";
     pub const LAST_REFRESH: &str = "portflow_last_refresh";
     pub const LAST_REFRESH_KIND: &str = "portflow_last_refresh_kind";
+    pub const KEEP_OPEN: &str = "portflow_keep_login_browser";
     pub const LOGIN_BROWSER: &str = "login_browser";
 }
 
@@ -177,7 +178,13 @@ impl Connection {
         self.run(
             "Inloggen",
             "handmatig",
-            move |this| this.capture(false),
+            move |this| {
+                if this.keep_open() {
+                    this.capture_kept(true, true)
+                } else {
+                    this.capture(Window::Visible)
+                }
+            },
             move |shared, valid| match (valid, previous) {
                 (true, State::NeedsLogin) => State::NeedsLogin,
                 (true, _) => State::Connected,
@@ -194,8 +201,11 @@ impl Connection {
         }
         self.shared().last_automatic = Some(self.now());
         let work = move |this: &Self| {
+            if this.keep_open() {
+                return this.capture_kept(false, may_show);
+            }
             if !this.always_visible() {
-                match this.capture(true) {
+                match this.capture(Window::Headless) {
                     Err(error)
                         if !matches!(
                             error.kind,
@@ -211,7 +221,7 @@ impl Connection {
                 ));
             }
             this.change(|shared| shared.state = State::LoggingIn);
-            this.capture(false)
+            this.capture(Window::Visible)
         };
         self.run("Verversen", "automatisch", work, |shared, valid| {
             if valid {
@@ -233,6 +243,9 @@ impl Connection {
         let deadline = Instant::now() + at_most;
         while self.shared().busy && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(50));
+        }
+        if !self.shared().busy {
+            self.0.parts.browser.close();
         }
     }
 
@@ -294,6 +307,7 @@ impl Connection {
     /// Removes the token; the browser profile stays (F11).
     pub fn disconnect(&self) -> Result<(), StoreError> {
         self.0.parts.store.delete_token()?;
+        self.close_browser();
         self.change(|shared| {
             shared.token = None;
             shared.expires = None;
@@ -314,6 +328,7 @@ impl Connection {
 
     /// To be called about every 30 seconds: refreshes in time (F7, F9, F10).
     pub fn tick(&self) {
+        self.0.parts.browser.idle();
         let now = self.now();
         let (state, due, may_retry, has_token) = {
             let shared = self.shared();
@@ -343,7 +358,9 @@ impl Connection {
         }
         match state {
             State::Connected if due => self.refresh(true),
-            State::NeedsLogin | State::Expired if has_token && !self.always_visible() => {
+            State::NeedsLogin | State::Expired
+                if has_token && (self.keep_open() || !self.always_visible()) =>
+            {
                 self.refresh(false);
             }
             _ => {}
@@ -366,6 +383,23 @@ impl Connection {
     pub fn choose_browser(&self, browser: Option<Browser>) -> Result<(), StoreError> {
         let id = browser.map_or(browser::AUTOMATIC, Browser::id);
         self.0.parts.store.set_setting(setting::LOGIN_BROWSER, id)?;
+        (self.0.parts.on_change)();
+        Ok(())
+    }
+
+    /// Whether the login browser stays open, out of sight (spec 074, F12). On by default.
+    pub fn keep_open(&self) -> bool {
+        self.setting(setting::KEEP_OPEN)
+            .is_none_or(|value| value == "1")
+    }
+
+    /// Turning it off closes an open browser.
+    pub fn set_keep_open(&self, on: bool) -> Result<(), StoreError> {
+        let value = if on { "1" } else { "0" };
+        self.0.parts.store.set_setting(setting::KEEP_OPEN, value)?;
+        if !on {
+            self.close_browser();
+        }
         (self.0.parts.on_change)();
         Ok(())
     }
@@ -525,7 +559,23 @@ impl Connection {
         }));
     }
 
-    fn capture(&self, headless: bool) -> Result<Captured, LoginError> {
+    /// In the background, because the browser may need a moment.
+    fn close_browser(&self) {
+        let this = self.clone();
+        (self.0.parts.spawn)(Box::new(move || this.0.parts.browser.close()));
+    }
+
+    fn capture_kept(&self, show: bool, may_show: bool) -> Result<Captured, LoginError> {
+        let old_token = self.shared().token.clone();
+        self.capture(Window::Kept {
+            show,
+            may_show,
+            old_token: old_token.as_ref(),
+            on_show: &|| self.change(|shared| shared.state = State::LoggingIn),
+        })
+    }
+
+    fn capture(&self, window: Window) -> Result<Captured, LoginError> {
         let browser = self
             .browser()
             .map_err(|message| LoginError::new(LoginErrorKind::BrowserMissing, message))?;
@@ -536,11 +586,10 @@ impl Connection {
                 .unwrap_or_else(|| DEFAULT_CANVAS_URL.into()),
             browser,
             profile: self.profile(browser),
-            headless,
-            timeout: if headless {
-                HEADLESS_TIMEOUT
-            } else {
-                VISIBLE_TIMEOUT
+            window,
+            timeout: match window {
+                Window::Headless => HEADLESS_TIMEOUT,
+                _ => VISIBLE_TIMEOUT,
             },
             validate: &|token| portflow.check_token(token) == TokenCheck::Accepted,
             cancel: &self.0.cancel,

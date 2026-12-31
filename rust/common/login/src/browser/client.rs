@@ -17,7 +17,7 @@ const ANSWER_TIMEOUT: Duration = Duration::from_secs(15);
 #[derive(Debug, PartialEq, Eq)]
 pub struct Closed;
 
-pub trait Socket {
+pub trait Socket: Send {
     fn send(&mut self, text: String) -> Result<(), Closed>;
     /// None when there is no message yet.
     fn receive(&mut self) -> Result<Option<String>, Closed>;

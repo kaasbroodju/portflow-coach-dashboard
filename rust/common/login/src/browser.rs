@@ -4,16 +4,20 @@ mod chromium;
 mod client;
 mod firefox;
 mod installed;
+mod kept;
 mod page;
 mod process;
 #[cfg(test)]
 mod tests;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use domain::Token;
+
+use kept::Kept;
+use page::Session;
 
 pub const AUTOMATIC: &str = "auto";
 
@@ -109,12 +113,32 @@ pub struct Captured {
     pub portfolio_id: Option<String>,
 }
 
+/// The window of the browser during a login attempt.
+#[derive(Clone, Copy)]
+pub enum Window<'a> {
+    /// Opens, and closes afterwards.
+    Visible,
+    /// The same, but nobody sees it.
+    Headless,
+    /// Stays open afterwards, out of sight (spec 074, F9).
+    Kept {
+        /// Comes forward at once. Otherwise only when it seems that the user has to log in.
+        show: bool,
+        /// Whether it may come forward later.
+        may_show: bool,
+        /// Not to be given again.
+        old_token: Option<&'a Token>,
+        /// Called when it comes forward later.
+        on_show: &'a dyn Fn(),
+    },
+}
+
 pub struct CaptureRequest<'a> {
     pub canvas_url: String,
     pub browser: Browser,
     /// The folder of the browser profile that remembers the HU login.
     pub profile: PathBuf,
-    pub headless: bool,
+    pub window: Window<'a>,
     pub timeout: Duration,
     /// Whether Portflow accepts this token.
     pub validate: &'a dyn Fn(&Token) -> bool,
@@ -122,8 +146,21 @@ pub struct CaptureRequest<'a> {
     pub cancel: &'a AtomicBool,
 }
 
+pub trait LoginBrowser: Send + Sync {
+    fn installed(&self) -> Vec<Browser>;
+    /// Opens the browser on Portflow and waits until it has a token.
+    fn capture(&self, request: &CaptureRequest) -> Result<Captured, LoginError>;
+    /// Now and then, while there is nothing to do.
+    fn idle(&self);
+    /// Closes the browser that stayed open, if any.
+    fn close(&self);
+}
+
 /// The browsers of this computer.
-pub struct InstalledBrowsers;
+#[derive(Default)]
+pub struct InstalledBrowsers {
+    kept: Kept,
+}
 
 impl LoginBrowser for InstalledBrowsers {
     fn installed(&self) -> Vec<Browser> {
@@ -138,15 +175,40 @@ impl LoginBrowser for InstalledBrowsers {
             let message = choose(Some(request.browser.id()), &[]).unwrap_err();
             return Err(LoginError::new(LoginErrorKind::BrowserMissing, message));
         };
-        match request.browser {
-            Browser::Chrome | Browser::Edge => chromium::capture(&program, &[], request),
-            Browser::Firefox => firefox::capture(&program, &[], request),
-        }
+        capture_with(&self.kept, &program, &[], request)
+    }
+
+    fn idle(&self) {
+        self.kept.catch_up();
+    }
+
+    fn close(&self) {
+        self.kept.close();
     }
 }
 
-pub trait LoginBrowser: Send + Sync {
-    fn installed(&self) -> Vec<Browser>;
-    /// Opens the browser on Portflow and waits until it has a token.
-    fn capture(&self, request: &CaptureRequest) -> Result<Captured, LoginError>;
+/// `extra` holds arguments for Chrome and Edge, or preferences for Firefox.
+fn capture_with(
+    kept: &Kept,
+    program: &Path,
+    extra: &[&str],
+    request: &CaptureRequest,
+) -> Result<Captured, LoginError> {
+    let start = || -> Result<Box<dyn Session>, LoginError> {
+        Ok(match request.browser {
+            Browser::Chrome | Browser::Edge => Box::new(chromium::start(program, extra, request)?),
+            Browser::Firefox => Box::new(firefox::start(program, extra, request)?),
+        })
+    };
+    if matches!(request.window, Window::Kept { .. }) {
+        return kept.capture(request, start);
+    }
+    kept.close(); // Two browsers cannot use one profile.
+    let mut session = start()?;
+    let loaded = session
+        .load(&request.canvas_url)
+        .map_err(|_| page::closed());
+    let captured = loaded.and_then(|()| page::wait(&mut *session, request, |_, _| Ok(())));
+    session.close();
+    captured
 }

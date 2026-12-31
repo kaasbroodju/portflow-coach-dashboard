@@ -94,6 +94,8 @@ struct FakeBrowser {
     calls: Mutex<Vec<&'static str>>,
     profiles: Mutex<Vec<(Browser, String)>>,
     urls: Mutex<Vec<String>>,
+    /// Of the last attempt in a browser that stays open.
+    old_token: Mutex<Option<String>>,
     /// Waits for this before it answers.
     release: Mutex<Option<mpsc::Receiver<()>>>,
 }
@@ -103,11 +105,24 @@ impl LoginBrowser for FakeBrowser {
         self.installed.lock().unwrap().clone()
     }
     fn capture(&self, request: &CaptureRequest) -> Result<Captured, LoginError> {
-        let call = if request.headless {
-            "headless"
-        } else {
-            "visible"
+        let call = match request.window {
+            Window::Headless => "headless",
+            Window::Visible => "visible",
+            Window::Kept { show: true, .. } => "kept, shown",
+            Window::Kept {
+                may_show: true,
+                on_show,
+                ..
+            } => {
+                on_show();
+                "kept, unseen"
+            }
+            Window::Kept { .. } => "kept, never shown",
         };
+        if let Window::Kept { old_token, .. } = request.window {
+            let old_token = old_token.map(|token| token.expose().to_string());
+            *self.old_token.lock().unwrap() = old_token;
+        }
         self.calls.lock().unwrap().push(call);
         self.urls.lock().unwrap().push(request.canvas_url.clone());
         let profile = request.profile.file_name().unwrap().to_str().unwrap();
@@ -123,6 +138,10 @@ impl LoginBrowser for FakeBrowser {
             assert!((request.validate)(&captured.token));
         }
         outcome
+    }
+    fn idle(&self) {}
+    fn close(&self) {
+        self.calls.lock().unwrap().push("close");
     }
 }
 
@@ -155,6 +174,10 @@ impl Setup {
             spawn: Box::new(spawn),
             on_change: Box::new(|| ()),
         });
+        // As in most of the Python tests; the browser that stays open has tests of its own.
+        store
+            .set_setting("portflow_keep_login_browser", "0")
+            .unwrap();
         Self {
             store,
             portflow,
@@ -562,6 +585,64 @@ fn choosing_a_browser() {
     setup.connection.choose_browser(None).unwrap();
     assert_eq!(setup.connection.chosen_browser(), None);
     assert_eq!(setup.connection.status().browser, "Chrome");
+}
+
+// The browser that stays open (spec 074), from ConnectionTest in tests/test_naar_portflow.py ---
+
+fn keeping_open() -> Setup {
+    let setup = Setup::new();
+    setup.store.settings.lock().unwrap().clear();
+    assert!(setup.connection.keep_open(), "on by default");
+    setup
+}
+
+#[test]
+fn connects_and_refreshes_in_the_open_browser() {
+    let setup = keeping_open();
+    setup.succeeds();
+    setup.connection.connect();
+    assert_eq!(setup.state(), State::Connected);
+    let first = setup.store.token().unwrap();
+
+    setup.pass(7 * 60 + 30);
+    setup.succeeds();
+    setup.connection.tick();
+    assert_eq!(setup.calls(), ["kept, shown", "kept, unseen"]);
+    let old_token = setup.browser.old_token.lock().unwrap().clone();
+    assert_eq!(old_token.as_deref(), Some(first.expose()));
+    assert_ne!(setup.store.token().unwrap(), first);
+    assert_eq!(setup.state(), State::Connected);
+}
+
+#[test]
+fn a_retry_never_shows_the_open_browser() {
+    let setup = keeping_open();
+    setup.connected(30);
+    setup.fails(LoginErrorKind::TimedOut);
+    setup.connection.tick();
+    assert_eq!(setup.state(), State::NeedsLogin);
+    setup.pass(16);
+    setup.fails(LoginErrorKind::Other);
+    setup.connection.tick();
+    assert_eq!(setup.calls(), ["kept, unseen", "kept, never shown"]);
+}
+
+#[test]
+fn not_keeping_it_open_closes_it_and_logs_in_the_old_way() {
+    let setup = keeping_open();
+    setup.connection.set_keep_open(false).unwrap();
+    assert!(!setup.connection.keep_open());
+    setup.succeeds();
+    setup.connection.connect();
+    assert_eq!(setup.calls(), ["close", "visible"]);
+}
+
+#[test]
+fn disconnecting_and_stopping_close_the_open_browser() {
+    let setup = keeping_open();
+    setup.connection.disconnect().unwrap();
+    setup.connection.stop(Duration::ZERO);
+    assert_eq!(setup.calls(), ["close", "close"]);
 }
 
 // What the pages show --------------------------------------------------------

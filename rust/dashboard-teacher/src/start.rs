@@ -38,7 +38,12 @@ impl Dashboard {
         let spawn = |work: Work| {
             std::thread::spawn(work);
         };
-        Self::with(data, portflow, Arc::new(InstalledBrowsers), spawn)
+        Self::with(
+            data,
+            portflow,
+            Arc::new(InstalledBrowsers::default()),
+            spawn,
+        )
     }
 
     pub(crate) fn with(

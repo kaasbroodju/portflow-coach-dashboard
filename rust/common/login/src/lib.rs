@@ -6,5 +6,5 @@ mod text;
 mod token;
 
 pub use browser::{Browser, CaptureRequest, Captured, InstalledBrowsers, LoginBrowser};
-pub use browser::{LoginError, LoginErrorKind};
+pub use browser::{LoginError, LoginErrorKind, Window};
 pub use connection::{Connection, Dot, Parts, State, Status, Work};

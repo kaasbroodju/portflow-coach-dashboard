@@ -10,8 +10,8 @@ use tempfile::TempDir;
 
 use super::Browser::{Chrome, Edge, Firefox};
 use super::chromium::Chromium;
-use super::client::{Client, Closed, Socket};
-use super::page::{OpenBrowser, bearer_token, wait};
+use super::client::{Closed, Socket};
+use super::page::{Session, bearer_token, wait};
 use super::*;
 
 const TOOL: &str = "https://canvas.hu.nl/tool";
@@ -110,17 +110,10 @@ impl Socket for FakeSocket {
 }
 
 /// Waits a moment for the token "good", as `capture` does.
-fn login(browser: &mut impl OpenBrowser, cancel: bool) -> Result<Captured, LoginError> {
-    wait(
-        browser,
-        &request(
-            TOOL.into(),
-            Chrome,
-            Path::new(""),
-            &AtomicBool::new(cancel),
-            200,
-        ),
-    )
+fn login(session: &mut dyn Session, cancel: bool) -> Result<Captured, LoginError> {
+    let cancel = AtomicBool::new(cancel);
+    let request = request(TOOL.into(), Chrome, Path::new(""), &cancel, 200);
+    wait(session, &request, |_, _| Ok(()))
 }
 
 fn request<'a>(
@@ -134,7 +127,7 @@ fn request<'a>(
         canvas_url,
         browser,
         profile: profile.into(),
-        headless: true,
+        window: Window::Headless,
         timeout: Duration::from_millis(milliseconds),
         validate: &|token| token.expose() == "good",
         cancel,
@@ -203,8 +196,8 @@ fn chrome_without_token(command: &Value, events: &mut VecDeque<Value>) -> Value 
 }
 
 fn opened(answer: Answer) -> Chromium<FakeSocket> {
-    let mut chromium = Chromium::new(FakeSocket::new(answer));
-    chromium.open(TOOL).unwrap();
+    let mut chromium = Chromium::new(FakeSocket::new(answer), None).unwrap();
+    chromium.load(TOOL).unwrap();
     chromium
 }
 
@@ -268,10 +261,8 @@ fn firefox_that_is_closed(command: &Value, events: &mut VecDeque<Value>) -> Valu
 
 #[test]
 fn firefox_gives_token_and_portfolio_id() {
-    let mut browser = firefox::Firefox {
-        client: Client::new(FakeSocket::new(firefox)),
-    };
-    browser.open(TOOL).unwrap();
+    let mut browser = firefox::Firefox::new(FakeSocket::new(firefox), None).unwrap();
+    browser.load(TOOL).unwrap();
     assert_eq!(
         found(login(&mut browser, false)),
         ("good".into(), Some("23588".into()))
@@ -281,10 +272,8 @@ fn firefox_gives_token_and_portfolio_id() {
 #[test]
 fn closing_the_last_firefox_window_stops() {
     let answer = firefox_that_is_closed;
-    let mut browser = firefox::Firefox {
-        client: Client::new(FakeSocket::new(answer)),
-    };
-    browser.open(TOOL).unwrap();
+    let mut browser = firefox::Firefox::new(FakeSocket::new(answer), None).unwrap();
+    browser.load(TOOL).unwrap();
     assert_eq!(
         login(&mut browser, false).unwrap_err().kind,
         LoginErrorKind::Closed
@@ -331,46 +320,61 @@ fn answer(mut stream: TcpStream, port: u16) {
     );
 }
 
-fn real(variable: &str) -> PathBuf {
-    std::env::var_os(variable)
-        .unwrap_or_else(|| panic!("set {variable} to the program"))
-        .into()
+/// Logs in twice with one profile, first in a browser that closes, then in one that stays open.
+fn real_login(browser: Browser, variable: &str, extra: &[&str]) {
+    let program = std::env::var_os(variable);
+    let program = PathBuf::from(program.unwrap_or_else(|| panic!("set {variable}")));
+    let folder = TempDir::new().unwrap();
+    let url = format!("http://localhost:{}/tool", portflow_in_canvas());
+    let cancel = AtomicBool::new(false);
+    let profile = folder.path().join("profile");
+    let mut request = request(url, browser, &profile, &cancel, 20_000);
+    let kept = Kept::default();
+    let expected = ("good".to_string(), Some("23588".to_string()));
+    for _ in 0..2 {
+        let captured = capture_with(&kept, &program, extra, &request);
+        assert_eq!(found(captured), expected);
+    }
+
+    let on_show = || panic!("the window was shown");
+    request.window = Window::Kept {
+        show: false,
+        may_show: true,
+        old_token: None,
+        on_show: &on_show,
+    };
+    for _ in 0..3 {
+        let start = || panic!("a second browser");
+        let captured = if kept.is_open() {
+            kept.capture(&request, start)
+        } else {
+            capture_with(&kept, &program, extra, &request)
+        };
+        assert_eq!(found(captured), expected);
+        kept.catch_up();
+        assert!(kept.is_open());
+    }
+    kept.close();
+    assert!(!kept.is_open());
 }
 
 #[test]
 #[ignore = "needs a real browser: PORTFLOW_TEST_CHROME=<program>"]
-fn real_chrome_logs_in_twice_with_one_profile() {
-    let folder = TempDir::new().unwrap();
-    let url = format!("http://localhost:{}/tool", portflow_in_canvas());
-    let cancel = AtomicBool::new(false);
-    let request = request(url, Chrome, &folder.path().join("profile"), &cancel, 20_000);
+fn real_chrome_logs_in() {
     // Ubuntu gives a downloaded Chrome no sandbox. Only here, for a page of our own.
-    let extra = [
+    let mut extra = vec![
         "--host-resolver-rules=MAP app.portflow.io 127.0.0.1",
         "--no-sandbox",
     ];
-    for _ in 0..2 {
-        let captured = chromium::capture(&real("PORTFLOW_TEST_CHROME"), &extra, &request);
-        assert_eq!(found(captured), ("good".into(), Some("23588".into())));
+    if std::env::var_os("PORTFLOW_TEST_VISIBLE").is_none() {
+        extra.push("--headless=new");
     }
+    real_login(Chrome, "PORTFLOW_TEST_CHROME", &extra);
 }
 
 #[test]
-#[ignore = "needs a real browser: PORTFLOW_TEST_FIREFOX=<program>"]
-fn real_firefox_logs_in_twice_with_one_profile() {
-    let folder = TempDir::new().unwrap();
-    let url = format!("http://localhost:{}/tool", portflow_in_canvas());
-    let cancel = AtomicBool::new(false);
-    let request = request(
-        url,
-        Firefox,
-        &folder.path().join("profile"),
-        &cancel,
-        20_000,
-    );
+#[ignore = "needs a real browser: PORTFLOW_TEST_FIREFOX=<program>, and a screen"]
+fn real_firefox_logs_in() {
     let extra = [r#"user_pref("network.dns.localDomains", "app.portflow.io");"#];
-    for _ in 0..2 {
-        let captured = firefox::capture(&real("PORTFLOW_TEST_FIREFOX"), &extra, &request);
-        assert_eq!(found(captured), ("good".into(), Some("23588".into())));
-    }
+    real_login(Firefox, "PORTFLOW_TEST_FIREFOX", &extra);
 }

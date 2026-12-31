@@ -6,7 +6,7 @@ use async_channel::Receiver;
 use gpui::prelude::*;
 use gpui::{Context, Div, Entity, FontWeight, Rgba, SharedString, Window, div, px};
 use login::{Browser, Connection, Dot, State, Status};
-use ui::{Emphasis, TextField, button, theme};
+use ui::{Emphasis, TextField, button, checkbox, theme};
 
 const TICK: Duration = Duration::from_secs(30);
 
@@ -15,6 +15,7 @@ pub struct ConnectionPage {
     status: Status,
     installed: Vec<Browser>,
     chosen: Option<Browser>,
+    keep_open: bool,
     /// "Verbinding verbreken" was clicked once and asks for a second click.
     confirm_disconnect: bool,
     problem: Option<SharedString>,
@@ -58,6 +59,7 @@ impl ConnectionPage {
             status: connection.status(),
             installed: connection.installed_browsers(),
             chosen: connection.chosen_browser(),
+            keep_open: connection.keep_open(),
             connection,
             confirm_disconnect: false,
             problem: None,
@@ -71,6 +73,7 @@ impl ConnectionPage {
         self.status = self.connection.status();
         self.installed = self.connection.installed_browsers();
         self.chosen = self.connection.chosen_browser();
+        self.keep_open = self.connection.keep_open();
         cx.notify();
     }
 
@@ -91,6 +94,13 @@ impl ConnectionPage {
 
     fn choose(&mut self, browser: Option<Browser>, cx: &mut Context<Self>) {
         if self.connection.choose_browser(browser).is_err() {
+            self.problem = Some("De keuze kon niet worden bewaard.".into());
+        }
+        cx.notify();
+    }
+
+    fn toggle_keep_open(&mut self, cx: &mut Context<Self>) {
+        if self.connection.set_keep_open(!self.keep_open).is_err() {
             self.problem = Some("De keuze kon niet worden bewaard.".into());
         }
         cx.notify();
@@ -252,6 +262,28 @@ impl ConnectionPage {
             .child(row)
     }
 
+    /// Spec 074, F12.
+    fn keep_open(&self, cx: &mut Context<Self>) -> Div {
+        let hint = format!(
+            "Er draait dan een extra {}-venster op de achtergrond (zichtbaar in {TASKBAR}).",
+            self.status.browser
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .child(
+                checkbox(KEEP_OPEN, self.keep_open)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_keep_open(cx))),
+            )
+            .child(
+                div()
+                    .pl(px(28.))
+                    .text_color(theme::text_muted())
+                    .child(hint),
+            )
+    }
+
     fn browsers(&self, cx: &mut Context<Self>) -> Div {
         let choices = [
             None,
@@ -293,6 +325,7 @@ impl ConnectionPage {
     }
 }
 
+const KEEP_OPEN: &str = "Inlogbrowser openhouden om evaluaties direct in Portflow te openen";
 const TOKEN_HINT: &str = "eyJ…";
 const TASKBAR: &str = if cfg!(target_os = "macos") {
     "het Dock"
@@ -336,7 +369,10 @@ impl Render for ConnectionPage {
             }))
             .child(self.details())
             .child(self.actions(cx))
-            .child(self.browsers(cx))
+            // The form takes their place, so that it fits in the window.
+            .when(self.paste == Paste::Closed, |card| {
+                card.child(self.browsers(cx)).child(self.keep_open(cx))
+            })
             .when(!self.status.busy, |card| card.child(self.paste(cx)));
         let page = div()
             .min_h_full()

@@ -32,6 +32,7 @@ impl PortflowAccount for FakePortflow {
 struct FakeBrowser {
     works: bool,
     used: Mutex<Vec<Browser>>,
+    closed: Mutex<usize>,
 }
 
 impl LoginBrowser for FakeBrowser {
@@ -48,6 +49,10 @@ impl LoginBrowser for FakeBrowser {
             portfolio_id: Some("23588".into()),
         })
     }
+    fn idle(&self) {}
+    fn close(&self) {
+        *self.closed.lock().unwrap() += 1;
+    }
 }
 
 fn open<'a>(
@@ -58,6 +63,7 @@ fn open<'a>(
     let browser = Arc::new(FakeBrowser {
         works,
         used: Mutex::default(),
+        closed: Mutex::default(),
     });
     let dashboard =
         Dashboard::with(data, Arc::new(FakePortflow), browser.clone(), |work| work()).unwrap();
@@ -158,4 +164,18 @@ fn a_token_can_be_pasted(cx: &mut TestAppContext) {
         "the form is closed"
     );
     assert!(cx.debug_bounds("message").is_none());
+}
+
+#[gpui::test]
+fn the_browser_stays_open_unless_turned_off(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (browser, cx) = open(data.path(), true, cx);
+    assert_eq!(*browser.closed.lock().unwrap(), 0);
+    click(
+        cx,
+        "Inlogbrowser openhouden om evaluaties direct in Portflow te openen",
+    );
+    assert_eq!(*browser.closed.lock().unwrap(), 1);
+    let stored = own_database(data.path()).setting("portflow_keep_login_browser");
+    assert_eq!(stored.as_deref(), Some("0"));
 }

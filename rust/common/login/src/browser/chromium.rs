@@ -3,7 +3,7 @@
 //! Portflow is a frame of another site inside Canvas. Chrome gives such a frame a session of its
 //! own, so every page and frame is attached to before it loads.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
@@ -13,19 +13,19 @@ use domain::Token;
 use serde_json::{Value, json};
 
 use super::client::{BrowserSocket, Client, Closed, Socket};
-use super::page::{self, OpenBrowser, PORTFOLIO_ID_JS, bearer_token, is_portflow};
+use super::page::{self, PORTFOLIO_ID_JS, Session, bearer_token, is_portflow};
 use super::process::Process;
-use super::{CaptureRequest, Captured, LoginError, LoginErrorKind};
+use super::{CaptureRequest, LoginError, LoginErrorKind, Window};
 
 /// Chrome writes here how to reach it.
 const PORT_FILE: &str = "DevToolsActivePort";
 const FIRST_PAGE_TIMEOUT: Duration = Duration::from_secs(15);
 
-pub fn capture(
+pub fn start(
     program: &Path,
     extra: &[&str],
     request: &CaptureRequest,
-) -> Result<Captured, LoginError> {
+) -> Result<Chromium<BrowserSocket>, LoginError> {
     let unusable = |error: std::io::Error| {
         let message = format!("Het browserprofiel is niet te gebruiken ({error}).");
         LoginError::new(LoginErrorKind::Other, message)
@@ -41,19 +41,7 @@ pub fn capture(
         let (port, path) = text.split_once('\n')?;
         BrowserSocket::connect(port.trim().parse().ok()?, path.trim())
     })?;
-    let mut chromium = Chromium::new(socket);
-    let captured = chromium
-        .open(&request.canvas_url)
-        .map_err(|Closed| page::closed())
-        .and_then(|()| page::wait(&mut chromium, request));
-    if chromium
-        .client
-        .post("Browser.close", json!({}), None)
-        .is_ok()
-    {
-        process.wait();
-    }
-    captured
+    Chromium::new(socket, Some(process)).map_err(|Closed| page::closed())
 }
 
 fn arguments(request: &CaptureRequest, extra: &[&str]) -> Vec<OsString> {
@@ -74,7 +62,7 @@ fn arguments(request: &CaptureRequest, extra: &[&str]) -> Vec<OsString> {
     } else if cfg!(target_os = "macos") {
         arguments.push("--use-mock-keychain".into());
     }
-    if request.headless {
+    if matches!(request.window, Window::Headless) {
         arguments.push("--headless=new".into());
     }
     arguments.extend(extra.iter().map(OsString::from));
@@ -89,34 +77,40 @@ struct Frame {
     context: u64,
 }
 
+/// A tab. `target` is its name for the browser, `session` for its own commands.
+struct Page {
+    target: String,
+    session: String,
+}
+
 pub struct Chromium<S> {
     client: Client<S>,
-    pages: HashSet<String>,
+    process: Option<Process>,
+    /// In the order they opened.
+    pages: Vec<Page>,
+    /// The tab each session belongs to: its own, or the one that a frame is in.
+    page_of: HashMap<String, String>,
+    /// The target of the temporary tab.
+    temporary: Option<String>,
     portflow_frames: Vec<Frame>,
 }
 
 impl<S: Socket> Chromium<S> {
-    pub fn new(socket: S) -> Self {
-        Self {
+    pub fn new(socket: S, process: Option<Process>) -> Result<Self, Closed> {
+        let mut this = Self {
             client: Client::new(socket),
-            pages: HashSet::new(),
+            process,
+            pages: Vec::new(),
+            page_of: HashMap::new(),
+            temporary: None,
             portflow_frames: Vec::new(),
-        }
-    }
-
-    /// Opens the address in the first tab.
-    pub fn open(&mut self, url: &str) -> Result<(), Closed> {
-        self.attach(None)?;
+        };
+        this.attach(None)?;
         let deadline = Instant::now() + FIRST_PAGE_TIMEOUT;
-        while self.pages.is_empty() && Instant::now() < deadline {
-            self.poll()?;
+        while this.pages.is_empty() && Instant::now() < deadline {
+            this.poll()?;
         }
-        let page = self.pages.iter().next().cloned().ok_or(Closed)?;
-        self.client
-            .post("Page.navigate", json!({"url": url}), Some(&page))?;
-        self.client
-            .post("Page.bringToFront", json!({}), Some(&page))?;
-        Ok(())
+        Ok(this)
     }
 
     /// Follows the pages of the browser, or the frames in one page.
@@ -126,13 +120,22 @@ impl<S: Socket> Chromium<S> {
         Ok(())
     }
 
-    fn attached(&mut self, params: &Value) -> Result<(), Closed> {
+    fn attached(&mut self, params: &Value, parent: &str) -> Result<(), Closed> {
         let Some(session) = params["sessionId"].as_str() else {
             return Ok(());
         };
-        if params["targetInfo"]["type"] == "page" {
-            self.pages.insert(session.into());
-        }
+        let target = &params["targetInfo"];
+        let page = if target["type"] == "page" {
+            let target = target["targetId"].as_str().unwrap_or_default().into();
+            self.pages.push(Page {
+                target,
+                session: session.into(),
+            });
+            session
+        } else {
+            self.page_of.get(parent).map_or("", String::as_str)
+        };
+        self.page_of.insert(session.into(), page.into());
         self.client
             .post("Network.enable", json!({}), Some(session))?;
         self.client
@@ -148,14 +151,54 @@ impl<S: Socket> Chromium<S> {
         let session = params["sessionId"].as_str().unwrap_or_default();
         self.portflow_frames
             .retain(|frame| frame.session != session);
-        if self.pages.remove(session) && self.pages.is_empty() {
-            return Err(Closed);
+        self.page_of.remove(session);
+        let before = self.pages.len();
+        self.pages.retain(|page| page.session != session);
+        if self.pages.is_empty() && before > 0 {
+            Err(Closed)
+        } else {
+            Ok(())
         }
-        Ok(())
+    }
+
+    fn first_page(&self) -> Result<&Page, Closed> {
+        let temporary = self.temporary.as_deref();
+        let mut pages = self.pages.iter();
+        pages
+            .find(|page| Some(page.target.as_str()) != temporary)
+            .ok_or(Closed)
+    }
+
+    /// The tab it works in.
+    fn page(&self) -> Result<&Page, Closed> {
+        let temporary = self.temporary.as_deref();
+        let mut pages = self.pages.iter();
+        let temporary = pages.find(|page| Some(page.target.as_str()) == temporary);
+        temporary.map_or_else(|| self.first_page(), Ok)
+    }
+
+    /// The window: its number and its state.
+    fn window(&mut self) -> Option<(Value, Value)> {
+        let target = json!({"targetId": self.page().ok()?.target});
+        let answer = self
+            .client
+            .command("Browser.getWindowForTarget", target, None);
+        let mut answer = answer.ok()??;
+        Some((
+            answer["windowId"].take(),
+            answer["bounds"]["windowState"].take(),
+        ))
+    }
+
+    fn set_window(&mut self, state: &str) {
+        if let Some((window, _)) = self.window() {
+            let bounds = json!({"windowId": window, "bounds": {"windowState": state}});
+            let _ = self.client.command("Browser.setWindowBounds", bounds, None);
+        }
     }
 }
 
-impl<S: Socket> OpenBrowser for Chromium<S> {
+impl<S: Socket> Session for Chromium<S> {
     fn poll(&mut self) -> Result<Option<Token>, Closed> {
         let Some(event) = self.client.next_event()? else {
             return Ok(None);
@@ -163,7 +206,7 @@ impl<S: Socket> OpenBrowser for Chromium<S> {
         let params = &event["params"];
         let session = event["sessionId"].as_str().unwrap_or_default();
         match event["method"].as_str().unwrap_or_default() {
-            "Target.attachedToTarget" => self.attached(params)?,
+            "Target.attachedToTarget" => self.attached(params, session)?,
             "Target.detachedFromTarget" => self.detached(params)?,
             "Runtime.executionContextCreated" => {
                 let context = &params["context"];
@@ -201,8 +244,41 @@ impl<S: Socket> OpenBrowser for Chromium<S> {
         Ok(None)
     }
 
+    fn load(&mut self, url: &str) -> Result<(), Closed> {
+        let page = self.first_page()?.session.clone();
+        self.client
+            .post("Page.navigate", json!({"url": url}), Some(&page))?;
+        Ok(())
+    }
+
+    fn open_tab(&mut self, url: &str) -> Result<(), Closed> {
+        let tab = json!({"url": url, "background": true});
+        let answer = self.client.command("Target.createTarget", tab, None)?;
+        self.temporary = answer.unwrap_or_default()["targetId"]
+            .as_str()
+            .map(String::from);
+        Ok(())
+    }
+
+    fn close_tab(&mut self) -> Result<(), Closed> {
+        if let Some(target) = self.temporary.take() {
+            self.client
+                .command("Target.closeTarget", json!({"targetId": target}), None)?;
+        }
+        Ok(())
+    }
+
     fn portfolio_id(&mut self) -> Result<Option<String>, Closed> {
+        // Another tab may show the portfolio of someone else.
+        let page = match self.temporary {
+            Some(_) => Some(self.page()?.session.clone()),
+            None => None,
+        };
         for frame in &self.portflow_frames {
+            let of_frame = self.page_of.get(&frame.session).map(String::as_str);
+            if page.is_some() && page.as_deref() != of_frame {
+                continue;
+            }
             let call = json!({
                 "expression": format!("({PORTFOLIO_ID_JS})()"),
                 "contextId": frame.context,
@@ -217,5 +293,32 @@ impl<S: Socket> OpenBrowser for Chromium<S> {
             }
         }
         Ok(None)
+    }
+
+    fn is_visible(&mut self) -> bool {
+        self.window().is_some_and(|(_, state)| state != "minimized")
+    }
+
+    fn minimize(&mut self) {
+        self.set_window("minimized");
+    }
+
+    fn restore(&mut self) {
+        self.set_window("normal");
+        if let Ok(page) = self.page() {
+            let page = page.session.clone();
+            let _ = self
+                .client
+                .command("Page.bringToFront", json!({}), Some(&page));
+        }
+    }
+
+    fn close(&mut self) {
+        let closing = self.client.post("Browser.close", json!({}), None);
+        if let Some(mut process) = self.process.take()
+            && closing.is_ok()
+        {
+            process.wait();
+        }
     }
 }
