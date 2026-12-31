@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Spec 083, F3: shown by the service worker when the dashboard does not run. Self-contained:
+     it is the only file that the browser stores. Looks like templates/stopped.html. -->
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Niet gestart · Portflow coach dashboard</title>
+  <style>
+    body { display: grid; place-items: center; min-height: 100vh; margin: 0; background: #f5f6f2; color: #1d2723;
+      font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    main { max-width: 440px; margin: 20px; padding: 28px 32px; background: #fff; border: 1px solid #e6e8e2;
+      border-radius: 12px; text-align: center; }
+    .wordmark { margin: 0; font: 700 21px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+    .wordmark span { color: #a7cbb1; }
+    h1 { margin: 12px 0 6px; font-size: 22px; }
+    p { color: #6b7570; }
+    a { display: inline-block; padding: 10px 18px; border-radius: 8px; background: #223b33; color: #fff;
+      font-weight: 600; text-decoration: none; }
+    a:hover { background: #3b584e; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="wordmark"><span>&gt;_</span> portflow</p>
+    <h1>Het dashboard draait niet.</h1>
+    <p>Start het met de snelkoppeling en probeer het daarna opnieuw.</p>
+    <a href="/">Opnieuw proberen</a>
+  </main>
+</body>
+</html>

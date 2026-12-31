@@ -22,6 +22,7 @@ irm https://github.com/petersnoek-hu/portflow-coach-dashboard/releases/latest/do
 
 Het script zet het dashboard in je eigen gebruikersmap (je hebt geen beheerdersrechten nodig), maakt een snelkoppeling en opent het dashboard. De eerste keer downloadt het ongeveer 100 MB. Daarna open je het dashboard met de snelkoppeling: op macOS **Portflow coach dashboard** in de map Apps in je thuismap (sleep het naar het Dock), op Windows in het Startmenu en op het bureaublad. Stoppen doe je via je naam onderin de zijbalk: **Dashboard afsluiten**.
 
+- **Als app installeren** (eigen venster en icoon): kies in Chrome of Edge **App installeren** in de adresbalk, of in Safari **Archief › Zet in Dock**. Het dashboard moet daarvoor wel gestart zijn; dat blijf je doen met de snelkoppeling.
 - **Nieuwe versie:** het dashboard meldt het zelf; klik op **Nu bijwerken**. Je gegevens blijven staan.
 - **Opnieuw installeren of herstellen:** voer dezelfde regel nog een keer uit.
 - **Verwijderen:** op macOS `curl -fsSL https://github.com/petersnoek-hu/portflow-coach-dashboard/releases/latest/download/install-macos.sh | sh -s -- --verwijderen`; op Windows `& ([scriptblock]::Create((irm https://github.com/petersnoek-hu/portflow-coach-dashboard/releases/latest/download/install-windows.ps1))) --verwijderen`. Het script vraagt of je ook je gegevens wilt verwijderen.

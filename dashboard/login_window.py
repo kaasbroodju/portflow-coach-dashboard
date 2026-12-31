@@ -27,7 +27,7 @@ from urllib.parse import urlparse
 
 from . import browsers, window_front
 from .portflow_login import (OWN_PORTFOLIO_ID_JS, PORTFOLIO_ID_GRACE_S, CaptureResult, LoginError, _host_matches,
-                             find_chrome, playwright_available)
+                             chrome_options, find_chrome, playwright_available, start_error)
 
 QUIET_LOGIN_S = 20          # F10: refresh unseen this long, then show the window (a login is needed)
 STALE_S = 7 * 3600          # Portflow's page token lasts 8 hours; an older page is loaded again (F8)
@@ -97,8 +97,8 @@ class ChromiumSession:
         kwargs = dict(user_data_dir=str(profile_dir), headless=False, no_viewport=True, chromium_sandbox=True)
         if browser == "edge":
             kwargs["channel"] = "msedge"
-        elif find_chrome():
-            kwargs["channel"] = "chrome"
+        elif chrome := find_chrome():
+            kwargs.update(chrome_options(chrome))
         elif not Path(self._pw.chromium.executable_path).exists():
             self._pw.stop()
             raise LoginError("browser_missing", "Google Chrome is niet gevonden. Installeer Chrome, of voer uit: "
@@ -106,9 +106,9 @@ class ChromiumSession:
         before = window_front.snapshot()
         try:
             self.context = self._pw.chromium.launch_persistent_context(**kwargs)
-        except PlaywrightError:
+        except PlaywrightError as error:
             self._pw.stop()
-            raise LoginError("profile_locked", "Er staat nog een inlogvenster open. Sluit dat en probeer het opnieuw.") from None
+            raise start_error(error) from None
         self.context.on("request", self._on_request)
         self.context.on("response", self._on_response)
         self.page = self.context.pages[0] if self.context.pages else self.context.new_page()

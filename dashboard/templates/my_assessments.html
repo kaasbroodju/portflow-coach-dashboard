@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{# Spec 084: what students asked of the user and what the user gave; numbers and a sankey tree. #}
+{% macro share(number, percent) %}{{ number }} <span class="muted">({{ percent }}%)</span>{% endmacro %}
+
+{% block content %}
+<div class="evaluations-bar">{# F5 #}
+  <p class="muted">
+    {% if period_choice == "alles" %}Alle opgehaalde verzoeken
+    {% else %}{{ period }}{% if not period_saved %} (het lopende semester){% endif %},
+      <a href="{{ url_for('pages.settings') }}#semesterperiode">semesterperiode aanpassen</a>{% endif %}
+  </p>
+  <nav class="segmented" aria-label="Periode">
+    {% for value, label in [("huidig", "Huidig"), ("alles", "Alles")] %}
+    <a href="{{ url_for('pages.my_assessments', periode=value) }}"{% if period_choice == value %} class="is-active" aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+</div>
+
+<div class="live" data-live="my-assessments">
+{% if not sankey %}
+<section class="card">{# F7 #}
+  <h2>Nog niets te tonen</h2>
+  <p class="muted">Er zijn {{ "geen" if period_choice == "alles" else "in deze semesterperiode geen" }} toegekende niveaus of weigeringen van jou bekend. Klik op Verversen om ze op te halen.</p>
+</section>
+{% else %}
+{% set a = stats.all %}
+<section class="card" aria-labelledby="stats-title">{# F10 #}
+  <h2 id="stats-title">Statistieken</h2>
+  <dl class="stat-row">
+    <div><dt>totaal</dt><dd>{{ a.total }}</dd></div>
+    <div><dt>niveau toegekend</dt><dd>{{ a.given }}</dd></div>
+    <div><dt>geweigerd</dt><dd>{{ a.denied }}</dd></div>
+  </dl>
+  {% if a.compared %}
+  <p>Van {{ a.compared }} niveaus met een gevraagd niveau gaf je {{ share(a.same, a.same_percent) }} gelijk,
+    {{ share(a.lower, a.lower_percent) }} lager en {{ share(a.higher, a.higher_percent) }} hoger dan gevraagd.</p>
+  {% endif %}
+  <table class="stat-table">
+    <thead><tr><th scope="col">Vaardigheid</th><th scope="col">Totaal</th><th scope="col">Toegekend</th>
+      <th scope="col">Gelijk</th><th scope="col">Lager</th><th scope="col">Hoger</th><th scope="col">Geweigerd</th></tr></thead>
+    <tbody>
+      {% for r in stats.skills %}
+      <tr><th scope="row"><span class="skill-code skill-{{ skill_category[r.skill] }}" title="{{ skill_names[r.skill] }}">{{ r.skill }}</span></th>
+        <td>{{ r.total }}</td><td>{{ r.given }}</td><td>{{ r.same }}</td><td>{{ r.lower }}</td><td>{{ r.higher }}</td>
+        <td>{{ r.denied }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card" aria-labelledby="sankey-title">{# F1, F6, F8 #}
+  <h2 id="sankey-title">Van aanvraag tot niveau</h2>
+  <p class="muted">Aanvragen → vaardigheid → gevraagd niveau → wat jij gaf. Elke vaardigheid in een verzoek telt als één, als je een niveau gaf of weigerde; zelfassessments tellen niet mee.</p>
+  <svg class="sankey" viewBox="-4 -8 {{ sankey.width + 8 }} {{ sankey.height + 16 }}" role="img"
+       aria-label="{{ a.total }} beoordeelde of geweigerde vaardigheden, per gevraagd niveau en uitkomst">
+    {% for l in sankey.links %}
+    <path class="sankey-link sankey-{{ l.category }}" d="{{ l.path }}" tabindex="0"><title>{{ l.tip }}</title></path>
+    {% endfor %}
+    {% for n in sankey.nodes %}
+    <rect class="sankey-node sankey-{{ n.category }}" x="{{ n.x }}" y="{{ n.y }}" width="{{ n.width }}" height="{{ n.height }}"><title>{{ n.tip }}</title></rect>
+    <text class="sankey-label" x="{{ n.x + n.width + 6 }}" y="{{ n.y + n.height / 2 }}">{{ n.label }} · {{ n.count }}</text>
+    {% endfor %}
+  </svg>
+</section>
+{% endif %}
+{% if unknown %}
+<p class="muted">{{ unknown }} verzoek{{ "en" if unknown != 1 }} aan jou {{ "staan" if unknown != 1 else "staat" }} er niet bij: de student staat niet in het dashboard, of de vaardigheden zijn niet opgehaald.</p>
+{% endif %}
+</div>
+{% endblock %}

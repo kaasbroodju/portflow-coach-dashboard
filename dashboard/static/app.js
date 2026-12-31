@@ -2331,3 +2331,8 @@ const live = (() => {
       });
   });
 })();
+
+// Spec 083, F3: the service worker shows a page of our own when the dashboard does not run.
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js").catch((error) => console.error(error));
+}

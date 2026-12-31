@@ -114,7 +114,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 042 | [Logboek van het AI-advies](042-ai-logboek/spec.md) | `klaar` |
 | 043 | [Opmerkingen bij bewijsstukken](043-opmerkingen-bewijsstukken/spec.md) | `klaar` |
 | 044 | [Kleurschema van de niveaulabels](044-kleurschema-niveaulabels/spec.md) | `klaar` |
-| 045 | [Browserkeuze voor inloggen en dashboard](045-browserkeuze/spec.md) | `klaar` (F14 en Windows niet echt getest) |
+| 045 | [Browserkeuze voor inloggen en dashboard](045-browserkeuze/spec.md) | `in bouw` (F16 nog met de hand controleren; F14 en Windows niet echt getest) |
 | 046 | [Ingediend bij mij of bij een collega](046-ingediend-bij-collega/spec.md) | `klaar` |
 | 047 | [Sneller verversen: alleen ophalen wat veranderd is](047-sneller-verversen/spec.md) | `klaar` (op basis van pull request #2 van Morris) |
 | 048 | [Gildekleuren van LEF en gildebadges](048-gildekleuren-lef/spec.md) | `klaar` (op basis van pull request #2 van Morris) |
@@ -152,6 +152,8 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 080 | [Feedbackverzoeken](080-feedbackverzoeken/spec.md) | `in bouw` |
 | 081 | [Herkennen per doel](081-herkennen-per-doel/spec.md) | `uitgewerkt` (bouwen op branch `feature/076-sets-van-vaardigheden`) |
 | 082 | [Volgorde van de onderdelen kiezen, en één rijtje kolommen](082-onderdelen-volgorde-en-een-kolomrij/spec.md) | `klaar` |
+| 083 | [Installeerbare app (PWA)](083-installeerbare-app/spec.md) | `in bouw` |
+| 084 | [Sankey: gevraagde en toegekende niveaus](084-sankey-gevraagd-en-toegekend/spec.md) | `in bouw` |
 
 ## Kandidaten
 

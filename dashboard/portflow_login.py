@@ -79,6 +79,24 @@ def find_chrome() -> Path | None:
     return next((c for c in candidates if c.exists()), None)
 
 
+def chrome_options(path: Path, system: str | None = None) -> dict:
+    """Spec 045, F16: how Playwright starts the installed Chrome. Its "chrome" channel only looks in
+    /opt/google/chrome on Linux, so there we pass the program that was found."""
+    if (system or platform.system()) == "Linux":
+        return {"executable_path": str(path)}
+    return {"channel": "chrome"}
+
+
+def start_error(error: Exception) -> LoginError:
+    """Spec 045, F17: why the login browser did not start. The full reason goes to the log."""
+    reason = str(error)
+    print(f"Inlogbrowser starten mislukt: {reason}")
+    if "is not found at" in reason or "Executable doesn't exist" in reason:
+        return LoginError("browser_missing", "De inlogbrowser is niet gevonden. Kies een andere in "
+                                             "Instellingen › Browsers, of plak een token.")
+    return LoginError("profile_locked", "Er staat nog een inlogvenster open. Sluit dat en probeer het opnieuw.")
+
+
 def _host_matches(url: str) -> bool:
     host = (urlparse(url).hostname or "").lower()
     return any(host == s or host.endswith("." + s) for s in TOKEN_HOST_SUFFIXES)
@@ -132,8 +150,8 @@ def capture_token(
         kwargs = dict(user_data_dir=str(profile_dir), headless=headless, no_viewport=True, chromium_sandbox=True)
         if browser == "edge":
             kwargs["channel"] = "msedge"   # the installed Microsoft Edge (spec 045)
-        elif find_chrome():
-            kwargs["channel"] = "chrome"
+        elif chrome := find_chrome():
+            kwargs.update(chrome_options(chrome))
         elif not Path(p.chromium.executable_path).exists():
             raise LoginError(
                 "browser_missing",
@@ -143,11 +161,8 @@ def capture_token(
         before = window_front.snapshot()
         try:
             context = p.chromium.launch_persistent_context(**kwargs)
-        except PlaywrightError:
-            raise LoginError(
-                "profile_locked",
-                "Er staat nog een inlogvenster open. Sluit dat en probeer het opnieuw.",
-            ) from None
+        except PlaywrightError as error:
+            raise start_error(error) from None
 
         stop = threading.Event()
         if not headless:   # F18

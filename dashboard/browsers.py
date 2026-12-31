@@ -13,6 +13,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import sqlite3
 import subprocess
 import time
@@ -84,6 +85,9 @@ def known_path(browser_id: str, system: str | None = None) -> Path | None:
         candidates = [folder / MAC_APPS[browser_id] for folder in _mac_dirs()]
     elif system == "Windows" and browser_id in WINDOWS_EXES:
         candidates = [folder / WINDOWS_EXES[browser_id] for folder in _windows_dirs()]
+    elif system == "Linux" and browser_id == "chrome":   # spec 045, F16
+        found = (shutil.which(name) for name in ("google-chrome", "google-chrome-stable"))
+        candidates = [Path(path) for path in found if path]
     else:
         return None
     return next((c for c in candidates if c.exists()), None)

@@ -1,7 +1,7 @@
 # 045 – Browserkeuze voor inloggen en dashboard
 
-**Status:** klaar <!-- idee | uitgewerkt | in bouw | klaar -->
-**Laatst bijgewerkt:** 2026-12-08
+**Status:** in bouw <!-- idee | uitgewerkt | in bouw | klaar -->
+**Laatst bijgewerkt:** 2026-12-22
 
 ## Doel
 
@@ -117,6 +117,15 @@ Geen vaardigheden, niveaus of beroepsrollen. Wel:
 - [x] **F15 – Uitleg bijgewerkt.** De README, `install/release-installatie.md` en de foutmeldingen zeggen "Chrome, Edge of Firefox" in plaats van "Google Chrome".
   - *Acceptatie:* nergens in de installatie-uitleg staat nog dat Chrome verplicht is.
 
+### Chrome op Linux
+
+Linux wordt verder niet ondersteund (zie *Buiten scope*); deze twee eisen zorgen alleen dat inloggen met Chrome er werkt.
+
+- [ ] **F16 – Chrome op Linux.** Op Linux vindt de app Chrome via het zoekpad (`google-chrome`, `google-chrome-stable`) en start dat programma, ook als het niet in `/opt/google/chrome` staat (zoals op NixOS).
+  - *Acceptatie:* gegeven Linux met Chrome buiten `/opt`, wanneer ik inlog met Chrome, dan opent het inlogvenster.
+- [x] **F17 – Eerlijke melding.** Is het programma van de inlogbrowser niet te vinden bij het starten, dan zegt de melding dat, en niet dat er nog een inlogvenster open staat. De reden van elke mislukte start staat in het logboek.
+  - *Acceptatie:* gegeven een inlogbrowser die niet gevonden wordt, wanneer ik inlog, dan noemt de melding Instellingen › Browsers.
+
 ### Buiten scope
 
 - Vragen of vensters bij het starten van de app; de keuze wijzigen kan alleen in Instellingen.
@@ -124,7 +133,7 @@ Geen vaardigheden, niveaus of beroepsrollen. Wel:
 - **Safari als inlogbrowser:** Safari laat een app de verzoeken niet aflezen, dus het token is niet op te vangen.
 - Inloggen met het eigen profiel van de gebruiker (bijvoorbeeld de eigen Chrome met de bestaande HU-login): de app gebruikt altijd een eigen profiel.
 - Opdrachtregelopties zoals `--browser` of `--inlogbrowser`.
-- Linux (zoals in [spec 020](../020-installatie/spec.md)).
+- Linux (zoals in [spec 020](../020-installatie/spec.md)), behalve F16 en F17.
 - De installatie uit een lokale zip zoals in de kopie van de collega. Installeren en bijwerken blijven gaan via de GitHub-releases.
 - Browsers automatisch installeren.
 
@@ -194,3 +203,4 @@ Geen van deze vragen houdt het bouwen tegen.
 - 2026-12-08 – op klaar gezet door de gebruiker. F14 zit in de installatiescripts (stoppen van processen met een profiel uit de installatie, opruimen van vergrendelingen, ook `parent.lock` van Firefox); F14 en Windows zijn niet echt getest. Status klaar
 - 2026-12-08 – de gebruiker meldt: Firefox is getest door Martijn Bellaard
 - 2026-12-14 – Instellingen › Browsers heeft een vinkje "Inlogbrowser openhouden om evaluaties direct in Portflow te openen" erbij ([spec 074](../074-naar-portflow/spec.md), F12)
+- 2026-12-22 – F16, F17: op Linux startte Chrome niet (Playwright zocht in `/opt/google/chrome`) en de melding noemde een open inlogvenster

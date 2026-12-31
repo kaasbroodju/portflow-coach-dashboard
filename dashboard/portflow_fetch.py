@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable
 
 from . import autofill, db, feedback_requests, portflow_api, portflow_link, staff, student_intake
-from .progress import name_key
+from .progress import name_key, normalize_name
 from .skills import skill_for_goal_name
 
 MAX_WORKERS = 8  # architectuur.md#verversen
@@ -135,6 +135,18 @@ def request_skills(results: object) -> list[str]:
         if skill:
             skills.append(skill)
     return list(dict.fromkeys(skills))
+
+
+def denied_by(results: object, user_name: str | None) -> bool:
+    """Spec 084: the user is one of the reviewers of the request (API §4.14) and denied it."""
+    me = normalize_name(user_name)
+    if not me or not isinstance(results, dict):
+        return False
+    for entry in results.get("reviewers") or []:
+        reviewer = entry.get("reviewer") if isinstance(entry, dict) and isinstance(entry.get("reviewer"), dict) else {}
+        if entry.get("status") == "denied" and normalize_name(reviewer.get("name")) == me:
+            return True
+    return False
 
 
 def missing_self_rows(rows: list[dict], request_id: int, results: dict, status: str | None) -> list[dict]:
@@ -564,6 +576,7 @@ class Fetcher:
             signatures[student_id][portfolio_id] = signature
             requests_of[portfolio_id] = requests
             self._save_general_texts(student_id, portfolio_id, requests, reviews)
+            self._save_denials(token, student_id, portfolio_id, requests, pool)
         return signatures, requests_of
 
     def _save_general_texts(self, student_id: int, portfolio_id: int, requests: list[dict] | None,
@@ -590,6 +603,37 @@ class Fetcher:
                         ":portfolio_id, :review_request_id, :role, :author, :date, :text)",
                         [dict(row, student_id=student_id, portfolio_id=portfolio_id)
                          for row in parse_review_comments(reviews)])
+        finally:
+            conn.close()
+
+    def _save_denials(self, token: str, student_id: int, portfolio_id: int, requests: list[dict] | None,
+                      pool) -> None:
+        """Spec 084: which requests with a denial were denied by the user. Only new ones and ones with
+        another number of denials are looked up; a failed call is tried again in the next round."""
+        user_name = getattr(self.connection, "user_name", None)
+        if not user_name or not isinstance(requests, list):
+            return
+        denied = {r["id"]: r for r in requests if isinstance(r, dict) and isinstance(r.get("id"), int)
+                  and isinstance(r.get("denied_invitations_count"), int) and r["denied_invitations_count"] > 0}
+        if not denied:
+            return
+        conn = db.connect(self.database)
+        try:
+            known = dict(conn.execute("SELECT review_request_id, denied_count FROM denied_requests").fetchall())
+            new = [rid for rid, r in denied.items() if known.get(rid) != r["denied_invitations_count"]]
+            found = pool.map(lambda rid: self.api.request_results(token, portfolio_id, rid), new)
+            for request_id, (status, results) in zip(new, found):
+                if status == 401:
+                    raise Unauthorized
+                if status != 200 or not isinstance(results, dict):
+                    continue
+                with conn:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO denied_requests (review_request_id, student_id, portfolio_id, "
+                        "denied_count, mine, created_at, skills) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (request_id, student_id, portfolio_id, denied[request_id]["denied_invitations_count"],
+                         int(denied_by(results, user_name)), str(results.get("created_at") or ""),
+                         json.dumps(request_skills(results))))
         finally:
             conn.close()
 

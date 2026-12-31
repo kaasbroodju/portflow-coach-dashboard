@@ -212,6 +212,18 @@ CREATE TABLE IF NOT EXISTS received_requests (
     invitation_id      INTEGER                    -- the invitation to the user (API §4.6 `id`), spec 073
 );
 
+-- Spec 084: review requests of a student with a denial (API §4.12, §4.14). `invitations/received`
+-- leaves out what the user denied, so it is looked up per request; `mine` = 1 when the user denied.
+CREATE TABLE IF NOT EXISTS denied_requests (
+    review_request_id  INTEGER PRIMARY KEY,
+    student_id         INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    portfolio_id       INTEGER NOT NULL,
+    denied_count       INTEGER NOT NULL,      -- denied_invitations_count; a change is looked up again
+    mine               INTEGER NOT NULL,
+    created_at         TEXT NOT NULL DEFAULT '',
+    skills             TEXT NOT NULL DEFAULT '[]'   -- JSON: the codes OC ... RE asked about
+);
+
 -- Spec 037, F7: the note of every review request of a student (API §4.12), replaced per portfolio
 -- on every fetch round. Only requests with a note that has visible text.
 CREATE TABLE IF NOT EXISTS request_notes (

@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ page.label }} · Portflow coach dashboard</title>
   <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="manifest" href="{{ url_for('pwa.manifest') }}">{# spec 083 #}
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+  <meta name="theme-color" content="#223b33">
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body class="scheme-{{ level_scheme or 'openict' }}"{% if submitted_css %} style="{{ submitted_css }}"{% endif %}>{# spec 046, F9 #}

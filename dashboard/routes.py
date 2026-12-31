@@ -17,6 +17,7 @@ from . import notes as note_data
 from . import evaluations_layout, review_drafts, table_columns, workload   # specs 065, 055, 057, 068
 from . import portflow_send   # spec 073
 from . import feedback_requests   # spec 080
+from . import my_assessments   # spec 084
 from .portflow_fetch import AUTO_REFRESH_CHOICES, auto_refresh_setting   # spec 063, F7
 from . import evaluation_panel as evaluation_panel_data
 from . import evaluation_page as evaluation_page_data
@@ -40,6 +41,9 @@ PAGES = [
      "show_add_student": True},
     {"endpoint": "evaluations", "path": "/evaluaties", "label": "Evaluaties", "icon": "clipboard",
      "title": "Evaluaties",
+     "placeholder": None},
+    {"endpoint": "my_assessments", "path": "/mijn-beoordelingen", "label": "Mijn beoordelingen", "icon": "sankey",   # spec 084, F9
+     "title": "Mijn beoordelingen",
      "placeholder": None},
     {"endpoint": "feedback_requests", "path": "/feedback", "label": "Feedback", "icon": "message",   # spec 080, F3
      "title": "Feedbackverzoeken",
@@ -76,7 +80,7 @@ PAGES = [
      "placeholder": None},   # spec 069: in the sidebar and/or the user menu, as the user chose
 ]
 # Spec 002, F17: the management pages sit in one collapsible group "Beheer", in this order.
-MENU_ORDER = ["overview", "evaluations", "feedback_requests", "attendance", "notes",   # spec 058, F1; spec 080, F3: after Evaluaties, not under Beheer
+MENU_ORDER = ["overview", "evaluations", "my_assessments", "feedback_requests", "attendance", "notes",   # spec 058, F1; spec 080, F3: after Evaluaties, not under Beheer
               "students", "semesters", "guilds", "guild_masters", "coaches", "squads", "columns",
               "choice_lists", "settings"]   # spec 018: no Beroepsrollen any more
 MANAGEMENT = {"students", "semesters", "guilds", "guild_masters", "coaches", "squads", "columns", "choice_lists"}
@@ -148,7 +152,7 @@ def render_page(endpoint: str, **context):
     template = {"settings": "settings.html", "overview": "overview.html",
                 "columns": "columns.html", "choice_lists": "choice_lists.html",
                 "students": "students.html",
-                "semesters": "semesters.html",
+                "semesters": "semesters.html", "my_assessments": "my_assessments.html",
                 "squads": "projects.html", "evaluations": "evaluations.html", "notes": "notes.html"}.get(endpoint, "page.html")
     return render_template(template, page=page, active=endpoint, **context)
 
@@ -449,6 +453,19 @@ def evaluations():
     if "to_review" in parts:
         context["requests"] = requests_to_review.open_requests(conn, today)   # spec 030
     return render_page("evaluations", **context)
+
+
+@bp.get("/mijn-beoordelingen", endpoint="my_assessments")
+def my_assessments_page():
+    """Spec 084: asked and given levels of the requests to the user."""
+    conn = get_db()
+    choice = my_assessments.period_choice(conn, request.args.get("periode"))
+    start, end, period_saved = overview_data.semester_period(conn, date.today())
+    me = current_app.extensions["portflow"].user_name
+    items, unknown = my_assessments.units(conn, me, None if choice == "alles" else (start, end))
+    return render_page("my_assessments", period_choice=choice, period_saved=period_saved,
+                       period=f"{timeline.long_date(start)} – {timeline.long_date(end)}", unknown=unknown,
+                       stats=my_assessments.statistics(items), sankey=my_assessments.sankey(items))
 
 
 @bp.post("/evaluaties/grafiek")

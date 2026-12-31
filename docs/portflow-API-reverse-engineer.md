@@ -556,6 +556,8 @@ curl -s "https://portfolio.drieam.app/api/v1/portfolios/23588/progress-review/in
 | `requester.profile_picture_url` | string | **pre-signed S3 URL, tijdelijk geldig** (bevat `X-Amz-*`-query-parameters met vervaltijd — cache deze URL niet lang) |
 | `requester.pronouns` / `requester.custom_pronouns` | string\|null | optioneel |
 
+*Live nagekeken 2026-12-23 (alleen lezen):* uitnodigingen die de ontvanger zelf heeft **geweigerd**, staan niet in `invitations/received`, ook niet zonder `status`-filter. Ze zijn te vinden via `denied_invitations_count` (§4.12) en de `reviewers` met status `denied` (§4.14).
+
 **Query-param `status=not_submitted`** is een serverside filterwaarde die **niet**
 letterlijk overeenkomt met een van de teruggegeven `status`-waarden; vermoedelijk
 matcht dit op `not_started` + `in_progress` samen (niet 100% bevestigd, enkel afgeleid

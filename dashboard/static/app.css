@@ -1938,3 +1938,23 @@ label.att-pick-row:hover { background: #f4f6f1; }
 .feedback-dialog-part { margin: 14px 0 4px; font-size: 14px; }
 .feedback-dialog-warning { margin-top: 14px; font-weight: 600; }
 .feedback-left .feedback-text, .send-dialog .feedback-text { white-space: pre-line; }
+
+/* Spec 084: Mijn beoordelingen; the LEF colours of the groups, as the beeswarm */
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--card); }
+.segmented a { padding: 6px 16px; font-size: 14px; color: var(--text); text-decoration: none; }
+.segmented a.is-active { background: var(--sidebar); color: #fff; }
+.live > .card + .card, .live > .card + p { margin-top: 24px; }
+.stat-row { display: flex; flex-wrap: wrap; gap: 12px 36px; margin: 10px 0 14px; }
+.stat-row dt { font-size: 12px; color: var(--text-muted); }
+.stat-row dd { margin: 0; font-size: 28px; font-weight: 600; }
+.stat-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.stat-table th, .stat-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; }
+.stat-table th:first-child { text-align: left; }
+.sankey { display: block; width: 100%; height: auto; margin-top: 12px; }
+.sankey-product { fill: #909db9; }
+.sankey-social { fill: #a6b392; }
+.sankey-personal { fill: #cba084; }
+.sankey-all { fill: #7d8781; }
+.sankey-link { opacity: 0.4; }
+.sankey-link:hover, .sankey-link:focus-visible { opacity: 0.8; outline: none; }
+.sankey-label { font-size: 12px; fill: var(--text); dominant-baseline: middle; paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
