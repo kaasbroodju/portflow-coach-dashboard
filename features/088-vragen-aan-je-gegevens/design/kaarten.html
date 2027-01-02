@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><title>Schets spec 088 · Kaarten</title>
+<!-- Schets, geen code van de app. Alle namen en teksten zijn verzonnen. -->
+<link rel="stylesheet" href="../../../dashboard/static/app.css">
+<style>
+  .hit { margin: 0 0 12px; padding: 14px 18px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+  .hit header { display: flex; align-items: center; gap: 10px; }
+  .hit header a { margin-left: auto; font-size: 14px; }
+  .hit .where { margin: 2px 0 10px; font-size: 13px; color: var(--text-muted); }
+  .hit dl { display: grid; grid-template-columns: 118px 1fr; gap: 8px 14px; margin: 0; font-size: 14px; }
+  .hit dt { color: var(--text-muted); } .hit dd { margin: 0; }
+  .hit .why { color: var(--text-muted); }
+  mark { background: #f2eac1; color: inherit; border-radius: 3px; padding: 0 2px; }
+  .own { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; font-size: 14px; }
+  .own > summary { cursor: pointer; font-weight: 600; } .own > summary span { font-weight: 400; color: var(--text-muted); }
+  .own-item { margin: 12px 0 0; padding: 2px 0 2px 14px; border-left: 3px solid #a7cbb1; }
+  .own-item small { display: block; color: var(--text-muted); font-size: 12.5px; } .own-item p { margin: 3px 0 0; }
+  mark { background: #f2eac1; color: inherit; border-radius: 3px; padding: 0 2px; }
+  .page { max-width: 1280px; margin: 0 auto; padding: 32px 40px 60px; }
+  .page h1 { margin: 0 0 24px; font-size: 22px; font-weight: 600; } .page h2 { margin: 36px 0 16px; font-size: 18px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 32px; align-items: start; } .wide { grid-column: 1 / -1; }
+  .name { margin: 0 0 8px; font-size: 14px; } .name span { color: var(--text-muted); } .hit { margin: 0; }
+  .say { width: 82%; margin-top: 8px; padding: 8px 14px 10px; border-radius: 12px; background: var(--page); font-size: 14px; }
+  .say.me { margin-left: auto; background: #e3ebe5; } .say p, .own-item .say p { margin: 0; } .say small { color: var(--text-muted); font-size: 12.5px; }
+  .kind { padding: 1px 9px; border-radius: 10px; background: var(--page); font-size: 12px; font-weight: 600; color: var(--text-muted); }
+  .body { margin: 0; font-size: 14px; } .body + .body { margin-top: 8px; }
+</style></head><body><div class="page">
+<h1>Kaarten voor een gevonden resultaat</h1>
+<div class="grid">
+<div><p class="name"><strong>Evaluatie</strong> <span>altijd de dossierkaart (A); gesprekken bij bewijsstukken in de uitklap als B</span></p>
+<article class="hit"><header><strong>Lina Post</strong><span class="skill-code skill-personal">RE</span><span class="level level-n2">2</span><a href="#">Evaluatie openen →</a></header><p class="where">Reflectie sprint 3 · 2-11-2026</p>
+<dl><dt>Uit de reflectie</dt><dd>"Volgens de <mark>cirkel van Korthagen</mark> begon ik bij mijn handelen in de sprint."</dd><dt>Jouw feedback</dt><dd>"Ga dieper in op wat dit over jou zegt."</dd><dt>Waarom</dt><dd class="why">Noemt het model bij naam.</dd></dl><details class="own" open><summary>Alles wat jij hierbij schreef <span>· 3 teksten, 76 woorden</span></summary><div class="own-item"><small>Beoordeling RE · niveau 2 · 2-11-2026</small><p>Je beschrijft helder wat er in de sprint gebeurde en je gebruikt de cirkel om terug te kijken. <mark>Ga dieper in op wat dit over jou zegt.</mark> Je blijft nu bij wat er misging in de planning; interessanter is waarom je geen hulp vroeg.</p></div><div class="own-item"><small>Algemene toelichting bij de evaluatie · 2-11-2026</small><p>Een duidelijke stap vooruit vergeleken met sprint 2. Neem dit mee naar je volgende gesprek met je squad.</p></div><div class="own-item"><small>Bij bewijsstuk "Retro sprint 3"</small><div class="say"><small>Lina · 27-10-2026</small><p>Kan ik deze retro gebruiken voor mijn reflectie?</p></div><div class="say me"><small>Jij · 28-10-2026</small><p>Welke van deze drie punten raakte jou het meest? Begin daar je reflectie mee.</p></div></div></details></article></div>
+<div><p class="name"><strong>Bewijsstuk met feedback</strong> <span>als gesprek (B)</span></p>
+<article class="hit"><header><span class="kind">Bewijsstuk</span><strong>Sem Visser</strong><span class="skill-code skill-product">KPM</span><a href="#">Bewijsstuk openen →</a></header><p class="where">"Testrapport" · pdf · genoemd in evaluatie "KPM backend"</p>
+<div class="say"><small>Sem · 11-11-2026</small><p>Zijn mijn tests zo voldoende?</p></div><div class="say me"><small>Jij · 12-11-2026</small><p>Je test nu alleen wat goed gaat. Voeg ook een <mark>test voor foute invoer</mark> toe.</p></div><div class="say"><small>Sem · 14-11-2026</small><p>Toegevoegd, zie versie 2.</p></div></article></div>
+<div><p class="name"><strong>Bewijsstuk zonder feedback</strong></p><article class="hit"><header><span class="kind">Bewijsstuk</span><strong>Noor Bakker</strong><span class="skill-code skill-product">KPM</span><a href="#">Bewijsstuk openen →</a></header><p class="where">"Database-ontwerp v2" · pdf · toegevoegd 9-11-2026</p>
+<dl><dt>Gevonden tekst</dt><dd>"Elke tabel heeft nu één <mark>primaire sleutel</mark>."</dd><dt>Genoemd in</dt><dd>Evaluatie "KPM backend", 14-11-2026</dd><dt>Jouw feedback</dt><dd>Nog geen</dd></dl></article></div>
+<div><p class="name"><strong>Notitie</strong></p><article class="hit"><header><span class="kind">Notitie</span><strong>Squad Horizon</strong><a href="#">Notitie openen →</a></header><p class="where">4-12-2026 14:05 · door jou</p><p class="body">Standup liep uit. <mark>Afgesproken dat Daan de volgende voorzit.</mark></p><p class="body">Opdrachtgever komt 18 december kijken.</p></article></div>
+<div><p class="name"><strong>Student</strong></p><article class="hit"><header><span class="kind">Student</span><strong>Daan Mol</strong><a href="#">Student openen →</a></header><p class="where">Squad Horizon · semester 3</p>
+<dl><dt>Behaald</dt><dd><span class="skill-code skill-social">PL</span> <span class="level level-n2">1/2</span> &nbsp; <span class="skill-code skill-personal">RE</span> <span class="level level-n1">1</span></dd><dt>Open</dt><dd>1 evaluatie wacht op jouw beoordeling</dd></dl></article></div>
+</div></div></body></html>
