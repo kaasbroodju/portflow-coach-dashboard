@@ -272,7 +272,10 @@ fn what_the_user_gave(cx: &mut TestAppContext) {
         let (_, cx) = open(data.path(), false, cx);
         tall(cx);
         click(cx, "Mijn beoordelingen");
-        all_there(cx, &["totaal 1", "geweigerd 0", "blok OC · 1"]);
+        all_there(
+            cx,
+            &["1 niveau gegeven · 1 lager", "OC 2 → 1: 1", "blok OC · 1"],
+        );
         // The mouse on the flow from the skill to the asked level.
         let chart = cx.debug_bounds("diagram").unwrap();
         let node = cx.debug_bounds("blok OC · 1").unwrap();
@@ -293,9 +296,12 @@ fn what_the_user_gave(cx: &mut TestAppContext) {
     fetched(&database, sem, vec![evaluation]);
     let (_, cx) = open(data.path(), false, cx);
     click(cx, "Mijn beoordelingen");
-    assert!(is_there(cx, "totaal 1"));
+    assert!(is_there(cx, "1 niveau gegeven · 1 lager"));
     click(cx, "Alles");
-    assert!(is_there(cx, "totaal 2"));
+    assert!(is_there(
+        cx,
+        "2 niveaus gegeven · 1 lager · 1 zonder gevraagd niveau"
+    ));
     assert!(domain::shows_all_assessments(&database), "remembered");
 }
 
@@ -419,8 +425,8 @@ fn sends_the_real_names_while_they_are_hidden(cx: &mut TestAppContext) {
     click(cx, "Namen verbergen");
     click(cx, "Feedback");
     click(cx, "feedbackverzoek Pitch");
-    write_in_field_above(cx, "Kopiëren algemeen", &format!("Vraag het {hidden}"));
-    click(cx, "Versturen naar Portflow…");
+    write_in_field_below(cx, "Kopiëren algemeen", &format!("Vraag het {hidden}"));
+    click(cx, "Versturen…");
     click(cx, "Versturen");
     let sent = portflow.sent.lock().unwrap().clone();
     assert_eq!(sent.len(), 1);
@@ -436,7 +442,7 @@ fn a_review_has_the_real_names_too(cx: &mut TestAppContext) {
     // The page starts again.
     cx.run_until_parked();
     click(cx, "niveau BD 2");
-    write_in_field_above(cx, "Kopiëren BD", "Samen met Student 1");
+    write_in_field_below(cx, "Kopiëren BD", "Samen met Student 1");
     click(cx, DRAFT);
     click(cx, "overschrijven BD");
     click(cx, "Versturen als concept");

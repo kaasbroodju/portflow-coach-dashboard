@@ -56,6 +56,8 @@ pub struct Parts {
 pub struct Status {
     pub running: bool,
     pub text: String,
+    /// When the last round was, in short; empty when there was none.
+    pub moment: String,
     /// The students who could not be fetched in the last round.
     pub failed: Vec<String>,
     pub can_start: bool,
@@ -207,6 +209,7 @@ impl Fetcher {
         Status {
             running: shared.running,
             text,
+            moment: text::moment(last, self.now(), &TimeZone::system()),
             failed,
             can_start: can_start && !shared.running,
         }

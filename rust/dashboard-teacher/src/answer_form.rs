@@ -16,7 +16,7 @@ use sync::FeedbackDesk;
 use ui::{Emphasis, TextField, button, rich_text, theme, tooltip};
 
 use crate::evaluation_parts::skill_code;
-use crate::parts::{heading, muted, problem_line, question_window};
+use crate::parts::{copy_line, heading, muted, problem_line, question_window, text_link};
 use crate::review_sending::{NOT_CONNECTED, warning};
 
 /// After the last change.
@@ -227,30 +227,20 @@ impl AnswerForm {
         cx.notify();
     }
 
-    fn field(&self, part: String, cx: &Context<Self>) -> Option<Div> {
+    fn field(&self, label: String, part: String, cx: &Context<Self>) -> Option<Div> {
         let field = self.fields.get(&part)?.clone();
         let selector = format!("Kopiëren {part}");
         let copied = self.copied.as_ref();
         let is_copied = copied.is_some_and(|(copied, _)| *copied == part);
-        let id = SharedString::from(format!("copy {part}"));
-        let copy = button("Kopiëren", Emphasis::Plain)
-            .id(id)
+        let copy = text_link("Kopiëren")
             .debug_selector(|| selector)
             .on_click(cx.listener(move |this, _, _, cx| this.copy(part.clone(), cx)));
-        let copy = div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .child(copy)
-            .when(is_copied, |line| {
-                line.child(muted("Gekopieerd").debug_selector(|| "Gekopieerd".into()))
-            });
         let shown = div()
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().w_full().child(field))
-            .child(copy);
+            .child(copy_line(label, copy, is_copied))
+            .child(div().w_full().child(field));
         Some(shown)
     }
 
@@ -295,8 +285,7 @@ impl AnswerForm {
             .gap(px(8.))
             .child(goal_title(goal))
             .children(levels)
-            .child(muted(format!("Feedback op {label}")).text_size(px(13.)))
-            .children(self.field(id.to_string(), cx))
+            .children(self.field(format!("Feedback op {label}"), id.to_string(), cx))
     }
 
     fn actions(&self, cx: &Context<Self>) -> Div {
@@ -313,11 +302,11 @@ impl AnswerForm {
             }
         };
         let can_send = is_free && !trimmed(&self.draft).is_empty();
-        let send = "Versturen naar Portflow…";
+        let send = "Versturen…";
         let complete = "Afronden zonder antwoord…";
         let address = self.parts.connection.canvas_url();
         let place = "Portflow opent op je portfolio; de vraag vind je onder Feedbackverzoeken.";
-        let open = button("Open in Portflow (via Canvas)", Emphasis::Plain)
+        let open = text_link("Openen in Portflow")
             .tooltip(tooltip([place]))
             .on_click(move |_, _, cx| cx.open_url(&address));
         let busy = self.busy.as_ref().map(|_| muted("Bezig…"));
@@ -461,7 +450,7 @@ impl Render for AnswerForm {
             .map(|action| self.question(action, window, cx));
         shown
             .child(heading("Jouw antwoord"))
-            .children(self.field(GENERAL.into(), cx))
+            .children(self.field("Algemeen".into(), GENERAL.into(), cx))
             .children(goals)
             .children(self.problem.clone().map(problem_line))
             .children(status)

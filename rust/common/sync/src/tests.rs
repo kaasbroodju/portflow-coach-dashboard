@@ -931,6 +931,13 @@ fn when_it_was_updated() {
     assert_eq!(text(Some(start())), "Bijgewerkt om 13:32");
     let earlier = "2026-11-07T09:05:00Z".parse().unwrap();
     assert_eq!(text(Some(earlier)), "Bijgewerkt op 7 november, 09:05");
+
+    let moment = |finished| text::moment(finished, start(), &TimeZone::UTC);
+    assert_eq!(moment(None), "");
+    assert_eq!(moment(Some(start())), "13:32");
+    let yesterday = start() - jiff::SignedDuration::from_hours(20);
+    assert_eq!(moment(Some(yesterday)), "gisteren");
+    assert_eq!(moment(Some(earlier)), "7-11");
 }
 
 #[test]

@@ -224,36 +224,22 @@ pub struct FeedbackLine {
     pub student_name: String,
     pub skills: Vec<Skill>,
     pub asked: Option<Date>,
-    pub due: Option<Date>,
     /// "alleen aan jou"; empty when it is not known.
     pub others: String,
     pub replies: usize,
 }
 
 impl FeedbackLine {
-    /// What counts in the list: how long until the date that the student wishes, and without one
-    /// how long ago it was asked. The date does not matter any more once it is completed.
-    pub fn when(&self, is_completed: bool, today: Date) -> String {
-        match (self.due.filter(|_| !is_completed), self.asked) {
-            (Some(due), _) => match (due - today).get_days() {
-                ..=-2 => format!("{} dagen over de datum", (today - due).get_days()),
-                -1 => "1 dag over de datum".into(),
-                0 => "uiterlijk vandaag".into(),
-                1 => "nog 1 dag".into(),
-                days => format!("nog {days} dagen"),
-            },
-            (None, Some(asked)) => days_ago(asked, today),
-            (None, None) => String::new(),
-        }
+    /// How long ago it was asked. The date that Portflow lets a student wish is not shown: the
+    /// programme has no deadlines (spec 087, R2).
+    pub fn waiting(&self, today: Date) -> String {
+        let asked = self.asked;
+        asked.map_or_else(String::new, |day| days_ago(day, today))
     }
 
-    /// The exact days, for the tooltip.
-    pub fn days(&self) -> Vec<String> {
-        let asked = self.asked.map(|day| ("Gevraagd op", day));
-        let due = self.due.map(|day| ("Graag vóór", day));
-        let days = asked.into_iter().chain(due);
-        days.map(|(what, day)| format!("{what} {}", date_text(day)))
-            .collect()
+    /// The exact day, for the tooltip.
+    pub fn asked_text(&self) -> Option<String> {
+        Some(format!("Gevraagd op {}", date_text(self.asked?)))
     }
 
     /// "ook aan J. Jansen (beantwoord) · 1 reactie"
@@ -326,7 +312,6 @@ pub struct FeedbackPage {
     pub student: Option<i64>,
     pub student_name: String,
     pub asked: Option<Date>,
-    pub due: Option<Date>,
     pub is_completed: bool,
     /// None when they were not fetched yet, and otherwise maybe why they are not there.
     pub details: Option<Result<ShownFeedback, String>>,
@@ -461,15 +446,9 @@ impl FeedbackRequest {
             student_name: named(&invitation.student_name, "Onbekend"),
             skills: goals.filter_map(|goal| goal.skill).collect(),
             asked: local_day(&invitation.created_at, zone),
-            due: self.due(zone),
             others: self.others(),
             replies: replies.count(),
         }
-    }
-
-    fn due(&self, zone: &TimeZone) -> Option<Date> {
-        let due = self.invitation.due_date.as_deref()?;
-        local_day(due, zone).or_else(|| due.get(..10)?.parse().ok())
     }
 
     fn shown(&self, staff: &[Roles], zone: &TimeZone) -> ShownFeedback {
@@ -591,7 +570,6 @@ impl FeedbackRequests {
             student: request.student,
             student_name: line.student_name,
             asked: line.asked,
-            due: line.due,
             is_completed: request.invitation.is_completed,
             details,
             goals: request.details.goals(skills),
@@ -604,19 +582,17 @@ impl FeedbackRequests {
 }
 
 impl FeedbackPage {
-    /// "Sanne de Vries vraagt feedback op het bewijsstuk Pitch · graag vóór 9-12-2026"
+    /// "Sanne de Vries vraagt feedback op het bewijsstuk Pitch"
     pub fn about(&self) -> String {
         let on = match self.on {
             FeedbackOn::Evidence => "het bewijsstuk",
             FeedbackOn::Collection => "de collectie",
             FeedbackOn::Unknown => "",
         };
-        let due = self.due.map(date_text);
-        let due = due.map_or_else(String::new, |due| format!(" · graag vóór {due}"));
         let about = format!(
             "{} vraagt feedback op {on} {}",
             self.student_name, self.name
         );
-        about.replace("  ", " ") + &due
+        about.replace("  ", " ")
     }
 }

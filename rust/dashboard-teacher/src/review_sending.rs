@@ -1,4 +1,4 @@
-//! The own assessment to Portflow: three actions, each after a summary that the user agrees to,
+//! The own assessment to Portflow: two actions, each after a summary that the user agrees to,
 //! and showing the request in Portflow (specs 073 and 074).
 
 use std::collections::BTreeSet;
@@ -18,10 +18,13 @@ use ui::{Emphasis, button, checkbox, theme, tooltip};
 
 use crate::assessment_form::AssessmentForm;
 use crate::evaluation_parts::skill_code;
-use crate::parts::{muted, question_window};
+use crate::parts::{muted, question_window, text_link};
 
 pub const NOT_CONNECTED: &str =
     "Er is geen verbinding met Portflow. Log eerst in met de knop rechtsboven.";
+
+const ON_PORTFOLIO: &str =
+    "Portflow opent op je portfolio; de evaluatie vind je onder Interacties.";
 
 /// The database changed: the page has to load again.
 pub struct ReviewSent;
@@ -60,51 +63,49 @@ impl SendParts {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
-    Edit,
-    Draft,
     Submit,
+    Draft,
 }
 
 impl Action {
-    const ALL: [Self; 3] = [Self::Edit, Self::Draft, Self::Submit];
+    const ALL: [Self; 2] = [Self::Submit, Self::Draft];
 
     fn label(self) -> &'static str {
         match self {
-            Self::Edit => "Bewerken in Portflow",
-            Self::Draft => "Verstuur naar Portflow als concept",
-            Self::Submit => "Indienen in Portflow (definitief)",
+            Self::Submit => "Indienen…",
+            Self::Draft => "Als concept versturen…",
+        }
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            Self::Submit => "Indienen in Portflow",
+            Self::Draft => "Als concept naar Portflow",
         }
     }
 
     fn about(self) -> &'static str {
         match self {
-            Self::Edit => {
-                "Niveaus en toelichtingen gaan naar Portflow, en de evaluatie opent in Portflow."
+            Self::Submit => {
+                "Niveaus en toelichtingen gaan naar Portflow, en de evaluatie wordt ingediend."
             }
             Self::Draft => {
-                "Niveaus en toelichtingen gaan naar Portflow. De evaluatie wordt niet ingediend; \
-                 Portflow opent niet."
-            }
-            Self::Submit => {
-                "Niveaus en toelichtingen gaan naar Portflow, en de evaluatie wordt ingediend. \
-                 Portflow opent niet."
+                "Niveaus en toelichtingen gaan naar Portflow. De evaluatie wordt niet ingediend."
             }
         }
     }
 
     fn confirmation(self) -> &'static str {
         match self {
-            Self::Edit => "Versturen en bewerken",
-            Self::Draft => "Versturen als concept",
             Self::Submit => "Definitief indienen",
+            Self::Draft => "Versturen als concept",
         }
     }
 
     fn emphasis(self) -> Emphasis {
         match self {
-            Self::Edit => Emphasis::Primary,
+            Self::Submit => Emphasis::Primary,
             Self::Draft => Emphasis::Plain,
-            Self::Submit => Emphasis::Caution,
         }
     }
 }
@@ -224,7 +225,7 @@ impl ReviewSending {
         let submits = action == Action::Submit;
         let work = move || sender.send(&request, &draft, &overwrite, submits);
         let then = move |this: &mut Self, sent, cx: &mut Context<Self>| match sent {
-            Ok(sent) => this.sent(action, sent, cx),
+            Ok(sent) => this.sent(sent, cx),
             Err(problem) => this.report_problem(problem),
         };
         let about = if submits {
@@ -235,7 +236,7 @@ impl ReviewSending {
         self.work(about, work, then, cx);
     }
 
-    fn sent(&mut self, action: Action, sent: Sent, cx: &mut Context<Self>) {
+    fn sent(&mut self, sent: Sent, cx: &mut Context<Self>) {
         let mut report = Report::default();
         match &sent.result {
             SendResult::Nothing => {
@@ -252,11 +253,9 @@ impl ReviewSending {
             }
             SendResult::NotSubmitted { reason, has_draft } => {
                 report.is_problem = true;
-                report.has_link = true;
                 report.lines.push(reason.clone().into());
                 if *has_draft {
-                    let there = "Het concept staat wel in Portflow; maak het af met Bewerken in \
-                                 Portflow.";
+                    let there = "Het concept staat wel in Portflow. Maak het daar af.";
                     report.lines.push(there.into());
                 }
             }
@@ -278,13 +277,6 @@ impl ReviewSending {
                 .start(Scope::Screen(vec![student]), false);
         }
         cx.emit(ReviewSent);
-        if action == Action::Edit {
-            if self.parts.connection.keep_open() {
-                self.open_review(cx);
-            } else {
-                self.report.has_link = true;
-            }
-        }
     }
 
     /// Shows the request in the login browser, without sending anything (spec 074, F7).
@@ -317,9 +309,8 @@ impl ReviewSending {
 
     fn canvas_link(&self) -> Stateful<Div> {
         let address = self.parts.connection.canvas_url();
-        let place = "Portflow opent op je portfolio; de evaluatie vind je onder Interacties.";
         button("Open in Portflow (via Canvas)", Emphasis::Plain)
-            .tooltip(tooltip([place]))
+            .tooltip(tooltip([ON_PORTFOLIO]))
             .on_click(move |_, _, cx| cx.open_url(&address))
     }
 
@@ -335,27 +326,34 @@ impl ReviewSending {
             }
             shown.on_click(cx.listener(move |this, _, _, cx| this.ask(action, cx)))
         });
-        let open = if self.parts.connection.keep_open() {
+        // Once there is a draft in Portflow, that is where the user may go on (spec 087, R8).
+        let open = if self.request.sent.is_some() && !self.is_submitted {
+            "Verder in Portflow"
+        } else {
+            "Openen in Portflow"
+        };
+        let open = text_link(open);
+        let open = if !self.parts.connection.keep_open() {
+            let address = self.parts.connection.canvas_url();
+            open.tooltip(tooltip([ON_PORTFOLIO]))
+                .on_click(move |_, _, cx| cx.open_url(&address))
+        } else if is_free {
             let about = format!(
-                "Toont de evaluatie in het {}-venster, zonder iets te versturen.",
+                "In het {}-venster; er wordt niets verstuurd",
                 status.browser
             );
-            let open = button("Open in Portflow", Emphasis::Plain).tooltip(tooltip([about]));
-            if is_free {
-                open.on_click(cx.listener(|this, _, _, cx| this.open_review(cx)))
-            } else {
-                open.opacity(0.5).cursor_default()
-            }
+            open.tooltip(tooltip([about]))
+                .on_click(cx.listener(|this, _, _, cx| this.open_review(cx)))
         } else {
-            self.canvas_link()
+            open.opacity(0.5).cursor_default()
         };
         div()
             .flex()
-            .flex_col()
-            .items_start()
+            .flex_wrap()
+            .items_center()
             .gap(px(8.))
             .children(actions)
-            .child(open)
+            .child(open.px(px(6.)))
     }
 
     fn question(&self, question: &Question, window: &Window, cx: &Context<Self>) -> Deferred {
@@ -365,8 +363,10 @@ impl ReviewSending {
             overwrite,
         } = question;
         let missing = summary.missing();
-        let notes = if missing.is_empty() {
-            vec![div().child("✓ Alles is ingevuld.")]
+        let has_all_levels = summary.rows.iter().all(|row| row.level.is_some());
+        let notes: Vec<Div> = if missing.is_empty() {
+            let all = has_all_levels.then(|| div().child("✓ Alles is ingevuld."));
+            all.into_iter().collect()
         } else {
             let missing = missing.into_iter();
             missing.map(|line| warning(format!("⚠ {line}"))).collect()
@@ -377,7 +377,7 @@ impl ReviewSending {
                  wilt vervangen; de rest blijft zoals het is.",
             )
         });
-        let remarks = summary.remarks.iter().cloned().map(muted);
+        let remarks = summary.remarks.iter().cloned().map(warning);
         let nothing =
             (!summary.can_send).then(|| warning("Er is nog niets ingevuld om te versturen."));
         let consequences = if *action == Action::Submit {
@@ -397,7 +397,7 @@ impl ReviewSending {
             action.confirmation(),
             match action {
                 Action::Submit => Emphasis::Caution,
-                Action::Edit | Action::Draft => Emphasis::Primary,
+                Action::Draft => Emphasis::Primary,
             },
         );
         let send = if summary.can_send {
@@ -424,7 +424,7 @@ impl ReviewSending {
             .child(format!("Weet je het zeker? {}", action.about()))
             .children(consequences)
             .child(div().pt(px(8.)).flex().gap(px(10.)).child(send).child(back));
-        question_window("samenvatting", action.label(), 760., body, foot, window)
+        question_window("samenvatting", action.title(), 760., body, foot, window)
     }
 }
 
@@ -507,6 +507,7 @@ fn table(
             Some(level) => div()
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(level.to_string()),
+            None if *has_text => muted("geen"),
             None => warning("⚠ geen"),
         };
         let own_text = if *has_text {
@@ -599,11 +600,11 @@ impl Render for ReviewSending {
             .pt(px(16.))
             .border_t_1()
             .border_color(theme::border())
-            .child(self.actions(&status, cx))
             .children(problem)
             .children(busy)
             .children(report)
             .children(self.report.has_link.then(|| self.canvas_link()))
+            .child(self.actions(&status, cx))
             .children(moment)
             .children(question)
     }

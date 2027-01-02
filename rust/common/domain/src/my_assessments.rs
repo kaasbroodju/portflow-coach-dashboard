@@ -177,23 +177,36 @@ impl AssessmentHistory {
     }
 }
 
-/// Spec 084, F10.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// How often the user gave another level than was asked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Deviation {
+    pub skill: Skill,
+    pub asked: String,
+    pub given: String,
+    pub count: usize,
+}
+
+/// Spec 084, F10; spec 087, R10.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AnswerCounts {
-    pub total: usize,
     pub given: usize,
     pub denied: usize,
     /// Compared with the level that was asked.
     pub same: usize,
     pub lower: usize,
     pub higher: usize,
+    /// In the order of the skills, and then of the levels.
+    pub deviations: Vec<Deviation>,
 }
 
+/// With fewer levels a percentage says nothing.
+const ENOUGH: usize = 10;
+
 impl AnswerCounts {
-    pub fn new<'a>(answers: impl IntoIterator<Item = &'a AskedAndGiven>) -> Self {
+    pub fn new(skills: &[Skill], answers: &[AskedAndGiven]) -> Self {
         let mut counts = Self::default();
+        let mut deviations: BTreeMap<(usize, &str, &str), usize> = BTreeMap::new();
         for answer in answers {
-            counts.total += 1;
             let Answer::Level(given) = &answer.answer else {
                 counts.denied += 1;
                 continue;
@@ -202,15 +215,29 @@ impl AnswerCounts {
             let Some(asked) = &answer.asked else {
                 continue;
             };
-            match (given.parse::<u32>(), asked.parse::<u32>()) {
-                (Ok(given), Ok(asked)) if given < asked => counts.lower += 1,
-                (Ok(given), Ok(asked)) if given > asked => counts.higher += 1,
-                (Ok(_), Ok(_)) => counts.same += 1,
+            let side = match (given.parse::<u32>(), asked.parse::<u32>()) {
+                (Ok(given), Ok(asked)) if given < asked => &mut counts.lower,
+                (Ok(given), Ok(asked)) if given > asked => &mut counts.higher,
+                (Ok(_), Ok(_)) => &mut counts.same,
                 // Another scale.
-                _ if given == asked => counts.same += 1,
-                _ => {}
+                _ if given == asked => &mut counts.same,
+                _ => continue,
+            };
+            *side += 1;
+            let place = skills.iter().position(|skill| *skill == answer.skill);
+            if let Some(place) = place.filter(|_| given != asked) {
+                *deviations.entry((place, asked, given)).or_default() += 1;
             }
         }
+        let deviations = deviations.into_iter();
+        counts.deviations = deviations
+            .map(|((place, asked, given), count)| Deviation {
+                skill: skills[place],
+                asked: asked.into(),
+                given: given.into(),
+                count,
+            })
+            .collect();
         counts
     }
 
@@ -219,9 +246,34 @@ impl AnswerCounts {
     }
 
     /// "8 (80%)", of what can be compared.
-    pub fn share(&self, count: usize) -> String {
-        let percent = (100 * count + self.compared() / 2) / self.compared().max(1);
+    fn share(&self, count: usize) -> String {
+        let compared = self.compared();
+        if compared < ENOUGH {
+            return count.to_string();
+        }
+        let percent = (100 * count + compared / 2) / compared;
         format!("{count} ({percent}%)")
+    }
+
+    /// "26 niveaus gegeven · 20 (83%) zoals gevraagd · 4 (17%) lager · 1 geweigerd". What did not
+    /// happen is not in it.
+    pub fn text(&self) -> String {
+        let unasked = self.given - self.compared();
+        let levels = if self.given == 1 { "niveau" } else { "niveaus" };
+        let parts = [
+            (self.given, format!("{} {levels} gegeven", self.given)),
+            (
+                self.same,
+                format!("{} zoals gevraagd", self.share(self.same)),
+            ),
+            (self.lower, format!("{} lager", self.share(self.lower))),
+            (self.higher, format!("{} hoger", self.share(self.higher))),
+            (unasked, format!("{unasked} zonder gevraagd niveau")),
+            (self.denied, format!("{} geweigerd", self.denied)),
+        ];
+        let parts = parts.into_iter().filter(|(count, _)| *count > 0);
+        let parts: Vec<String> = parts.map(|(_, part)| part).collect();
+        parts.join(" · ")
     }
 }
 

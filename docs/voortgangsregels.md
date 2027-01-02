@@ -45,6 +45,10 @@ Geen `?` (overgenomen uit de console-app):
 - als er voor dezelfde vaardigheid een **nieuwer** openstaand verzoek is (alleen het nieuwste telt);
 - bij een **eindassessment**: een verzoek waarin de student in één keer alle tien vaardigheden indient. Dan staan er geen tien losse `?`, maar krijgt de student één markering **"Assessment ingeleverd"**.
 
+### Geen deadlines
+
+De opleiding kent geen deadlines, behalve het einde van het semester (gebruiker, 2027-01-02). Portflow kan bij een verzoek een voorgestelde datum bewaren; die gebruikt de opleiding niet, dus het dashboard toont hem niet.
+
 ### Geen toegang
 
 Is het portfolio van een gevolgde student (niet meer) met de gebruiker gedeeld, dan blijft de rij staan, grijs, met `n/b` in de cellen en de uitleg "portfolio niet gedeeld".

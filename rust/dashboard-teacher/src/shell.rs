@@ -712,23 +712,22 @@ impl Shell {
         self.reload_status(cx);
     }
 
-    fn top_bar(&self, width: gpui::Pixels, cx: &mut Context<Self>) -> Div {
+    fn top_bar(&self, cx: &mut Context<Self>) -> Div {
         let title = self.title(cx);
-        // The longest path has to fit in a small window.
-        let size = if title.matches('›').count() > 1 {
-            17.
-        } else {
-            22.
-        };
         let title = div()
             .flex_1()
             .min_w_0()
             .truncate()
-            .text_size(px(size))
+            .text_size(px(20.))
             .font_weight(FontWeight::SEMIBOLD)
             .map(|bar| {
                 if !self.page.is_opened_from_another() {
-                    return bar.child(title);
+                    let parents = self.management_path(cx);
+                    return bar
+                        .flex()
+                        .gap(px(8.))
+                        .children(parents)
+                        .child(div().min_w_0().truncate().child(title));
                 }
                 let back = self.came_from;
                 let link = div()
@@ -754,13 +753,13 @@ impl Shell {
             .px(px(32.))
             .flex()
             .items_center()
-            .gap(px(20.))
+            .gap(px(12.))
             .bg(theme::card())
             .border_b_1()
             .border_color(theme::border())
             .child(title)
-            .child(self.portflow_button(width))
-            .child(self.refresh_button(width, cx))
+            .child(self.portflow_button())
+            .child(self.refresh_button(cx))
             .child(self.user_menu(cx))
     }
 
@@ -793,34 +792,57 @@ impl Shell {
         [link.into_any_element(), "›".into_any_element()]
     }
 
-    /// "Beheer › Gildes › Gilde bewerken" (spec 002, F8).
-    fn title(&self, cx: &Context<Self>) -> SharedString {
-        if let Some((_, _, title)) = self.path(cx) {
-            return title;
-        }
-        let title = self.page.title();
-        let subpage = match self.page {
+    /// What is open on a page of Beheer: "Gilde bewerken".
+    fn subpage(&self, cx: &Context<Self>) -> Option<&'static str> {
+        match self.page {
             Page::Students => self.students.read(cx).subpage(),
             Page::Management(_) => self.management.read(cx).subpage(),
             Page::Staff(_) => self.staff.read(cx).subpage(),
             Page::Columns => self.columns.read(cx).subpage(),
             Page::ChoiceLists => self.choice_lists.read(cx).subpage(),
-            Page::Student => return self.student.read(cx).title(),
-            Page::Feedback => return "Feedbackverzoeken".into(),
-            Page::Overview
-            | Page::Evaluations
-            | Page::MyAssessments
-            | Page::Evaluation
-            | Page::FeedbackRequest
-            | Page::Settings
-            | Page::AiSetup => return title.into(),
-        };
-        let path = ["Beheer", title].into_iter();
-        let path: Vec<_> = path.chain(subpage).collect();
-        path.join(" › ").into()
+            _ => None,
+        }
     }
 
-    fn portflow_button(&self, width: gpui::Pixels) -> Popover {
+    /// "Beheer › Gildes ›" in front of "Gilde bewerken" (spec 002, F8). Beheer has no page of its
+    /// own; the other one goes back to the list.
+    fn management_path(&self, cx: &Context<Self>) -> Vec<gpui::AnyElement> {
+        if !Page::MANAGEMENT.contains(&self.page) {
+            return Vec::new();
+        }
+        let parent = |name: &'static str| {
+            div()
+                .id(name)
+                .flex_none()
+                .text_color(theme::text_muted())
+                .child(name)
+        };
+        let page = self.page;
+        let list = self.subpage(cx).map(|_| {
+            parent(page.title())
+                .debug_selector(|| "naar de lijst".into())
+                .cursor_pointer()
+                .hover(|style| style.underline())
+                .on_click(cx.listener(move |this, _, _, cx| this.open(page, cx)))
+        });
+        let parents = [Some(parent("Beheer")), list].into_iter().flatten();
+        let parents = parents.flat_map(|shown| [shown.into_any_element(), "›".into_any_element()]);
+        parents.collect()
+    }
+
+    fn title(&self, cx: &Context<Self>) -> SharedString {
+        if let Some((_, _, title)) = self.path(cx) {
+            return title;
+        }
+        match self.page {
+            Page::Student => self.student.read(cx).title(),
+            Page::Feedback => "Feedbackverzoeken".into(),
+            page => self.subpage(cx).unwrap_or(page.title()).into(),
+        }
+    }
+
+    /// A dot when all is well; more as soon as the user has to know or do something (spec 087, R9).
+    fn portflow_button(&self) -> Popover {
         let status = &self.status;
         let hint = (status.state == State::LoggingIn).then(|| {
             let window = &status.sub;
@@ -831,46 +853,52 @@ impl Shell {
             .flex_none()
             .rounded_full()
             .bg(dot_colour(status.dot));
-        let button = top_button("Portflow", width)
+        let (title, sub) = match status.state {
+            State::Connected | State::Refreshing => ("Portflow", SharedString::default()),
+            _ => (status.label, status.sub.clone().into()),
+        };
+        let button = top_button("Portflow")
             .child(dot)
-            .child(two_lines(status.label, status.sub.clone(), true))
+            .child(one_line(title, sub, true))
             .when_some(hint, |button, hint| button.tooltip(tooltip([hint])));
         let panel = self.panel.clone();
         Popover::new("portflow", button, move |_, _, _| panel).right_aligned()
     }
 
     /// With how the last round went (spec 005, F6-F9, F12; spec 047, F4).
-    fn refresh_button(&self, width: gpui::Pixels, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn refresh_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let status = &self.fetching;
         let has_failed = !status.running && !status.failed.is_empty();
         let hint = if status.running {
-            status.text.clone()
-        } else if !status.can_start {
-            "Verbind eerst met Portflow".into()
+            vec![]
         } else if has_failed {
-            self.store
-                .shown(&format!("Niet gelukt: {}", status.failed.join(", ")))
+            let failed = format!("Niet gelukt: {}", status.failed.join(", "));
+            vec![self.store.shown(&failed)]
+        } else if !status.can_start {
+            vec![status.text.clone(), "Verbind eerst met Portflow".into()]
         } else {
-            "Evaluaties ophalen uit Portflow · Shift+klik: alles opnieuw ophalen".into()
+            let everything = "Shift+klik: alles opnieuw ophalen";
+            vec![status.text.clone(), everything.into()]
         };
         let sub: SharedString = match status.failed.len() {
-            0 => status.text.clone().into(),
-            _ if !has_failed => status.text.clone().into(),
+            _ if status.running => status.text.clone().into(),
+            0 => status.moment.clone().into(),
             1 => "1 student niet gelukt".into(),
             count => format!("{count} studenten niet gelukt").into(),
         };
+        let title = if status.running { "" } else { "Verversen" };
         let colour = if status.can_start {
             theme::text()
         } else {
             theme::text_muted()
         };
-        top_button("Verversen", width)
-            .child(icon(Icon::Refresh, px(20.)).text_color(colour))
-            .child(two_lines("Verversen", sub, status.can_start))
+        top_button("Verversen")
+            .child(icon(Icon::Refresh, px(18.)).text_color(colour))
+            .child(one_line(title, sub, status.can_start))
             .when(has_failed, |button| {
                 button.child(div().debug_selector(|| "failed".into()))
             })
-            .tooltip(tooltip([hint]))
+            .when(!hint.is_empty(), |button| button.tooltip(tooltip(hint)))
             .when(status.can_start, |button| {
                 button.on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                     this.refresh(event.modifiers().shift, cx);
@@ -879,18 +907,17 @@ impl Shell {
     }
 }
 
-/// The two buttons in the top bar have the same size (spec 002, F23).
-fn top_button(name: &'static str, width: gpui::Pixels) -> Stateful<Div> {
+fn top_button(name: &'static str) -> Stateful<Div> {
     div()
         .id(name)
         .debug_selector(|| name.into())
-        .w(width)
-        .h(px(52.))
+        .max_w(px(320.))
+        .h(px(40.))
         .flex_none()
-        .px(px(16.))
+        .px(px(14.))
         .flex()
         .items_center()
-        .gap(px(10.))
+        .gap(px(9.))
         .rounded(px(8.))
         .border_1()
         .border_color(theme::border())
@@ -899,38 +926,35 @@ fn top_button(name: &'static str, width: gpui::Pixels) -> Stateful<Div> {
         .hover(|style| style.bg(theme::page()))
 }
 
-/// Too long a text ends in "…"; the tooltip of the button has all of it.
-fn two_lines(title: &'static str, sub: impl Into<SharedString>, is_enabled: bool) -> Div {
-    let sub = sub.into();
+/// What the button is, and behind it how things are.
+fn one_line(title: &'static str, sub: SharedString, is_enabled: bool) -> Div {
+    let sub = (!sub.is_empty()).then(|| {
+        div()
+            .min_w_0()
+            .truncate()
+            .text_size(px(13.))
+            .text_color(theme::text_muted())
+            .child(sub)
+    });
+    let title = (!title.is_empty()).then(|| {
+        div()
+            .flex_none()
+            .text_size(px(14.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .when(!is_enabled, |title| title.text_color(theme::text_muted()))
+            .child(title)
+    });
     div()
-        .flex_1()
         .min_w_0()
         .flex()
-        .flex_col()
-        .line_height(px(18.))
-        .child(
-            div()
-                .truncate()
-                .text_size(px(15.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .when(!is_enabled, |title| title.text_color(theme::text_muted()))
-                .child(title),
-        )
-        .when(!sub.is_empty(), |lines| {
-            lines.child(
-                div()
-                    .truncate()
-                    .text_size(px(12.))
-                    .text_color(theme::text_muted())
-                    .child(sub),
-            )
-        })
+        .items_center()
+        .gap(px(7.))
+        .children(title)
+        .children(sub)
 }
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let is_wide = window.viewport_size().width > px(1400.);
-        let button_width = if is_wide { px(260.) } else { px(200.) };
         let page = match self.page {
             Page::Overview => self.overview.clone().into_any_element(),
             Page::Evaluations => self.evaluations.clone().into_any_element(),
@@ -954,7 +978,7 @@ impl Render for Shell {
             .flex()
             .flex_col()
             .children(self.hidden_names_bar(cx))
-            .child(self.top_bar(button_width, cx))
+            .child(self.top_bar(cx))
             .child(div().flex_1().min_h_0().child(page));
         let sidebar = self.draw_sidebar(window, cx);
         div()

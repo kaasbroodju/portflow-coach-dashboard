@@ -162,19 +162,29 @@ fn some_answers() -> [AskedAndGiven; 4] {
 }
 
 #[test]
-fn the_statistics() {
-    let counts = AnswerCounts::new(&some_answers());
-    let expected = AnswerCounts {
-        total: 4,
-        given: 3,
-        denied: 1,
-        same: 2,
-        lower: 1,
-        higher: 0,
-    };
-    assert_eq!(counts, expected);
-    assert_eq!(counts.share(counts.same), "2 (67%)");
-    assert_eq!(AnswerCounts::default().share(0), "0 (0%)");
+fn the_deviations_from_what_was_asked() {
+    let counts = AnswerCounts::new(&LEF, &some_answers());
+    let sides = (counts.same, counts.lower, counts.higher);
+    assert_eq!((counts.given, counts.denied, sides), (3, 1, (2, 1, 0)));
+    assert_eq!(
+        counts.text(),
+        "3 niveaus gegeven · 2 zoals gevraagd · 1 lager · 1 geweigerd"
+    );
+
+    let lower = || unit("PL", Some("2"), Some("1"));
+    let higher = unit("KO", Some("1"), Some("3"));
+    let mut answers = vec![lower(), higher, lower()];
+    answers.extend((0..7).map(|_| unit("OC", Some("2"), Some("2"))));
+    let counts = AnswerCounts::new(&LEF, &answers);
+    let shown = counts.deviations.iter();
+    let shown: Vec<_> = shown
+        .map(|found| (found.skill.code, &*found.asked, &*found.given, found.count))
+        .collect();
+    assert_eq!(shown, [("KO", "1", "3", 1), ("PL", "2", "1", 2)]);
+    assert_eq!(
+        counts.text(),
+        "10 niveaus gegeven · 7 (70%) zoals gevraagd · 2 (20%) lager · 1 (10%) hoger"
+    );
 }
 
 #[test]

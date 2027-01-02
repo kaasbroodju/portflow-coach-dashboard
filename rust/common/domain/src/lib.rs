@@ -86,8 +86,8 @@ pub use management::{
 pub use markdown::markdown;
 pub use menu::{SettingsItem, collapse_sidebar, is_sidebar_collapsed};
 pub use my_assessments::{
-    Answer, AnswerCounts, AskedAndGiven, AssessedStudent, AssessmentHistory, Denial, Ribbon,
-    Sankey, SankeyNode, SentRequest, sankey, show_all_assessments, shows_all_assessments,
+    Answer, AnswerCounts, AskedAndGiven, AssessedStudent, AssessmentHistory, Denial, Deviation,
+    Ribbon, Sankey, SankeyNode, SentRequest, sankey, show_all_assessments, shows_all_assessments,
 };
 pub use names::{initials, name_key, normalize_name};
 pub use overview::{

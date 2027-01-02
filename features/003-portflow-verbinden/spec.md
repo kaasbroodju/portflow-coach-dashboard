@@ -185,3 +185,4 @@ Schets van het paneel (bij "Verbonden"):
 - 2026-12-08 – F2: de naam staat niet meer onderin de zijbalk maar bovenaan in het gebruikersmenu achter de avatar rechtsboven ([spec 060](../060-gebruikersmenu-rechtsboven/spec.md))
 - 2026-12-08 – F18 getest via de beta (commit `0f6b7f2`); volgens de gebruiker werkte het. F18 afgevinkt, issue #9 opgelost. Status klaar, met F17 nog open (niet getest)
 - 2026-12-14 – met [spec 074](../074-naar-portflow/spec.md) blijft het inlogvenster standaard geminimaliseerd open en ververst het token daarin (instelling in Instellingen › Browsers). Met die instelling uit gelden F1–F19 zoals hierboven
+- 2027-01-02 – aangepast door [spec 087](../087-ux-review/spec.md), R9 (Rust-versie): bij een goede verbinding toont de statusknop alleen een groene stip en "Portflow" (F12)

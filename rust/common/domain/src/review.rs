@@ -211,7 +211,10 @@ impl OwnReview {
 
     /// What the user sees before anything is sent (spec 074, F2-F4).
     pub fn summary(&self, skills: &[Skill], asked: &[AskedSkill], draft: &Draft) -> SendSummary {
-        let Plan { contents, remarks } = self.plan(skills, draft);
+        let Plan {
+            contents,
+            mut remarks,
+        } = self.plan(skills, draft);
         let conflicts: BTreeSet<Field> = contents
             .iter()
             .filter(|new| new.is_conflict)
@@ -233,8 +236,18 @@ impl OwnReview {
                 is_conflict: conflicts.contains(&Field::Skill(asked.skill.code)),
             }
         });
+        let rows: Vec<SummaryRow> = rows.collect();
+        // Sending never takes a level away (spec 073, F4), so the user has to know.
+        remarks.extend(rows.iter().filter(|row| row.level.is_none()).filter_map(|row| {
+            let there = row.there.as_ref()?.level.as_ref()?;
+            let code = row.skill.code;
+            Some(format!(
+                "Je geeft geen niveau bij {code}, maar in Portflow staat al niveau {there}. Dat \
+                 blijft staan; haal het zo nodig in Portflow weg."
+            ))
+        }));
         SendSummary {
-            rows: rows.collect(),
+            rows,
             has_general: !draft.general.is_empty(),
             has_general_there: has_text(&self.comment),
             is_general_conflict: conflicts.contains(&Field::General),
@@ -274,9 +287,14 @@ pub struct SendSummary {
 }
 
 impl SendSummary {
-    /// What is missing; empty when everything was filled in. The general comment may be missing.
+    /// What may have been forgotten. The general comment may be missing, and so may the level of a
+    /// skill with a text (spec 087, R7).
     pub fn missing(&self) -> Vec<String> {
-        let without_level = self.rows.iter().filter(|row| row.level.is_none()).count();
+        let without_level = self
+            .rows
+            .iter()
+            .filter(|row| row.level.is_none() && !row.has_text);
+        let without_level = without_level.count();
         let without_text = self.rows.iter().filter(|row| !row.has_text).count();
         let missing = [
             (without_level, "een niveau"),

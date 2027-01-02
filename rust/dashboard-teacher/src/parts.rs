@@ -198,6 +198,37 @@ pub fn confirmation(
         .child(div().flex().gap(px(8.)).child(cancel).child(delete))
 }
 
+/// For something that is not often needed.
+pub fn text_link(label: &'static str) -> Stateful<Div> {
+    div()
+        .id(label)
+        .debug_selector(|| label.into())
+        .cursor_pointer()
+        .text_size(px(13.))
+        .text_color(theme::text_muted())
+        .hover(|style| style.underline())
+        .child(label)
+}
+
+/// Above a field: what it is for, and at the right the link that copies its text.
+pub fn copy_line(label: impl Into<SharedString>, copy: Stateful<Div>, is_copied: bool) -> Div {
+    let copied = muted("Gekopieerd").text_size(px(13.));
+    div()
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .child(
+            div()
+                .flex_1()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(label.into()),
+        )
+        .when(is_copied, |line| {
+            line.child(copied.debug_selector(|| "Gekopieerd".into()))
+        })
+        .child(copy)
+}
+
 /// What was just done.
 pub fn note_line(note: SharedString) -> Div {
     div()

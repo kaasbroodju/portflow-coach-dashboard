@@ -112,3 +112,4 @@ Schets (nog geen ontwerp in `design/`):
 - 2026-12-08 – gebouwd op basis van de code van Morris (pull request #15); door de gebruiker bekeken en op klaar gezet. Status klaar
 - 2026-12-14 – F6, F9 en *Buiten scope* bijgewerkt voor [spec 073](../073-concept-naar-portflow/spec.md): algemene toelichting erbij, versturen als concept
 - 2027-01-02 – F5 bevestigd door de gebruiker: de LEF-tekst verschijnt pas bij het gekozen niveau ([spec 087](../087-ux-review/spec.md))
+- 2027-01-02 – aangepast door [spec 087](../087-ux-review/spec.md), R7 en R8 (Rust-versie): een klik op het gekozen niveau zet het uit (F5); Kopiëren is een link naast de naam van het veld (F9)

@@ -10,11 +10,11 @@ use gpui::prelude::*;
 use gpui::{
     ClipboardItem, Context, Div, Entity, FontWeight, SharedString, Stateful, Task, Window, div, px,
 };
-use ui::{Emphasis, TextField, button, rich_text, theme, tooltip};
+use ui::{TextField, rich_text, theme, tooltip};
 
 use crate::evaluation_page::skill_title;
 use crate::evaluation_parts::assessor_text;
-use crate::parts::{heading, muted, problem_line};
+use crate::parts::{copy_line, heading, muted, problem_line, text_link};
 
 /// After the last change.
 const SAVE_AFTER: Duration = Duration::from_millis(600);
@@ -155,9 +155,10 @@ impl AssessmentForm {
         cx.notify();
     }
 
+    /// A click on the chosen level takes it away: a text without a level is fine too.
     fn choose(&mut self, code: &'static str, level: u8, cx: &mut Context<Self>) {
         if let Some(fields) = self.skills.get_mut(code) {
-            fields.level = Some(level);
+            fields.level = (fields.level != Some(level)).then_some(level);
         }
         self.changed(cx);
     }
@@ -183,21 +184,19 @@ impl AssessmentForm {
         cx.notify();
     }
 
-    fn copy_line(&self, field: FieldOf, cx: &Context<Self>) -> Div {
+    fn field_line(
+        &self,
+        label: impl Into<SharedString>,
+        field: FieldOf,
+        cx: &Context<Self>,
+    ) -> Div {
         let selector = format!("Kopiëren {}", field.unwrap_or("algemeen"));
         let copied = self.copied.as_ref();
         let is_copied = copied.is_some_and(|(copied, _)| *copied == field);
-        let copy = button("Kopiëren", Emphasis::Plain)
+        let copy = text_link("Kopiëren")
             .debug_selector(|| selector)
             .on_click(cx.listener(move |this, _, _, cx| this.copy(field, cx)));
-        div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .child(copy)
-            .when(is_copied, |line| {
-                line.child(muted("Gekopieerd").debug_selector(|| "Gekopieerd".into()))
-            })
+        copy_line(label, copy, is_copied)
     }
 
     fn skill(&self, place: usize, asked: &AskedSkill, cx: &Context<Self>) -> Option<Stateful<Div>> {
@@ -219,15 +218,10 @@ impl AssessmentForm {
             .child(skill_title(asked))
             .child(muted(assessor_text(asked)).text_size(px(13.)))
             .child(div().flex().flex_col().gap(px(4.)).children(levels))
-            .child(field_label(format!("Toelichting {code}")))
-            .child(div().w_full().child(fields.text.clone()))
-            .child(self.copy_line(Some(code), cx));
+            .child(self.field_line(format!("Toelichting {code}"), Some(code), cx))
+            .child(div().w_full().child(fields.text.clone()));
         Some(shown)
     }
-}
-
-fn field_label(text: impl Into<SharedString>) -> Div {
-    div().font_weight(FontWeight::SEMIBOLD).child(text.into())
 }
 
 /// "2 · Plannen afstemmen met anderen"; the chosen one has the LEF text below it.
@@ -311,9 +305,8 @@ impl Render for AssessmentForm {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(field_label("Algemene toelichting"))
-            .child(div().w_full().child(self.general.clone()))
-            .child(self.copy_line(None, cx));
+            .child(self.field_line("Algemene toelichting", None, cx))
+            .child(div().w_full().child(self.general.clone()));
         let skills = self.request.skills.iter().enumerate();
         let skills = skills.filter_map(|(place, asked)| self.skill(place, asked, cx));
         let skills: Vec<Stateful<Div>> = skills.collect();

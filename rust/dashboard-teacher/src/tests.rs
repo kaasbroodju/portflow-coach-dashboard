@@ -1949,9 +1949,7 @@ fn the_own_assessment_is_kept(cx: &mut TestAppContext) {
     click(cx, "niveau BD 1");
     click(cx, "niveau BD 2");
     assert!(is_there(cx, "LEF BD 2") && !is_there(cx, "LEF BD 1"));
-    let field = cx.debug_bounds("Kopiëren BD").unwrap().origin - point(px(-20.), px(40.));
-    cx.simulate_click(field, Modifiers::none());
-    cx.simulate_input("Deelt goed");
+    write_in_field_below(cx, "Kopiëren BD", "Deelt goed");
     assert!(!is_there(cx, "Concept bewaard"));
     cx.executor().advance_clock(Duration::from_secs(1));
     cx.run_until_parked();
@@ -1964,6 +1962,15 @@ fn the_own_assessment_is_kept(cx: &mut TestAppContext) {
     assert!(is_there(cx, "Gekopieerd"));
     let copied = cx.read_from_clipboard().unwrap().text();
     assert_eq!(copied.as_deref(), Some("Deelt goed"));
+
+    // A second click takes the level away, and the text stays.
+    click(cx, "niveau BD 2");
+    assert!(!is_there(cx, "LEF BD 2"));
+    click(cx, "Overzicht");
+    let kept = draft().skills["BD"].clone();
+    assert_eq!((kept.level, &*kept.text), (None, "Deelt goed"));
+    click(cx, "Evaluaties");
+    click(cx, "verzoek BD voor mij");
 
     // Leaving right after a change also keeps it.
     click(cx, "niveau BD 3");
@@ -2085,9 +2092,8 @@ fn ready_to_send<'a>(
     (portflow, browser, cx)
 }
 
-const EDIT: &str = "Bewerken in Portflow";
-const DRAFT: &str = "Verstuur naar Portflow als concept";
-const SUBMIT: &str = "Indienen in Portflow (definitief)";
+const DRAFT: &str = "Als concept versturen…";
+const SUBMIT: &str = "Indienen…";
 
 fn sent(portflow: &FakePortflow) -> Vec<String> {
     std::mem::take(&mut portflow.sent.lock().unwrap())
@@ -2104,14 +2110,14 @@ fn nothing_goes_to_portflow_without_a_yes(cx: &mut TestAppContext) {
     click(cx, "Terug");
     assert!(!is_there(cx, "samenvatting"));
     click(cx, "niveau BD 2");
-    for action in [EDIT, DRAFT, SUBMIT] {
+    for action in [DRAFT, SUBMIT] {
         click(cx, action);
         assert!(is_there(cx, "samenvatting"), "{action}");
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();
         assert!(!is_there(cx, "samenvatting"), "{action}");
     }
-    assert_eq!(sent(&portflow), ["start"; 4]);
+    assert_eq!(sent(&portflow), ["start"; 3]);
 }
 
 #[gpui::test]
@@ -2135,20 +2141,16 @@ fn a_draft_goes_to_portflow(cx: &mut TestAppContext) {
 fn goes_on_in_portflow_after_sending(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
     let (portflow, browser, cx) = ready_to_send(data.path(), cx);
-    click(cx, "Open in Portflow");
+    click(cx, "Openen in Portflow");
     assert!(is_there(cx, "Portflow is geopend in het Chrome-venster."));
     assert!(sent(&portflow).is_empty(), "only opening sends nothing");
     click(cx, "niveau BD 2");
-    click(cx, EDIT);
+    click(cx, DRAFT);
     click(cx, "overschrijven BD");
-    click(cx, "Versturen en bewerken");
-    all_there(
-        cx,
-        &[
-            "Staat als concept in Portflow.",
-            "Portflow is geopend in het Chrome-venster.",
-        ],
-    );
+    click(cx, "Versturen als concept");
+    assert!(is_there(cx, "Staat als concept in Portflow."));
+    click(cx, "Verder in Portflow");
+    assert!(is_there(cx, "Portflow is geopend in het Chrome-venster."));
     assert_eq!(*browser.reviews.lock().unwrap(), [555, 555]);
 }
 
@@ -2221,7 +2223,7 @@ fn the_feedback_requests_are_in_the_menu_unless_turned_off(cx: &mut TestAppConte
     click(cx, "feedbackverzoek Klaar");
     let read_only = "Dit verzoek is afgerond. Er staat geen antwoord van jou bij.";
     all_there(cx, &[read_only]);
-    assert!(!is_there(cx, "Versturen naar Portflow…"));
+    assert!(!is_there(cx, "Versturen…"));
 
     click(cx, "Instellingen");
     click(cx, "sectie Feedbackverzoeken");
@@ -2272,18 +2274,18 @@ fn answers_a_feedback_request_after_a_question(cx: &mut TestAppContext) {
     heighten(cx);
     click(cx, "Feedback");
     click(cx, "feedbackverzoek Pitch");
-    click(cx, "Versturen naar Portflow…");
+    click(cx, "Versturen…");
     assert!(!is_there(cx, "feedback bevestigen"), "nothing is written");
 
-    write_in_field_above(cx, "Kopiëren algemeen", "Goed verhaal");
-    write_in_field_above(cx, "Kopiëren 5", "Helder");
+    write_in_field_below(cx, "Kopiëren algemeen", "Goed verhaal");
+    write_in_field_below(cx, "Kopiëren 5", "Helder");
     click(cx, "Volgende ›");
     let own = own_database(data.path());
     let draft = own.feedback_requests().unwrap().requests[0].draft.clone();
     assert_eq!(draft["algemeen"], "Goed verhaal", "also without waiting");
     click(cx, "‹ Vorige");
 
-    click(cx, "Versturen naar Portflow…");
+    click(cx, "Versturen…");
     all_there(cx, &["feedback bevestigen"]);
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
@@ -2291,17 +2293,17 @@ fn answers_a_feedback_request_after_a_question(cx: &mut TestAppContext) {
     assert!(portflow.sent.lock().unwrap().is_empty(), "it asks first");
 
     portflow.refuses.store(true, Ordering::Relaxed);
-    click(cx, "Versturen naar Portflow…");
+    click(cx, "Versturen…");
     click(cx, "Versturen");
-    all_there(cx, &["niet gelukt", "Versturen naar Portflow…"]);
+    all_there(cx, &["niet gelukt", "Versturen…"]);
     let stored = own.feedback_requests().unwrap();
     assert_eq!(stored.requests[0].draft, draft);
 
     portflow.refuses.store(false, Ordering::Relaxed);
-    click(cx, "Versturen naar Portflow…");
+    click(cx, "Versturen…");
     click(cx, "Versturen");
     all_there(cx, &["Je antwoord staat in Portflow.", "1 feedbackverzoek"]);
-    assert!(!is_there(cx, "Versturen naar Portflow…"));
+    assert!(!is_there(cx, "Versturen…"));
     let sent = portflow.sent.lock().unwrap().clone();
     assert_eq!(
         sent,
@@ -2326,6 +2328,14 @@ fn completes_a_feedback_request_without_an_answer(cx: &mut TestAppContext) {
     click(cx, "Afronden");
     all_there(cx, &["Het verzoek is afgerond.", "1 feedbackverzoek"]);
     assert_eq!(*portflow.sent.lock().unwrap(), ["complete 2"]);
+}
+
+fn write_in_field_below(cx: &mut VisualTestContext, link: &'static str, text: &str) {
+    let button = cx.debug_bounds(link).unwrap();
+    let place = button.bottom_left() + point(px(0.), px(30.));
+    cx.simulate_click(place, Modifiers::none());
+    cx.simulate_input(text);
+    cx.run_until_parked();
 }
 
 fn write_in_field_above(cx: &mut VisualTestContext, button: &'static str, text: &str) {

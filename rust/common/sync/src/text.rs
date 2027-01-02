@@ -32,6 +32,19 @@ pub fn updated(finished: Option<Timestamp>, now: Timestamp, zone: &TimeZone) -> 
     format!("Bijgewerkt op {} {month}, {time}", finished.day())
 }
 
+/// The short form for the button: "14:32", "gisteren" or "7-11" (spec 087, R9).
+pub fn moment(finished: Option<Timestamp>, now: Timestamp, zone: &TimeZone) -> String {
+    let Some(finished) = finished else {
+        return String::new();
+    };
+    let (finished, today) = (zone.to_datetime(finished), zone.to_datetime(now).date());
+    match (today - finished.date()).get_days() {
+        ..=0 => format!("{:02}:{:02}", finished.hour(), finished.minute()),
+        1 => "gisteren".into(),
+        _ => format!("{}-{}", finished.day(), finished.month()),
+    }
+}
+
 /// While a round runs (spec 047, F6).
 pub fn running(done: usize, total: usize, full: bool) -> String {
     match (total, full) {

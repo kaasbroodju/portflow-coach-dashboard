@@ -5,13 +5,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use domain::{
-    AnswerCounts, AssessmentHistory, EvaluationStore, LEF, Period, Sankey, sankey,
+    AnswerCounts, AssessmentHistory, Deviation, EvaluationStore, LEF, Period, Sankey, sankey,
     show_all_assessments, shows_all_assessments,
 };
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Bounds, Context, Div, EventEmitter, FontWeight, MouseMoveEvent, PathBuilder,
-    Pixels, Point, ScrollHandle, SharedString, Stateful, Window, canvas, div, point, px,
+    Bounds, Context, Div, EventEmitter, MouseMoveEvent, PathBuilder, Pixels, Point, ScrollHandle,
+    SharedString, Stateful, Window, canvas, div, point, px,
 };
 use ui::theme;
 
@@ -25,8 +25,6 @@ pub struct ChangePeriod(pub SettingsPlace);
 /// What the page shows of the history.
 struct Shown {
     counts: AnswerCounts,
-    /// Per skill, by its place; without the ones that nobody asked about.
-    skills: Vec<(usize, AnswerCounts)>,
     sankey: Option<Sankey>,
     /// The requests that cannot be shown.
     unknown: usize,
@@ -106,14 +104,8 @@ impl MyAssessmentsPage {
         let period = (!self.shows_all).then_some(self.period);
         let user = self.store.setting("portflow_user_name");
         let (answers, unknown) = self.history.answers(&LEF, user.as_deref(), period);
-        let of_skill = |(place, skill): (usize, &domain::Skill)| {
-            let answers = answers.iter().filter(|answer| answer.skill == *skill);
-            let counts = AnswerCounts::new(answers);
-            (counts.total > 0).then_some((place, counts))
-        };
         self.shown = Some(Shown {
-            counts: AnswerCounts::new(&answers),
-            skills: LEF.iter().enumerate().filter_map(of_skill).collect(),
+            counts: AnswerCounts::new(&LEF, &answers),
             sankey: sankey(&LEF, &answers),
             unknown,
         });
@@ -295,86 +287,41 @@ impl MyAssessmentsPage {
     }
 }
 
-/// Spec 084, F10.
-fn statistics(shown: &Shown) -> Div {
-    let counts = &shown.counts;
-    let totals = [
-        ("totaal", counts.total),
-        ("niveau toegekend", counts.given),
-        ("geweigerd", counts.denied),
-    ];
-    let totals = totals.map(|(label, count)| {
+/// Where the user gave another level than was asked; the numbers are in the chart (spec 087, R10).
+fn deviations(counts: &AnswerCounts) -> Div {
+    let text = counts.text();
+    let selector = text.clone();
+    let lines = counts.deviations.iter().enumerate();
+    let lines = lines.map(|(place, found)| {
+        let Deviation {
+            skill,
+            asked,
+            given,
+            count,
+        } = found;
+        let selector = format!("{} {asked} → {given}: {count}", skill.code);
         div()
-            .debug_selector(|| format!("{label} {count}"))
-            .child(
-                div()
-                    .text_size(px(26.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(count.to_string()),
-            )
-            .child(muted(label))
-    });
-    let compared = (counts.compared() > 0).then(|| {
-        let text = format!(
-            "Van {} niveaus met een gevraagd niveau gaf je {} gelijk, {} lager en {} hoger dan \
-             gevraagd.",
-            counts.compared(),
-            counts.share(counts.same),
-            counts.share(counts.lower),
-            counts.share(counts.higher),
-        );
-        let selector = text.clone();
-        div().debug_selector(|| selector).child(text)
-    });
-    let line = |cells: [AnyElement; 7]| {
-        let mut cells = cells.into_iter();
-        let first = cells.next();
-        div()
+            .debug_selector(|| selector)
             .flex()
             .items_center()
-            .py(px(5.))
+            .gap(px(14.))
+            .py(px(7.))
             .border_t_1()
             .border_color(theme::border())
-            .child(div().w(px(120.)).flex().children(first))
-            .children(cells.map(|cell| div().w(px(92.)).child(cell)))
-    };
-    let titles = [
-        "Vaardigheid",
-        "Totaal",
-        "Toegekend",
-        "Gelijk",
-        "Lager",
-        "Hoger",
-        "Geweigerd",
-    ];
-    let header = line(titles.map(IntoElement::into_any_element))
-        .border_t_0()
-        .text_size(px(12.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme::text_muted());
-    let lines = shown.skills.iter().map(|(place, counts)| {
-        let numbers = [
-            counts.total,
-            counts.given,
-            counts.same,
-            counts.lower,
-            counts.higher,
-            counts.denied,
-        ];
-        let [total, given, same, lower, higher, denied] =
-            numbers.map(|number| number.to_string().into_any_element());
-        let code = skill_code(*place, &LEF[*place]).into_any_element();
-        line([code, total, given, same, lower, higher, denied])
+            .child(div().w(px(48.)).flex().child(skill_code(place, skill)))
+            .child(div().w(px(230.)).child(skill.name))
+            .child(format!("gevraagd {asked}, gegeven {given}"))
+            .child(div().flex_1())
+            .when(*count > 1, |line| {
+                line.child(muted(format!("{count} keer")))
+            })
     });
-    chart_card("Statistieken")
-        .child(div().flex().gap(px(40.)).children(totals))
-        .children(compared)
-        .child(
-            div()
-                .text_size(px(14.))
-                .child(header)
-                .child(div().children(lines)),
-        )
+    let nothing = (counts.deviations.is_empty() && counts.compared() > 0)
+        .then(|| muted("Je gaf steeds het niveau dat de student vroeg."));
+    chart_card("Anders dan gevraagd")
+        .child(muted(text).debug_selector(|| selector))
+        .child(div().text_size(px(14.)).children(lines))
+        .children(nothing)
 }
 
 impl Render for MyAssessmentsPage {
@@ -393,13 +340,9 @@ impl Render for MyAssessmentsPage {
                 )))];
             };
             let chart = chart_card("Van aanvraag tot niveau")
-                .child(muted(
-                    "Aanvragen → vaardigheid → gevraagd niveau → wat jij gaf. Elke vaardigheid \
-                     in een verzoek telt als één, als je een niveau gaf of weigerde; \
-                     zelfassessments tellen niet mee.",
-                ))
+                .child(muted("Zelfassessments tellen niet mee."))
                 .child(self.chart(sankey, width, cx));
-            vec![statistics(shown), chart]
+            vec![deviations(&shown.counts), chart]
         });
         let unknown = self.shown.as_ref().map_or(0, |shown| shown.unknown);
         let unknown = (unknown > 0).then(|| {

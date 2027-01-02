@@ -135,22 +135,17 @@ impl FeedbackListPage {
         let below = self.shows_completed.then(|| {
             div()
                 .id("completed-lines")
-                .children(self.lines(lines, true, cx))
+                .children(self.lines(lines, cx))
                 .children(nothing)
         });
         card().flex_none().child(head).children(below)
     }
 
-    fn lines(
-        &self,
-        lines: &[FeedbackLine],
-        is_completed: bool,
-        cx: &Context<Self>,
-    ) -> Vec<Stateful<Div>> {
+    fn lines(&self, lines: &[FeedbackLine], cx: &Context<Self>) -> Vec<Stateful<Div>> {
         let lines = lines.iter().enumerate();
         let lines = lines.map(|(place, line)| {
             let id = line.id;
-            shown_line(place, line, is_completed)
+            shown_line(place, line)
                 .cursor_pointer()
                 .hover(|style| style.bg(theme::page()))
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(OpenFeedback(id))))
@@ -159,7 +154,7 @@ impl FeedbackListPage {
     }
 }
 
-fn shown_line(place: usize, line: &FeedbackLine, is_completed: bool) -> Stateful<Div> {
+fn shown_line(place: usize, line: &FeedbackLine) -> Stateful<Div> {
     let skills = line.skills.iter().enumerate();
     let skills = skills.map(|(place, skill)| skill_code(place, skill));
     let skills = div()
@@ -180,20 +175,15 @@ fn shown_line(place: usize, line: &FeedbackLine, is_completed: bool) -> Stateful
         .text_size(px(13.))
         .text_color(theme::text_muted())
         .child(with);
-    let when = line_moment(line.when(is_completed, today()), line.days());
-    // The date that the student wishes stands out.
-    let when = if line.due.is_some() && !is_completed {
-        when.font_weight(FontWeight::SEMIBOLD)
-    } else {
-        when.text_color(theme::text_muted())
-    };
+    let day = line.asked_text().into_iter().collect();
+    let asked = line_moment(line.waiting(today()), day).font_weight(FontWeight::SEMIBOLD);
     let name = format!("{} · {}", line.name, line.on.text());
     list_line(place, format!("feedbackverzoek {}", line.name))
         .child(avatar(domain::initials(&line.student_name)))
         .child(line_title(line.student_name.clone(), None, name))
         .child(skills)
         .child(with)
-        .child(when)
+        .child(asked)
 }
 
 impl Render for FeedbackListPage {
@@ -203,7 +193,7 @@ impl Render for FeedbackListPage {
         } else {
             "De feedbackverzoeken aan jou verschijnen hier na \"Verversen\"."
         };
-        let open = list_card("Open", self.lines(&self.loaded.open, false, cx), nothing);
+        let open = list_card("Open", self.lines(&self.loaded.open, cx), nothing);
         div()
             .id("feedback")
             .size_full()

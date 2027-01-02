@@ -86,3 +86,4 @@ Geen eigen ontwerp. Schets van het diagram:
 - 2026-12-23 – gebouwd (`my_assessments.py`, `denied_requests` bij Verversen, `my_assessments.html`); tests in `tests/test_my_assessments.py`; nagekeken op een kopie van echte gegevens (alleen lezen). Status in bouw tot de gebruiker het heeft bekeken
 - 2026-12-23 – na bekijken: de laatste stap was te versplinterd; uitkomsten per vaardigheid samengevoegd (F1)
 - 2026-12-23 – "nog open" en "geen niveau" van de pagina gehaald: voor de gebruiker zonder waarde in dit overzicht
+- 2027-01-02 – aangepast door [spec 087](../087-ux-review/spec.md), R10 (Rust-versie): de afwijkingen van het gevraagde niveau in plaats van de totalen en de tabel (F10)
