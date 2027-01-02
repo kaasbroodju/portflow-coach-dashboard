@@ -1,5 +1,6 @@
 //! The dashboard for coaches and guild masters.
 
+mod ahead_settings;
 mod ai_card;
 mod ai_parts;
 mod ai_settings;
@@ -39,6 +40,8 @@ mod student_table;
 mod students_page;
 #[cfg(test)]
 mod tests;
+mod theme_card;
+mod theme_settings;
 mod user_menu;
 
 pub use start::{Dashboard, data_folder};

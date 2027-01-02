@@ -39,6 +39,7 @@ use crate::staff_page::{self, StaffPage};
 use crate::student_page::{EditStudent, StudentPage};
 use crate::student_table::{SettingsPlace, TableEvent, automatic_scope};
 use crate::students_page::StudentsPage;
+use crate::theme_card::OpenThemes;
 
 const TICK: Duration = Duration::from_secs(30);
 
@@ -372,6 +373,10 @@ impl Shell {
             fetcher.clone(),
         );
         let evaluation = cx.new(|_| EvaluationPage::new(evidence.clone(), sending, ai));
+        cx.subscribe(&evaluation, |this, _, _: &OpenThemes, cx| {
+            this.open_settings(SettingsPlace::Themes, cx);
+        })
+        .detach();
         cx.subscribe(&evaluation, |this, _, _: &OpenAiSetup, cx| {
             this.open_ai_setup(cx);
         })
@@ -410,6 +415,7 @@ impl Shell {
                 FromQuestions::Student(student) => this.open_student(*student, cx),
                 FromQuestions::Read(asked) => this.read(asked, cx),
                 FromQuestions::Setup => this.open_ai_setup(cx),
+                FromQuestions::Themes => this.open_settings(SettingsPlace::Themes, cx),
                 FromQuestions::Index => this.open_settings(SettingsPlace::Index, cx),
             },
         )

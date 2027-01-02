@@ -39,6 +39,11 @@ pub fn functions(skills: &[Skill]) -> Vec<Value> {
     let about = text("(deel van) de naam van de student of het project");
     let evidence = text("het nummer uit zoek_bewijsstukken, zoals B3-45");
     let lef_level = number("1-4");
+    let removes = json!({
+        "type": "string",
+        "enum": ["ja", "nee"],
+        "description": "'ja' als het voorstel is om het thema bij vervangt te verwijderen",
+    });
     vec![
         function(
             "zoek_studenten",
@@ -133,6 +138,36 @@ pub fn functions(skills: &[Skill]) -> Vec<Value> {
             "De eigen beoordelingen van de gebruiker die nog niet ingediend zijn.",
             &[("student", &student)],
             &[],
+        ),
+        function(
+            "lees_themas",
+            "De thema's van de gebruiker: waar die bij een vaardigheid altijd naar kijkt.",
+            &[],
+            &[],
+        ),
+        function(
+            "stel_thema_voor",
+            "Doe de gebruiker een voorstel voor een thema: een nieuw thema, een verbeterd thema \
+             (vervangt) of een thema om te verwijderen. Er wordt niets bewaard; de gebruiker \
+             beslist. Onderbouw het voorstel in je antwoord met de feedback van de gebruiker die \
+             je hebt gevonden.",
+            &[
+                ("titel", &text("kort")),
+                (
+                    "beschrijving",
+                    &text("waar de gebruiker naar kijkt, in diens eigen woorden"),
+                ),
+                (
+                    "vaardigheden",
+                    &text("codes gescheiden door een komma, zoals OC,JKO"),
+                ),
+                (
+                    "vervangt",
+                    &number("het nummer van een bestaand thema dat dit voorstel vervangt"),
+                ),
+                ("verwijderen", &removes),
+            ],
+            &["titel", "beschrijving", "vaardigheden"],
         ),
     ]
 }

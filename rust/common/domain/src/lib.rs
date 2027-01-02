@@ -31,6 +31,7 @@ mod searching;
 mod skills;
 mod staff;
 mod student_details;
+mod themes;
 mod workload;
 
 pub use ai::{
@@ -136,5 +137,9 @@ pub use staff::{Assessor, MemberDetails, Role, Staff, StaffMember, StaffStore, n
 pub use student_details::{
     KnownStudent, StudentChoices, StudentDetails, StudentDetailsStore, StudentExtras, StudentField,
     track_of_semester,
+};
+pub use themes::{
+    CheckedTheme, RequestThemes, SkillThemes, Theme, ThemeDraft, ThemeMaterial, ThemeOutcome,
+    ThemeProposal, ThemeResult, ThemeStore, WaitingRequest, is_literal, request_themes, text_parts,
 };
 pub use workload::{RequestHistory, WorkItem, WorkWeek, Workload};

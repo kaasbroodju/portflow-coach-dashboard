@@ -2,8 +2,8 @@
 
 use domain::{
     AskedQuestion, AskingStore, AskingTalk, CardStore, Fit, FoundResult, QuestionEnd,
-    QuestionState, SearchStep, SearchedNote, StoreError, StudentLine, WrittenEvaluation,
-    talk_title,
+    QuestionState, SearchStep, SearchedNote, StoreError, StudentLine, ThemeProposal,
+    WrittenEvaluation, talk_title,
 };
 use jiff::Timestamp;
 use rusqlite::{OptionalExtension, Row, params};
@@ -13,6 +13,7 @@ use crate::Database;
 use crate::database::all;
 use crate::requests::written_where;
 use crate::searching::{NOTES, note};
+use crate::themes::{proposal, proposal_json};
 
 const CLOSED: &str = "Het dashboard is afgesloten terwijl deze vraag liep.";
 
@@ -85,9 +86,11 @@ impl AskingStore for Database {
         question: i64,
         steps: &[SearchStep],
         found: &[FoundResult],
+        proposals: &[ThemeProposal],
     ) -> Result<(), StoreError> {
         let steps = Value::from_iter(steps.iter().map(step_json)).to_string();
-        let found = Value::from_iter(found.iter().map(found_json)).to_string();
+        let found = found.iter().map(found_json);
+        let found = Value::from_iter(found.chain(proposals.iter().map(proposal_json))).to_string();
         self.connection().execute(
             "UPDATE ask_turns SET steps = ?1, items = ?2 WHERE id = ?3",
             params![steps, found, question],
@@ -169,6 +172,7 @@ fn question(row: &Row) -> rusqlite::Result<AskedQuestion> {
         Ok(serde_json::from_str(&text).unwrap_or_default())
     };
     let state: String = row.get(3)?;
+    let items = list(7)?;
     Ok(AskedQuestion {
         id: row.get(0)?,
         talk: row.get(1)?,
@@ -182,7 +186,8 @@ fn question(row: &Row) -> rusqlite::Result<AskedQuestion> {
         answer: row.get(4)?,
         problem: row.get(5)?,
         steps: list(6)?.iter().map(step).collect(),
-        found: list(7)?.iter().filter_map(found).collect(),
+        found: items.iter().filter_map(found).collect(),
+        proposals: items.iter().filter_map(proposal).collect(),
     })
 }
 

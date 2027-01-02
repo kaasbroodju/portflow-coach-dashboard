@@ -168,6 +168,7 @@ fn titles_moments_and_durations() {
 #[test]
 fn what_goes_along_with_the_next_question() {
     let question = |id, state| AskedQuestion {
+        proposals: Vec::new(),
         id,
         talk: 1,
         question: String::new(),

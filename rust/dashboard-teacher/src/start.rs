@@ -14,7 +14,10 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use local_repository::{Database, FileFolder};
 use login::{Connection, InstalledBrowsers, LoginBrowser, Parts, Work};
-use ollama_agent::{Agent, Asker, AskerParts, Indexer, IndexerParts, LanguageModels, Ollama};
+use ollama_agent::{
+    Agent, AheadParts, AheadWorker, Asker, AskerParts, Indexer, IndexerParts, LanguageModels,
+    Ollama, ThemeChecker, ThemeCheckerParts,
+};
 use remote_repository::Portflow;
 use sync::{EvidenceReader, FeedbackDesk, Fetcher};
 use ui::open_main_window;
@@ -24,6 +27,7 @@ use crate::index_settings::IndexParts;
 use crate::questions_page::QuestionParts;
 use crate::shell::{self, Shell};
 use crate::student_table::current_period;
+use crate::theme_settings::ThemeParts;
 
 const DATABASE: &str = "dashboard.sqlite3";
 /// The files of students that were opened.
@@ -169,18 +173,44 @@ impl Dashboard {
             spawn: Box::new(spawn.clone()),
             on_change: Box::new(on_ai_change.clone()),
         });
+        let indexer = Arc::new(indexer);
         let agent = Agent::new(ollama_agent::Parts {
             store: store.clone(),
             contents: Arc::new(reader.clone()),
-            models,
+            models: models.clone(),
             skills: &LEF,
             cores: ollama_agent::cores(),
+            spawn: Box::new(spawn.clone()),
+            on_change: Box::new(on_ai_change.clone()),
+        });
+        let agent = Arc::new(agent);
+        let checker = Arc::new(ThemeChecker::new(ThemeCheckerParts {
+            store: store.clone(),
+            contents: Arc::new(reader.clone()),
+            models: models.clone(),
+            skills: &LEF,
+            cores: ollama_agent::cores(),
+            spawn: Box::new(spawn.clone()),
+            on_change: Box::new(on_ai_change.clone()),
+        }));
+        let ahead = AheadWorker::new(AheadParts {
+            store: store.clone(),
+            models,
+            indexer: indexer.clone(),
+            agent: agent.clone(),
+            checker: checker.clone(),
+            keeps_awake: !cfg!(test),
             spawn: Box::new(spawn),
             on_change: Box::new(on_ai_change),
         });
         let window = Arc::new(store.for_window()?);
         let ai = AiParts {
-            agent: Arc::new(agent),
+            agent,
+            themes: ThemeParts {
+                checker,
+                ahead: Arc::new(ahead),
+                store: window.clone(),
+            },
             store: window.clone(),
             names: window.clone(),
         };
@@ -189,7 +219,7 @@ impl Dashboard {
             agent: ai.agent.clone(),
             store: window.clone(),
             index: IndexParts {
-                indexer: Arc::new(indexer),
+                indexer,
                 agent: ai.agent.clone(),
                 store: window.clone(),
             },

@@ -5,7 +5,9 @@ use std::ops::Range;
 
 use jiff::civil::Date;
 
-use crate::{GeneralComment, Overview, Period, Skill, Source, StoreError, WrittenEvaluation};
+use crate::{
+    GeneralComment, Overview, Period, Skill, Source, StoreError, Theme, WrittenEvaluation,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SearchedEvaluation {
@@ -88,6 +90,7 @@ pub trait SearchStore: Send + Sync {
     /// The students whose evidence was ever fetched.
     fn with_evidence(&self) -> Result<HashSet<i64>, StoreError>;
     fn drafts(&self) -> Result<Vec<SearchedDraft>, StoreError>;
+    fn themes(&self) -> Result<Vec<Theme>, StoreError>;
     /// Whether the index has vectors of this model.
     fn has_vectors(&self, model: &str) -> Result<bool, StoreError>;
     /// The numbers of the texts in the index, the best first (F13). `vector` is the one of the

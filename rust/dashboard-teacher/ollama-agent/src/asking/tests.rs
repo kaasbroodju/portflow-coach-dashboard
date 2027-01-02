@@ -6,7 +6,7 @@ pub(super) mod data;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use domain::LEF;
+use domain::{LEF, ThemeProposal};
 use serde_json::{Value, json};
 
 use super::tools::short_enough;
@@ -429,7 +429,7 @@ fn the_instruction_has_the_day_and_the_semester() {
     let (_, helper) = run(vec![says("ok")]);
     let turns = helper.turns.borrow();
     let (messages, functions) = &turns[0];
-    assert_eq!(*functions, 11);
+    assert_eq!(*functions, 13);
     let text = messages[0]["content"].as_str().unwrap();
     assert!(text.contains(
         "Vandaag is het 2026-12-17. Dit semester loopt van 2026-09-01 tot en met 2027-01-31."
@@ -632,4 +632,39 @@ fn without_vectors_there_are_no_related_results() {
     let values = json!({"zoekwoorden": "bestaat niet"});
     let result = call_with(&store, &FakeHelper::default(), "zoek_feedback", &values);
     assert!(result.get("verwant").is_none());
+}
+
+fn proposes(values: &Value) -> (Value, Vec<ThemeProposal>) {
+    let (store, helper) = (FakeStore::new(), FakeHelper::default());
+    let mut tools = Tools::new(&store, &helper, &LEF, TODAY).unwrap();
+    let result = tools.call("stel_thema_voor", values).unwrap();
+    (result, tools.proposals().to_vec())
+}
+
+#[test]
+fn proposes_a_theme_without_saving_it() {
+    let themes = call("lees_themas", &json!({}));
+    assert_eq!(themes["resultaten"][0]["nummer"], 3);
+    let values = json!({"titel": "APA", "beschrijving": "Bronnen", "vaardigheden": "jko, oc",
+                        "vervangt": 3});
+    let (result, proposals) = proposes(&values);
+    contains(&result, "let_op", "nog niet");
+    assert_eq!(proposals[0].draft.skills, ["OC", "JKO"]);
+    assert_eq!(proposals[0].replaces, Some(3));
+    assert!(!proposals[0].is_saved);
+}
+
+#[test]
+fn a_wrong_proposal_goes_back_to_the_model() {
+    for (key, value, problem) in [
+        ("vaardigheden", json!("XX"), "XX"),
+        ("vervangt", json!(9), "nummer 9"),
+        ("verwijderen", json!("ja"), "vervangt"),
+    ] {
+        let mut values = json!({"titel": "t", "beschrijving": "b", "vaardigheden": "OC"});
+        values[key] = value;
+        let (result, proposals) = proposes(&values);
+        contains(&result, "fout", problem);
+        assert!(proposals.is_empty());
+    }
 }

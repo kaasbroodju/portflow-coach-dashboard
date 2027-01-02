@@ -24,6 +24,7 @@ use crate::evidence_view::{Chosen, EvidenceParts, EvidenceView};
 use crate::parts::{Loading, OpenStudent, card, heading, muted, problem_line};
 use crate::review_sending::{ReviewSending, ReviewSent, SendParts};
 use crate::student_page::fetch_evidence;
+use crate::theme_card::{OpenThemes, ThemeCard};
 
 /// The name of a tab is cut off when it has more letters than about this.
 const WHOLE_TAB: usize = 24;
@@ -35,6 +36,7 @@ pub struct OpenEvaluation(pub i64);
 enum Tab {
     Explanation,
     Overview,
+    Themes,
     Evidence(i64),
 }
 
@@ -56,6 +58,7 @@ pub struct EvaluationPage {
     form: Option<(Entity<AssessmentForm>, Entity<ReviewSending>)>,
     /// Only for a request with skills.
     overview: Option<Entity<AiCard>>,
+    themes: Option<Entity<ThemeCard>>,
     columns: Columns,
     loading: Loading,
     fetching: Option<Task<()>>,
@@ -64,6 +67,7 @@ pub struct EvaluationPage {
 
 impl EventEmitter<OpenStudent> for EvaluationPage {}
 impl EventEmitter<OpenAiSetup> for EvaluationPage {}
+impl EventEmitter<OpenThemes> for EvaluationPage {}
 
 impl EvaluationPage {
     pub fn new(parts: EvidenceParts, sending: SendParts, ai: AiParts) -> Self {
@@ -78,6 +82,7 @@ impl EvaluationPage {
             evidence: HashMap::new(),
             form: None,
             overview: None,
+            themes: None,
             loading: Loading::default(),
             fetching: None,
             problem: None,
@@ -96,6 +101,7 @@ impl EvaluationPage {
         self.evidence.clear();
         self.form = None;
         self.overview = None;
+        self.themes = None;
         self.columns.scroll_to_top();
         self.reload(cx);
     }
@@ -214,6 +220,17 @@ impl EvaluationPage {
             }
             None => {}
         }
+        match &self.themes {
+            Some(themes) => themes.update(cx, ThemeCard::reload),
+            None if !request.skills.is_empty() => {
+                let (parts, id) = (self.ai.themes.clone(), request.request_id);
+                let themes = cx.new(|cx| ThemeCard::new(parts, id, cx));
+                cx.subscribe(&themes, |_, _, _: &OpenThemes, cx| cx.emit(OpenThemes))
+                    .detach();
+                self.themes = Some(themes);
+            }
+            None => {}
+        }
         if let Some(student) = request.student.filter(|_| is_first) {
             self.fetch_evidence(student, cx);
         }
@@ -234,6 +251,9 @@ impl EvaluationPage {
         if let Some(overview) = &self.overview {
             overview.update(cx, AiCard::changed);
         }
+        if let Some(themes) = &self.themes {
+            themes.update(cx, ThemeCard::changed);
+        }
     }
 
     fn open_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
@@ -242,6 +262,10 @@ impl EvaluationPage {
         // Ollama may have been started meanwhile.
         if let (Tab::Overview, Some(overview)) = (tab, &self.overview) {
             overview.update(cx, AiCard::check);
+        }
+        // The themes may have been changed meanwhile.
+        if let (Tab::Themes, Some(themes)) = (tab, &self.themes) {
+            themes.update(cx, ThemeCard::reload);
         }
         if let (Tab::Evidence(evidence), Some(student)) = (tab, self.student())
             && !self.evidence.contains_key(&evidence)
@@ -261,6 +285,7 @@ impl EvaluationPage {
             let id: gpui::ElementId = match tab {
                 Tab::Explanation => "explanation".into(),
                 Tab::Overview => "overview".into(),
+                Tab::Themes => "themes".into(),
                 Tab::Evidence(evidence) => ("evidence", evidence.unsigned_abs()).into(),
             };
             div()
@@ -305,6 +330,9 @@ impl EvaluationPage {
             .child(tab(Tab::Explanation, "Uitleg".into(), cx))
             .when(self.overview.is_some(), |tabs| {
                 tabs.child(tab(Tab::Overview, "AI-overzicht".into(), cx))
+            })
+            .when(self.themes.is_some(), |tabs| {
+                tabs.child(tab(Tab::Themes, "Thema's".into(), cx))
             })
             .when(!request.mentions.is_empty(), |tabs| tabs.child(line))
             .children(evidence)
@@ -388,6 +416,7 @@ impl EvaluationPage {
         let content = match self.tab {
             Tab::Explanation => self.explanation(request, cx).into_any_element(),
             Tab::Overview => div().children(self.overview.clone()).into_any_element(),
+            Tab::Themes => div().children(self.themes.clone()).into_any_element(),
             Tab::Evidence(evidence) => match self.evidence.get(&evidence) {
                 Some(view) => view.clone().into_any_element(),
                 None => said("Dit bewijsstuk kan niet worden getoond."),

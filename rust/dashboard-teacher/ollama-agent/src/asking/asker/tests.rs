@@ -65,6 +65,7 @@ impl AskingStore for FakeStore {
             problem: String::new(),
             steps: Vec::new(),
             found: Vec::new(),
+            proposals: Vec::new(),
         });
         Ok((talk, id))
     }
@@ -73,6 +74,7 @@ impl AskingStore for FakeStore {
         question: i64,
         steps: &[SearchStep],
         found: &[FoundResult],
+        _: &[ThemeProposal],
     ) -> Result<(), StoreError> {
         let mut questions = lock(&self.questions);
         let question = &mut questions[question as usize - 1];

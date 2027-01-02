@@ -16,6 +16,7 @@ use login::{Browser, Connection};
 use sync::{AutoRefresh, INTERVALS};
 use ui::{Emphasis, Select, TextField, button, checkbox, fold_arrow, theme};
 
+use crate::ahead_settings::AheadSettings;
 use crate::ai_parts::AiParts;
 use crate::ai_settings::AiSettings;
 use crate::colour_settings::ColourSettings;
@@ -25,6 +26,7 @@ use crate::index_settings::{IndexParts, IndexSettings};
 use crate::layout_settings::LayoutSettings;
 use crate::parts::{card, radio_line};
 use crate::student_table::{SettingsPlace, current_period};
+use crate::theme_settings::ThemeSettings;
 
 const WIDTH: Pixels = px(860.);
 const KEEP_OPEN: &str = "Inlogbrowser openhouden om evaluaties direct in Portflow te openen";
@@ -44,6 +46,8 @@ enum Section {
     Ai,
     /// The search index of the page Vragen.
     Index,
+    Themes,
+    Ahead,
 }
 
 /// Every section, in groups (spec 053, F5).
@@ -62,7 +66,10 @@ const GROUPS: [(&str, &[Section]); 3] = [
             Section::Menu,
         ],
     ),
-    ("AI", &[Section::Ai, Section::Index]),
+    (
+        "AI",
+        &[Section::Ai, Section::Index, Section::Themes, Section::Ahead],
+    ),
 ];
 
 impl Section {
@@ -78,6 +85,8 @@ impl Section {
             Self::Menu => "Menu",
             Self::Ai => "AI-overzicht",
             Self::Index => "Zoeken op betekenis",
+            Self::Themes => "Thema's",
+            Self::Ahead => "Vooruit werken",
         }
     }
 }
@@ -109,6 +118,8 @@ pub struct SettingsPage {
     uses_feedback: bool,
     ai: Entity<AiSettings>,
     index: Entity<IndexSettings>,
+    themes: Entity<ThemeSettings>,
+    ahead: Entity<AheadSettings>,
     layout: Entity<LayoutSettings>,
     colours: Entity<ColourSettings>,
     open: Vec<Section>,
@@ -143,6 +154,8 @@ impl SettingsPage {
         };
         let layout = cx.new(|_| LayoutSettings::new(store.clone()));
         cx.observe(&layout, |_, _, cx| cx.notify()).detach();
+        let themes = cx.new(|_| ThemeSettings::new(ai.themes.store.clone()));
+        cx.observe(&themes, |_, _, cx| cx.notify()).detach();
         let colours = cx.new(|_| ColourSettings::new(store.clone()));
         cx.observe(&colours, |_, _, cx| cx.notify()).detach();
         Self {
@@ -156,6 +169,8 @@ impl SettingsPage {
             keep_open: connection.keep_open(),
             auto_refresh: AutoRefresh::load(&*store),
             uses_feedback: uses_feedback_requests(&*store),
+            themes,
+            ahead: cx.new(|_| AheadSettings::new(&ai.themes, index.indexer.clone())),
             ai: cx.new(|cx| AiSettings::new(ai, cx)),
             index: cx.new(|_| IndexSettings::new(index)),
             start: field(period.start, "begindatum", cx),
@@ -176,11 +191,13 @@ impl SettingsPage {
     pub fn check_ai(&self, cx: &mut Context<Self>) {
         self.ai.update(cx, AiSettings::check);
         self.index.update(cx, IndexSettings::check);
+        self.ahead.update(cx, AheadSettings::open);
     }
 
     pub fn ai_changed(&self, cx: &mut Context<Self>) {
         self.ai.update(cx, AiSettings::changed);
         self.index.update(cx, IndexSettings::changed);
+        self.ahead.update(cx, AheadSettings::changed);
         // The lines below the titles.
         cx.notify();
     }
@@ -192,6 +209,7 @@ impl SettingsPage {
             .collect();
         self.scroll.set_offset(Point::default());
         self.layout.update(cx, LayoutSettings::reload);
+        self.themes.update(cx, ThemeSettings::open);
         self.reload(cx);
     }
 
@@ -203,6 +221,7 @@ impl SettingsPage {
             SettingsPlace::Evaluations => Section::Evaluations,
             SettingsPlace::Ai => Section::Ai,
             SettingsPlace::Index => Section::Index,
+            SettingsPlace::Themes => Section::Themes,
         };
         self.open.push(section);
         self.scroll.scroll_to_top_of_item(child_of(section));
@@ -251,6 +270,8 @@ impl SettingsPage {
             }
             Section::Ai => self.ai.read(cx).summary(),
             Section::Index => self.index.read(cx).summary(),
+            Section::Themes => self.themes.read(cx).summary(),
+            Section::Ahead => self.ahead.read(cx).summary(),
         }
     }
 
@@ -318,6 +339,8 @@ impl SettingsPage {
             Section::Menu => self.menu(cx),
             Section::Ai => div().child(self.ai.clone()),
             Section::Index => div().child(self.index.clone()),
+            Section::Themes => div().child(self.themes.clone()),
+            Section::Ahead => div().child(self.ahead.clone()),
         });
         card()
             .flex_none()

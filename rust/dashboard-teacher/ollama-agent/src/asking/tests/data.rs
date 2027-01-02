@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use domain::{
     Evaluation, GeneralComment, Kind, LEF, Overview, Period, Person, Rules, SearchStore,
     SearchedComment, SearchedDraft, SearchedEvaluation, SearchedEvidence, SearchedNote, Skill,
-    Source, Squad, StoreError, Student, StudentRow, WrittenEvaluation,
+    Source, Squad, StoreError, Student, StudentRow, Theme, WrittenEvaluation,
 };
 use jiff::civil::{Date, date};
 
@@ -413,6 +413,16 @@ impl SearchStore for FakeStore {
     }
     fn with_evidence(&self) -> Result<HashSet<i64>, StoreError> {
         Ok(HashSet::from([1, 2, 3]))
+    }
+    fn themes(&self) -> Result<Vec<Theme>, StoreError> {
+        Ok(vec![Theme {
+            id: 3,
+            title: "Bronnen".into(),
+            description: "Bronnen in de tekst".into(),
+            skills: vec!["OC".into()],
+            is_active: true,
+            updated_at: String::new(),
+        }])
     }
     fn has_vectors(&self, _: &str) -> Result<bool, StoreError> {
         Ok(!self.order.is_empty())

@@ -8,13 +8,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use domain::{
-    AskingStore, AskingTalk, QuestionState, Shown, ShownNames, StoreError, estimate, show,
+    AskingStore, AskingTalk, LEF, QuestionState, Shown, ShownNames, StoreError, ThemeStore,
+    estimate, show,
 };
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Context, Div, Entity, EventEmitter, FontWeight, ScrollHandle, SharedString,
     Stateful, Window, div, px,
 };
+use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use local_repository::Database;
 use ollama_agent::{Agent, Asker, Asking, MANY_TEXTS, Readiness};
@@ -29,7 +31,7 @@ use crate::parts::{
     Loading, READING_WIDTH, card, confirmation, muted, problem_line, subheading, text_link,
 };
 use crate::reading_panel::Read;
-use cards::question_card;
+use cards::{proposal_card, question_card};
 
 const TALKS: f32 = 264.;
 const GAP: f32 = 24.;
@@ -37,10 +39,11 @@ const GAP: f32 = 24.;
 const LONGEST: usize = 2000;
 /// Of an answer that is being written.
 const SHOWN: usize = 1500;
-const EXAMPLES: [&str; 3] = [
+const EXAMPLES: [&str; 4] = [
     "Welke reflecties die ik heb nagekeken zijn gebaseerd op Korthagen, en welke feedback gaf ik?",
     "Welke feedback gaf ik dit semester over testen?",
     "Welke evaluaties wachten nog op mijn beoordeling?",
+    "Stel een thema voor op basis van mijn feedback bij OC.",
 ];
 
 #[derive(Clone)]
@@ -59,6 +62,8 @@ pub enum FromQuestions {
     Student(i64),
     Read(Read),
     Setup,
+    /// Where the themes are.
+    Themes,
     /// Where the search index is made.
     Index,
 }
@@ -526,12 +531,26 @@ impl QuestionsPage {
                 add(&shown.unsure, parts);
             }
         }
+        for (place, proposal) in question.proposals.iter().enumerate() {
+            let card = proposal_card(id, place, proposal, live.is_some(), cx);
+            parts.push(card.into_any_element());
+        }
         let scope = question.scope();
         if !scope.is_empty() {
             let scope = muted(scope.join(" ")).text_size(px(13.));
             let scope = scope.debug_selector(|| "bereik".into());
             parts.push(scope.into_any_element());
         }
+    }
+
+    /// The user wants what the AI proposes (spec 089, F5).
+    fn accept(&mut self, question: i64, place: usize, cx: &mut Context<Self>) {
+        let store = &self.parts.store;
+        let accepted = store.accept_proposal(question, place, &LEF, Timestamp::now());
+        self.problem = accepted
+            .err()
+            .map(|error| format!("Het voorstel is niet bewaard: {error}").into());
+        self.reload(cx);
     }
 
     fn go_to_card(&mut self, question: i64, place: i64, cx: &mut Context<Self>) {

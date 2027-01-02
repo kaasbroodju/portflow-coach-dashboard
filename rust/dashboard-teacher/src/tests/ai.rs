@@ -16,8 +16,10 @@ pub struct FakeModels {
     is_running: AtomicBool,
     models: Mutex<Vec<String>>,
     /// The text for every skill. Empty is no usable answer.
-    answer: Mutex<String>,
+    pub answer: Mutex<String>,
     asked: Mutex<Vec<Chat>>,
+    /// The user clicks Stoppen while it writes this overview, counted from 1.
+    pub stops_at: Mutex<Option<usize>>,
     /// The messages that it gives for a question about the data, one by one.
     pub messages: Mutex<Vec<Value>>,
 }
@@ -58,7 +60,21 @@ impl LanguageModels for FakeModels {
         if stop.is_stopped() {
             return Err(OllamaError::new("Gestopt."));
         }
-        self.asked.lock().unwrap().push(chat.clone());
+        let count = {
+            let mut asked = self.asked.lock().unwrap();
+            asked.push(chat.clone());
+            asked.len()
+        };
+        if self
+            .stops_at
+            .lock()
+            .unwrap()
+            .take_if(|at| *at == count)
+            .is_some()
+        {
+            stop.stop();
+            return Err(OllamaError::new("Gestopt."));
+        }
         if chat.codes.is_empty() {
             return Ok("Bij **PL** kreeg Student feedback.".into());
         }

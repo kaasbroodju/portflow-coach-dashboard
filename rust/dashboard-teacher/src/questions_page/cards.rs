@@ -3,13 +3,13 @@
 
 use domain::{
     Card, CardContent, EvaluationCard, EvidenceCard, EvidenceTalk, LEF, Said, Span, TextBlock,
-    date_text, local_day, markdown,
+    ThemeProposal, date_text, local_day, markdown,
 };
 use gpui::prelude::*;
 use gpui::{Context, Div, FontWeight, SharedString, Stateful, div, px};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use ui::{rich_text, theme};
+use ui::{Emphasis, button, rich_text, theme};
 
 use super::{FromQuestions, QuestionsPage};
 use crate::ai_parts::fold;
@@ -71,6 +71,64 @@ pub fn question_card(
             .child(head(place, &line.name).child(open_student(*id, cx)))
             .child(muted(line.about())),
     }
+}
+
+/// A theme that the AI proposes. Nothing happens before the click of the user (spec 089, F5).
+pub fn proposal_card(
+    question: i64,
+    place: usize,
+    proposal: &ThemeProposal,
+    is_busy: bool,
+    cx: &Context<QuestionsPage>,
+) -> Div {
+    let draft = &proposal.draft;
+    let title = match (proposal.is_removal, proposal.replaces) {
+        (true, _) => "Voorstel: thema verwijderen",
+        (false, Some(_)) => "Voorstel: thema aanpassen",
+        (false, None) => "Voorstel voor een nieuw thema",
+    };
+    let name = div()
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(draft.title.clone());
+    let head = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(px(8.))
+        .child(name)
+        .children(draft.skills.iter().filter_map(|code| skill(code)));
+    let link = text_link("Naar Thema's")
+        .underline()
+        .on_click(cx.listener(|_, _, _, cx| cx.emit(FromQuestions::Themes)));
+    let (label, emphasis, done) = if proposal.is_removal {
+        ("Thema verwijderen", Emphasis::Caution, "✓ Verwijderd")
+    } else {
+        ("Opslaan", Emphasis::Primary, "✓ Opgeslagen")
+    };
+    let accept = button(label, emphasis).on_click(cx.listener(move |this, _, _, cx| {
+        this.accept(question, place, cx);
+    }));
+    let end = div().flex().items_center().gap(px(10.));
+    let end = if proposal.is_saved {
+        end.child(done).child(link)
+    } else {
+        end.child(accept)
+            .child(muted("Nog niet bewaard.").text_size(px(13.)))
+    };
+    card()
+        .debug_selector(|| format!("voorstel {}", place + 1))
+        .border_color(theme::mint())
+        .px(px(18.))
+        .py(px(14.))
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(muted(title).text_size(px(13.)))
+        .child(head)
+        .when(!proposal.is_removal, |card| {
+            card.child(draft.description.clone())
+        })
+        .when(!is_busy, |card| card.child(end))
 }
 
 /// The number that the answer has, and the name.

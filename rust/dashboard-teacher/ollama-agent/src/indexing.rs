@@ -109,9 +109,10 @@ impl Indexer {
     /// Only what is new or changed, or with `again` everything, which also reads the evidence
     /// again. False when it runs already.
     pub fn start(self: &Arc<Self>, again: bool) -> bool {
-        let Some(stop) = self.begin() else {
+        let stop = Stop::default();
+        if !self.begin(&stop) {
             return false;
-        };
+        }
         let indexer = self.clone();
         (self.parts.spawn)(Box::new(move || {
             let _ = indexer.run(again, &stop);
@@ -119,12 +120,16 @@ impl Indexer {
         true
     }
 
-    fn begin(&self) -> Option<Stop> {
-        let stop = Stop::default();
+    /// Only what is new or changed, and waits for it. None when it runs already.
+    pub(crate) fn index_now(&self, stop: &Stop) -> Option<Result<(), String>> {
+        self.begin(stop).then(|| self.run(false, stop))
+    }
+
+    fn begin(&self, stop: &Stop) -> bool {
         {
             let mut state = self.lock();
             if state.0.is_running {
-                return None;
+                return false;
             }
             let running = Indexing {
                 is_running: true,
@@ -134,7 +139,7 @@ impl Indexer {
             *state = (running, stop.clone());
         }
         (self.parts.on_change)();
-        Some(stop)
+        true
     }
 
     pub fn stop(&self) {

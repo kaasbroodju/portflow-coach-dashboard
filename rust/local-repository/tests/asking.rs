@@ -38,7 +38,9 @@ impl Case {
     fn answered(&self, answer: &str, found: &[FoundResult]) -> i64 {
         let asked = self.database.add_question(None, "Korthagen?", "m", NOON);
         let (talk, question) = asked.unwrap();
-        self.database.save_progress(question, &[], found).unwrap();
+        self.database
+            .save_progress(question, &[], found, &[])
+            .unwrap();
         let end = QuestionEnd {
             state: QuestionState::Done,
             answer: answer.into(),
@@ -130,7 +132,7 @@ fn a_question_is_kept_as_it_was() {
         .add_question(None, "Welke?", "m", NOON)
         .unwrap();
     case.database
-        .save_progress(question, &steps, &found)
+        .save_progress(question, &steps, &found, &[])
         .unwrap();
     let saved = case.database.questions(talk).unwrap();
     assert_eq!(saved.len(), 1);

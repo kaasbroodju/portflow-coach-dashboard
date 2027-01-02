@@ -13,7 +13,7 @@ use std::time::Instant;
 use domain::{
     AiMessage, AiStore, AskedQuestion, AskingStore, EvidenceContents, Fit, FoundResult,
     LaptopLimits, LogLine, LogTopic, QuestionEnd, QuestionState, SearchStep, SearchStore, Skill,
-    StoreError, busy_text, default_model, index_model, ollama_url,
+    StoreError, ThemeProposal, busy_text, default_model, index_model, ollama_url,
 };
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -170,6 +170,7 @@ impl Asker {
                 stop,
                 steps: RefCell::default(),
                 found: RefCell::default(),
+                proposals: RefCell::default(),
                 reading_since: Cell::new(Instant::now()),
             };
             run.answer(talk, &question);
@@ -209,6 +210,7 @@ struct Run<'a> {
     stop: Stop,
     steps: RefCell<Vec<SearchStep>>,
     found: RefCell<Vec<FoundResult>>,
+    proposals: RefCell<Vec<ThemeProposal>>,
     reading_since: Cell<Instant>,
 }
 
@@ -313,6 +315,7 @@ impl Run<'_> {
                 "Het model gaf geen antwoord. Probeer het opnieuw.",
             ));
         }
+        *self.proposals.borrow_mut() = tools.proposals().to_vec();
         let mut found = self.found.borrow_mut();
         for number in &answer.numbers {
             if found.iter().all(|known| known.number != *number) {
@@ -329,8 +332,9 @@ impl Run<'_> {
     /// What was found stays, also when the dashboard closes.
     fn save(&self) {
         let (steps, found) = (self.steps.borrow(), self.found.borrow());
+        let proposals = self.proposals.borrow();
         let store = &self.asker.parts.store;
-        if let Err(error) = store.save_progress(self.question, &steps, &found) {
+        if let Err(error) = store.save_progress(self.question, &steps, &found, &proposals) {
             eprintln!("The results could not be saved: {error}");
         }
     }

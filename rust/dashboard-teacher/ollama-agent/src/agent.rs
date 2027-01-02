@@ -389,31 +389,42 @@ impl Agent {
     /// False when it was busy already. None is the default model.
     pub fn start(self: &Arc<Self>, request: i64, model: Option<&str>) -> bool {
         let model = model.map_or_else(|| default_model(&*self.parts.store), Into::into);
-        let phase = AiPhase::Collecting {
-            step: "Materiaal verzamelen…".into(),
-            done: 0,
-            total: 0,
-        };
-        let Some(stop) = self.begin(request, &model, None, phase) else {
+        let stop = Stop::default();
+        if !self.begin(request, &model, None, collecting(), &stop) {
             return false;
-        };
+        }
         let agent = self.clone();
         (self.parts.spawn)(Box::new(move || {
-            let mut report = Report {
-                what: format!(
-                    "overzicht met {model} op {}",
-                    ollama_url(&*agent.parts.store)
-                ),
-                phase: "de controle van het model",
-                asked: None,
-            };
-            let made = catch_unwind(AssertUnwindSafe(|| {
-                agent.make_overview(request, &model, &stop, &mut report)
-            }));
-            let made = made.unwrap_or_else(|_| Err(unexpected("het maken van het overzicht")));
-            agent.end(request, LogTopic::Overview, &report, &stop, made);
+            let _ = agent.run_overview(request, &model, &stop);
         }));
         true
+    }
+
+    /// With the default model, and waits for it. None when it was busy already with this request.
+    pub(crate) fn overview_now(&self, request: i64, stop: &Stop) -> Option<Result<(), String>> {
+        let model = default_model(&*self.parts.store);
+        self.begin(request, &model, None, collecting(), stop)
+            .then(|| self.run_overview(request, &model, stop))
+    }
+
+    /// The error is for the user.
+    fn run_overview(&self, request: i64, model: &str, stop: &Stop) -> Result<(), String> {
+        let url = ollama_url(&*self.parts.store);
+        let mut report = Report {
+            what: format!("overzicht met {model} op {url}"),
+            phase: "de controle van het model",
+            asked: None,
+        };
+        let made = catch_unwind(AssertUnwindSafe(|| {
+            self.make_overview(request, model, stop, &mut report)
+        }));
+        let made = made.unwrap_or_else(|_| Err(unexpected("het maken van het overzicht")));
+        let result = made
+            .as_ref()
+            .map_err(|error| error.message.clone())
+            .copied();
+        self.end(request, LogTopic::Overview, &report, stop, made);
+        result
     }
 
     /// A question about the last overview, for the model that made it.
@@ -425,9 +436,10 @@ impl Agent {
         let now = AiPhase::Reading {
             since: Instant::now(),
         };
-        let Some(stop) = self.begin(request, "", Some(question.clone()), now) else {
+        let stop = Stop::default();
+        if !self.begin(request, "", Some(question.clone()), now, &stop) {
             return false;
-        };
+        }
         let agent = self.clone();
         (self.parts.spawn)(Box::new(move || {
             let mut report = Report {
@@ -445,15 +457,15 @@ impl Agent {
         true
     }
 
-    /// None when something runs already for this request.
+    /// False when something runs already for this request.
     fn begin(
         &self,
         request: i64,
         model: &str,
         question: Option<String>,
         phase: AiPhase,
-    ) -> Option<Stop> {
-        let stop = Stop::default();
+        stop: &Stop,
+    ) -> bool {
         let state = AiState::Working {
             work: AiWork {
                 started: Instant::now(),
@@ -470,12 +482,12 @@ impl Agent {
         {
             let mut states = self.states();
             if let Some((AiState::Working { .. }, _)) = states.get(&request) {
-                return None;
+                return false;
             }
             states.insert(request, (state, stop.clone()));
         }
         self.changed();
-        Some(stop)
+        true
     }
 
     fn update(&self, request: i64, change: impl FnOnce(&mut AiWork)) {
@@ -746,6 +758,14 @@ impl Agent {
                 };
             });
         })
+    }
+}
+
+fn collecting() -> AiPhase {
+    AiPhase::Collecting {
+        step: "Materiaal verzamelen…".into(),
+        done: 0,
+        total: 0,
     }
 }
 

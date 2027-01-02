@@ -18,6 +18,7 @@ mod searching;
 mod staff;
 mod student_details;
 mod students;
+mod themes;
 mod upgrade;
 
 pub use database::Database;

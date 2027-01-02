@@ -130,6 +130,9 @@ pub enum LogTopic {
     Asking,
     /// The search index.
     Index,
+    Themes,
+    /// Working ahead (spec 090).
+    Ahead,
     Settings,
 }
 
@@ -143,6 +146,8 @@ impl LogTopic {
             Self::Question => "Vervolgvraag",
             Self::Asking => "Vragen",
             Self::Index => "Zoekindex",
+            Self::Themes => "Thema's",
+            Self::Ahead => "Vooruit werken",
             Self::Settings => "Instellingen",
         }
     }

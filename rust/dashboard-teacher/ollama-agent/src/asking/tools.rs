@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use domain::{
     Kind, Overview, Period, SearchStore, SearchedEvaluation, Skill, Source, Squad, StoreError,
-    StudentRow, level_text, mentions, name_key, plain_text, rich_text,
+    StudentRow, ThemeDraft, ThemeProposal, level_text, mentions, name_key, plain_text, rich_text,
 };
 use jiff::civil::Date;
 use serde_json::{Map, Value, json};
@@ -155,6 +155,7 @@ pub struct Tools<'a> {
     squads: Vec<Squad>,
     found: HashSet<String>,
     matches: Vec<Match>,
+    proposals: Vec<ThemeProposal>,
 }
 
 impl<'a> Tools<'a> {
@@ -183,6 +184,7 @@ impl<'a> Tools<'a> {
             squads,
             found: HashSet::new(),
             matches: Vec::new(),
+            proposals: Vec::new(),
         })
     }
 
@@ -204,6 +206,11 @@ impl<'a> Tools<'a> {
         &self.matches
     }
 
+    /// Nothing of it is saved: only the user can do that (spec 089, F5).
+    pub fn proposals(&self) -> &[ThemeProposal] {
+        &self.proposals
+    }
+
     /// A mistake of the model comes back as {"fout": ...}.
     pub fn call(&mut self, name: &str, values: &Value) -> Result<Value, OllamaError> {
         let found = self.checked(name, values).and_then(|values| match name {
@@ -217,6 +224,8 @@ impl<'a> Tools<'a> {
             "lees_bewijsstuk" => self.evidence_text(&values),
             "lees_voortgang" => self.progress(&values),
             "lees_lef" => lef(self.skills, &values),
+            "lees_themas" => self.themes(),
+            "stel_thema_voor" => self.propose_theme(&values),
             _ => self.drafts(&values),
         });
         match found {
@@ -533,6 +542,75 @@ impl<'a> Tools<'a> {
             result["let_op"] = best.into();
         }
         Ok(result)
+    }
+
+    fn themes(&self) -> Found {
+        let themes = self.store.themes()?;
+        let rows = themes.iter().map(|theme| {
+            json!({
+                "nummer": theme.id,
+                "titel": theme.title,
+                "beschrijving": theme.description,
+                "vaardigheden": theme.skills.join(","),
+                "aan": theme.is_active,
+            })
+        });
+        let rows: Vec<Value> = rows.collect();
+        Ok(json!({"totaal": rows.len(), "resultaten": rows}))
+    }
+
+    /// Only a proposal: the user decides (spec 089, F5).
+    fn propose_theme(&mut self, values: &Values) -> Found {
+        let codes = values.text("vaardigheden").unwrap_or_default();
+        let codes = codes.to_uppercase();
+        let codes = codes.split(|letter: char| !letter.is_alphanumeric());
+        let codes: Vec<&str> = codes.filter(|code| !code.is_empty()).collect();
+        let known: Vec<&str> = self.skills.iter().map(|skill| skill.code).collect();
+        let wrong: Vec<&str> = codes
+            .iter()
+            .copied()
+            .filter(|code| !known.contains(code))
+            .collect();
+        if !wrong.is_empty() || codes.is_empty() {
+            let wrong = if codes.is_empty() {
+                "geen".into()
+            } else {
+                wrong.join(", ")
+            };
+            let known = known.join(", ");
+            let problem = format!("Onbekende vaardigheden: {wrong}. Kies uit {known}.");
+            return Err(problem.into());
+        }
+        let replaces = values.number("vervangt");
+        if let Some(theme) = replaces
+            && self.store.themes()?.iter().all(|known| known.id != theme)
+        {
+            let problem =
+                format!("Er is geen thema met nummer {theme}. Gebruik een nummer uit lees_themas.");
+            return Err(problem.into());
+        }
+        let is_removal = values.text("verwijderen") == Some("ja");
+        if is_removal && replaces.is_none() {
+            return Err("Geef bij verwijderen het nummer van het thema (vervangt).".into());
+        }
+        let text = |key| values.text(key).unwrap_or_default().to_string();
+        let draft = ThemeDraft {
+            title: text("titel"),
+            description: text("beschrijving"),
+            skills: codes.into_iter().map(Into::into).collect(),
+            is_active: true,
+        };
+        self.proposals.push(ThemeProposal {
+            draft: draft.checked(self.skills)?,
+            replaces,
+            is_removal,
+            is_saved: false,
+        });
+        Ok(json!({
+            "voorstel": self.proposals.len(),
+            "let_op": "Het voorstel staat op een kaart onder je antwoord. Het is nog niet \
+                       bewaard: de gebruiker klikt zelf op Opslaan.",
+        }))
     }
 
     fn evaluation(&mut self, values: &Values) -> Found {

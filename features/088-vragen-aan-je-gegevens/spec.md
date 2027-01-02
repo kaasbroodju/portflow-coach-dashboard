@@ -283,3 +283,4 @@ opencode is gemaakt voor programmeerwerk. Niet geprobeerd; dit komt uit de docum
   - namen worden zonder volgnummer vervangen ("Student", niet "Student 3"), zodat een nieuwe student niet alle teksten opnieuw laat omzetten;
   - van een bewijsstuk wordt de inhoud alleen gelezen als het bij een beoordeling van de gebruiker of bij een wachtend verzoek hoort. Van andere bewijsstukken doen de naam en de feedback mee;
   - zonder index leest de waarschuwing vooraf "de 20 nieuwste", met index "de 20 beste kandidaten"
+- 2027-01-02 – Rust: `lees_themas` en `stel_thema_voor` toegevoegd ([spec 089](../089-themas-met-criterium/spec.md)); het model krijgt nog steeds geen functie die schrijft

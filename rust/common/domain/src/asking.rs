@@ -17,7 +17,8 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, civil::Date};
 
 use crate::{
-    EvaluationStore, SearchedNote, Settings, StoreError, WrittenEvaluation, date_text, moment,
+    EvaluationStore, SearchedNote, Settings, StoreError, ThemeProposal, WrittenEvaluation,
+    date_text, moment,
 };
 
 /// So many earlier questions go along with the next one (F2).
@@ -88,6 +89,8 @@ pub struct AskedQuestion {
     pub problem: String,
     pub steps: Vec<SearchStep>,
     pub found: Vec<FoundResult>,
+    /// Themes that the AI proposes (spec 089, F5).
+    pub proposals: Vec<ThemeProposal>,
 }
 
 impl AskedQuestion {
@@ -185,6 +188,7 @@ pub trait AskingStore: Settings {
         question: i64,
         steps: &[SearchStep],
         found: &[FoundResult],
+        proposals: &[ThemeProposal],
     ) -> Result<(), StoreError>;
     fn end_question(&self, question: i64, end: &QuestionEnd) -> Result<(), StoreError>;
     /// The questions that were running when the dashboard closed.

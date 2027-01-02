@@ -4,6 +4,7 @@ mod ai;
 mod indexing;
 mod layout;
 mod questions;
+mod themes;
 
 use std::collections::HashMap;
 use std::path::Path;

@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use domain::{
     GeneralComment, Overview, OverviewStore, Period, SearchStore, SearchedComment, SearchedDraft,
-    SearchedEvaluation, SearchedEvidence, SearchedNote, Settings, Skill, Source, StoreError,
+    SearchedEvaluation, SearchedEvidence, SearchedNote, Settings, Skill, Source, StoreError, Theme,
     WrittenEvaluation,
 };
 use jiff::civil::Date;
@@ -21,6 +21,7 @@ use crate::Database;
 use crate::database::all;
 use crate::overview::evaluation;
 use crate::search_index::{has_vectors, ranked};
+use crate::themes::themes;
 
 const BLOCKED: [&str; 3] = ["settings", "meetings", "attendance"];
 
@@ -241,6 +242,10 @@ impl SearchStore for SearchDatabase {
             },
         )?;
         Ok(found)
+    }
+
+    fn themes(&self) -> Result<Vec<Theme>, StoreError> {
+        Ok(themes(&self.guarded())?)
     }
 
     fn has_vectors(&self, model: &str) -> Result<bool, StoreError> {

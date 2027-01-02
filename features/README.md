@@ -158,8 +158,8 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 086 | [Installeerbare app (PWA)](086-installeerbare-app/spec.md) | `in bouw` (vervalt met de Python-app, spec 085) |
 | 087 | [UX-review van alle schermen](087-ux-review/spec.md) | `in bouw` (rondes 1, 2 en 3 gebouwd, nog te bekijken door de gebruiker) |
 | 088 | [Vragen stellen aan je gegevens (AI-chat)](088-vragen-aan-je-gegevens/spec.md) | `in bouw` (Python-versie op `feature/agentic`; in Rust gebouwd; nog te proberen met de echte modellen) |
-| 089 | [Thema's: signaleren wat ontbreekt](089-themas-met-criterium/spec.md) | `in bouw` (Python-versie op `feature/agentic`; daarna in Rust) |
-| 090 | [Vooruit werken](090-vooruit-werken/spec.md) | `in bouw` (Python-versie op `feature/agentic`; daarna in Rust) |
+| 089 | [Thema's: signaleren wat ontbreekt](089-themas-met-criterium/spec.md) | `in bouw` (Python-versie op `feature/agentic`; in Rust gebouwd; F2 nog te proberen met het echte model) |
+| 090 | [Vooruit werken](090-vooruit-werken/spec.md) | `in bouw` (Python-versie op `feature/agentic`; in Rust gebouwd; F6 nog te proberen op Windows en macOS) |
 
 ## Kandidaten
 

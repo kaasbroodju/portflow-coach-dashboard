@@ -34,8 +34,8 @@ Verschil met de oude thema's: die waren **onderwerpen** ("waar gaat deze tekst o
 - [ ] **F2 – Signaleren bij een evaluatie.** Bij een evaluatieverzoek toetst het lokale model elk thema dat bij de gevraagde vaardigheden hoort, aan de zelfevaluatie en de genoemde bewijsstukken. **Wat niet gevonden is, staat bovenaan en valt op**; wat er wel is, staat er ingeklapt onder met een letterlijk citaat.
   - *Acceptatie:* gegeven een verzonnen RE-evaluatie zonder reflectiemethode, dan staat het thema bij "Niet gevonden". Gegeven een die de vijf fasen van Korthagen volgt zonder de naam te noemen, dan niet.
   - *Acceptatie:* gegeven drie verzonnen OC-documenten (verwijzingen in de tekst én een bronnenlijst; alleen een bronnenlijst; alleen losse links), dan is "APA of IEEE" alleen bij het eerste in orde.
-- [ ] **F3 – Eerlijk over "ontbreekt".** Er staat "Niet gevonden in" met de teksten die gelezen zijn. Kon een bewijsstuk niet gelezen worden, dan is de uitkomst "Niet te zeggen", niet "Niet gevonden". Het is een signaal voor de beoordelaar, geen oordeel over de student of het niveau.
-- [ ] **F4 – Uitkomst bewaren.** Opnieuw toetsen gebeurt alleen als de teksten of het thema veranderen.
+- [x] **F3 – Eerlijk over "ontbreekt".** Er staat "Niet gevonden in" met de teksten die gelezen zijn. Kon een bewijsstuk niet gelezen worden, dan is de uitkomst "Niet te zeggen", niet "Niet gevonden". Het is een signaal voor de beoordelaar, geen oordeel over de student of het niveau.
+- [x] **F4 – Uitkomst bewaren.** Opnieuw toetsen gebeurt alleen als de teksten of het thema veranderen.
 - [x] **F5 – Voorstellen door Vragen.** In de chat ([spec 088](../088-vragen-aan-je-gegevens/spec.md)) kun je vragen een thema te maken, te verbeteren, samen te voegen of op te ruimen, bijvoorbeeld "Waar wijs ik bij OC steeds op?". De AI doet een **voorstel** op een kaart, met jouw eerdere feedback als onderbouwing. Pas als jij op **Opslaan** klikt, bewaart het dashboard het.
   - Een van de voorbeeldvragen op de pagina Vragen laat dit zien, zoals "Stel een thema voor op basis van mijn feedback bij OC".
   - De AI zelf kan nog steeds alleen lezen (spec 088, F9): hij krijgt geen functie die schrijft, en zijn databaseverbinding blijft alleen-lezen.
@@ -48,14 +48,14 @@ Verschil met de oude thema's: die waren **onderwerpen** ("waar gaat deze tekst o
 
 ## Schermen
 
-- **Instellingen › AI-overzicht › Thema's** (`/themas`): uitleg, de thema's met Bewerken en Verwijderen, en een formulier Thema toevoegen (titel, waar je naar kijkt, vaardigheden, aan/uit).
+- **Instellingen › Thema's** (bij de groep AI; in de Python-versie een eigen pagina `/themas`): uitleg, de thema's met Bewerken en Verwijderen, en een formulier Thema toevoegen (titel, waar je naar kijkt, vaardigheden, aan/uit).
 - **Evaluatiepagina, tab Thema's:** per gevraagde vaardigheid eerst wat niet gevonden is (oranje), dan "niet te zeggen" (grijs), dan ingeklapt wat gevonden is met het citaat. Knop Toetsen of Opnieuw toetsen.
 - **Vragen:** een voorstel staat op een kaart met titel, beschrijving, vaardigheden en de knop Opslaan; bij een vervanging of verwijdering staat erbij welk thema het betreft.
 
 ## Data
 
 - **Bron:** de zelfevaluatie en de inhoud van de genoemde bewijsstukken (`dashboard/file_text.py`), live gelezen bij het toetsen.
-- **Opslag:** tabellen `themes` (de thema's) en `theme_results` (uitkomst per thema, verzoek en vaardigheid, met citaat en de versie van het thema).
+- **Opslag:** tabellen `themes` (de thema's) en `theme_checks` (uitkomst per thema, verzoek en vaardigheid, met citaat en de versie van het thema en van de gelezen teksten; in de Python-versie `theme_results`).
 - **Privacy:** alles blijft op de laptop, zoals bij spec 088.
 
 ## Technische eisen
@@ -79,3 +79,8 @@ Verschil met de oude thema's: die waren **onderwerpen** ("waar gaat deze tekst o
 - 2026-12-17 – vragen 3 en 4 beslist; voorbeeldvraag toegevoegd aan F5; vraag 5 open
 - 2026-12-17 – vraag 5 beslist (geen niveau); gebouwd: tabellen `themes` en `theme_results`, pagina Thema's, tab Thema's op de evaluatiepagina, `lees_themas` en `stel_thema_voor` in Vragen met Opslaan-kaart. F1 en F5 nagelopen met een nepmodel; F2–F4 nog toetsen met het echte model. Bekende beperking: lange documenten worden in delen gelezen, dus een bronnenlijst en verwijzingen in verschillende delen kunnen gemist worden; links in pdf/Word nog niet nagegaan. F4: opnieuw toetsen gebeurt nu bij een gewijzigd thema of met de knop, nog niet vanzelf bij gewijzigde teksten
 - 2027-01-02 – spec overgenomen van de branch `feature/agentic` (daar nummer 084) om de functie mee te nemen naar de Rust-versie ([spec 085](../085-rust-gpui/spec.md))
+- 2027-01-02 – gebouwd in Rust: het onderdeel Thema's in Instellingen, de tab Thema's op de evaluatiepagina, en voorstellen in Vragen met een knop Opslaan. Getest met een nepmodel en verzonnen gegevens; F2 blijft open tot de twee voorbeelden met het echte model zijn geprobeerd. Verschillen met de Python-versie:
+  - thema's beheer je in een onderdeel van Instellingen, niet op een eigen pagina;
+  - F4: ook een gewijzigde zelfevaluatie of een gewijzigd bewijsstuk telt als "nog niet getoetst". Daarvoor is er een eigen tabel `theme_checks`; uitkomsten uit de Python-versie worden niet overgenomen, de thema's zelf wel (als de Rust-database voor het eerst wordt gemaakt);
+  - een uitkomst "gevonden" telt alleen als het citaat letterlijk in de gelezen tekst staat.
+  - Ongewijzigd: lange documenten worden in delen gelezen, dus een bronnenlijst en de verwijzingen ernaar in verschillende delen kunnen gemist worden

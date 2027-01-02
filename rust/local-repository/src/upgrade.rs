@@ -14,7 +14,11 @@ use crate::own_columns::{LISTS, add_item, adopt_tribe_column};
 
 const SCHEMA: &str = include_str!("schema.sql");
 /// Only for this app.
-const OWN: [&str; 2] = [include_str!("asking.sql"), include_str!("search_index.sql")];
+const OWN: [&str; 3] = [
+    include_str!("asking.sql"),
+    include_str!("search_index.sql"),
+    include_str!("themes.sql"),
+];
 
 /// Columns that came after their table was first released.
 const ADDED_COLUMNS: &[(&str, &str, &str)] = &[

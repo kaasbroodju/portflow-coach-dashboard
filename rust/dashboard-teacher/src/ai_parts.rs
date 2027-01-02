@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::theme_settings::ThemeParts;
 use domain::{AiStore, LoggedLine, ShownNames, log_text};
 use gpui::prelude::*;
 use gpui::{
@@ -21,6 +22,7 @@ pub struct AiParts {
     pub agent: Arc<Agent>,
     pub store: Arc<dyn AiStore>,
     pub names: Arc<dyn ShownNames>,
+    pub themes: ThemeParts,
 }
 
 /// The title of a part that folds.
