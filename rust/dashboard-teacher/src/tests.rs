@@ -398,7 +398,7 @@ fn click(cx: &mut VisualTestContext, button: &'static str) {
 }
 
 fn own_database(data: &Path) -> Database {
-    Database::open(&data.join("rust/dashboard.sqlite3")).unwrap()
+    Database::open(&data.join("dashboard.sqlite3")).unwrap()
 }
 
 #[gpui::test]
@@ -444,22 +444,21 @@ fn logs_in_with_the_chosen_browser(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn works_on_a_copy_of_the_python_database(cx: &mut TestAppContext) {
+fn works_on_the_database_of_the_python_app(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
-    let python = data.path().join("dashboard.sqlite3");
-    let original = Database::open(&python).unwrap();
-    original.set_setting("of_python", "1").unwrap();
-    original
-        .save_token(&Token::new("geheim.nep.token"))
-        .unwrap();
-    drop(original);
-    let before = std::fs::read(&python).unwrap();
+    let shared = own_database(data.path());
+    shared.set_setting("of_python", "1").unwrap();
+    let old = data.path().join("rust/dashboard.sqlite3");
+    let copy = Database::open(&old).unwrap();
+    copy.set_setting("of_rust", "1").unwrap();
+    drop(copy);
 
     open(data.path(), true, cx);
-    let own = own_database(data.path());
-    assert_eq!(own.setting("of_python").as_deref(), Some("1"));
-    assert_eq!(own.token(), Some(Token::new(TOKEN)));
-    assert_eq!(std::fs::read(&python).unwrap(), before);
+    for setting in ["of_python", "of_rust"] {
+        assert_eq!(shared.setting(setting).as_deref(), Some("1"));
+    }
+    assert_eq!(shared.token(), Some(Token::new(TOKEN)));
+    assert!(!old.exists(), "only once");
 }
 
 #[gpui::test]

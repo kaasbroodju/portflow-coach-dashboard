@@ -10,6 +10,7 @@ mod feedback;
 mod files;
 mod hidden_names;
 mod management;
+mod merge;
 mod overview;
 mod own_columns;
 mod requests;

@@ -81,6 +81,6 @@ Verschil met de oude thema's: die waren **onderwerpen** ("waar gaat deze tekst o
 - 2027-01-02 – spec overgenomen van de branch `feature/agentic` (daar nummer 084) om de functie mee te nemen naar de Rust-versie ([spec 085](../085-rust-gpui/spec.md))
 - 2027-01-02 – gebouwd in Rust: het onderdeel Thema's in Instellingen, de tab Thema's op de evaluatiepagina, en voorstellen in Vragen met een knop Opslaan. Getest met een nepmodel en verzonnen gegevens; F2 blijft open tot de twee voorbeelden met het echte model zijn geprobeerd. Verschillen met de Python-versie:
   - thema's beheer je in een onderdeel van Instellingen, niet op een eigen pagina;
-  - F4: ook een gewijzigde zelfevaluatie of een gewijzigd bewijsstuk telt als "nog niet getoetst". Daarvoor is er een eigen tabel `theme_checks`; uitkomsten uit de Python-versie worden niet overgenomen, de thema's zelf wel (als de Rust-database voor het eerst wordt gemaakt);
+  - F4: ook een gewijzigde zelfevaluatie of een gewijzigd bewijsstuk telt als "nog niet getoetst". Daarvoor is er een eigen tabel `theme_checks`; thema's en uitkomsten uit de Python-versie worden één keer overgenomen;
   - een uitkomst "gevonden" telt alleen als het citaat letterlijk in de gelezen tekst staat.
   - Ongewijzigd: lange documenten worden in delen gelezen, dus een bronnenlijst en de verwijzingen ernaar in verschillende delen kunnen gemist worden

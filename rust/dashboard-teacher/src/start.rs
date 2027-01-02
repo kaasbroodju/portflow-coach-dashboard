@@ -35,7 +35,8 @@ const FILES: &str = "bestanden";
 /// Closing the browser takes at most this long.
 const STOP_TIMEOUT: Duration = Duration::from_secs(7);
 
-/// The data folder of the Python app. The app in Rust has a folder of its own in it.
+/// The data folder, with the database that this app shares with the Python app. What only this app
+/// has is in a folder of its own in it.
 pub fn data_folder() -> PathBuf {
     std::env::var_os("PORTFLOW_DASHBOARD_DATA").map_or_else(
         || concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into(),
@@ -93,16 +94,16 @@ impl Dashboard {
         spawn: impl Fn(Work) + Clone + Send + Sync + 'static,
     ) -> Result<Self, StoreError> {
         let own = data.join("rust");
-        let (python, database) = (data.join(DATABASE), own.join(DATABASE));
-        if python.exists() && !database.exists() {
-            Database::copy(&python, &database)?;
-        }
         // One place is enough: a change that is not yet drawn tells it all.
         let (changed, changes) = async_channel::bounded(1);
         let on_change = move || {
             let _ = changed.try_send(());
         };
-        let store = Arc::new(Database::open(&database)?);
+        let store = Arc::new(Database::open_shared(
+            &data.join(DATABASE),
+            &own.join(DATABASE),
+            Timestamp::now(),
+        )?);
         let connection = Connection::new(Parts {
             store: store.clone(),
             portflow: portflow.clone(),

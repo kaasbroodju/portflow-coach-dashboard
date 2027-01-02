@@ -117,6 +117,7 @@ impl IndexStore for Database {
                 ],
             )?;
         }
+        take_over_vectors(&db)?;
         Ok(db.commit()?)
     }
 
@@ -159,6 +160,57 @@ impl IndexStore for Database {
         });
         Ok(counts?)
     }
+}
+
+/// The vectors that the Python app made of the same text in the same place. It is the same model,
+/// so they need not be made again.
+fn take_over_vectors(db: &Connection) -> rusqlite::Result<()> {
+    let exists = "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'emb_chunks')";
+    if !db.query_row(exists, [], |row| row.get(0))? {
+        return Ok(());
+    }
+    type Found = (i64, [String; 4], String, Vec<u8>);
+    let found: Vec<Found> = all(
+        db,
+        "SELECT p.id, p.context, p.text, c.context, c.text, c.model, c.search_vector
+         FROM index_pieces p JOIN emb_chunks c
+             ON c.item = p.item AND c.source = p.source AND c.part = p.part
+         WHERE p.vector IS NULL AND c.search_vector IS NOT NULL AND c.model IS NOT NULL",
+        |row| {
+            let texts = [row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?];
+            Ok((row.get(0)?, texts, row.get(5)?, row.get(6)?))
+        },
+    )?;
+    let mut save = db.prepare("UPDATE index_pieces SET model = ?1, vector = ?2 WHERE id = ?3")?;
+    for (id, texts, model, vector) in found {
+        let [context, text, its_context, its_text] = texts.map(|text| without_numbers(&text));
+        if context == its_context && text == its_text {
+            let (parts, _) = vector.as_chunks::<4>();
+            let parts: Vec<f32> = parts.iter().map(|part| f32::from_le_bytes(*part)).collect();
+            save.execute(params![model, stored(&parts), id])?;
+        }
+    }
+    Ok(())
+}
+
+/// The Python app gives a replaced name a number: "Medestudent 3".
+fn without_numbers(text: &str) -> String {
+    const LABELS: [&str; 3] = ["student", "Coach", "Gildemeester"];
+    let mut short = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(digit) = rest.find(|letter: char| letter.is_ascii_digit()) {
+        let (before, number) = rest.split_at(digit);
+        let end = number.find(|letter: char| !letter.is_ascii_digit());
+        let (number, after) = number.split_at(end.unwrap_or(number.len()));
+        let label = before.strip_suffix(' ');
+        let label = label.filter(|before| LABELS.iter().any(|label| before.ends_with(label)));
+        short.push_str(label.unwrap_or(before));
+        if label.is_none() {
+            short.push_str(number);
+        }
+        rest = after;
+    }
+    short + rest
 }
 
 fn with_length_one(vector: &[f32]) -> impl Iterator<Item = f32> {

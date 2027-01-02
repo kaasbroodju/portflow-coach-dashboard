@@ -43,9 +43,9 @@ Alle begrippen uit [begrippen.md](../../docs/begrippen.md); er komen geen domein
   - *Acceptatie:* op NixOS werken de taken binnen `nix-shell`, zonder dat er iets anders geïnstalleerd is. Op Ubuntu noemt de `Makefile` de benodigde systeempakketten.
 - [x] **F3 – Tests zonder scherm.** Alle automatische tests draaien zonder beeldscherm, zonder internet en zonder echte gegevens.
   - *Acceptatie:* `make test` slaagt met `DISPLAY` en `WAYLAND_DISPLAY` leeg.
-- [ ] **F4 – Bestaande gegevens.** De Rust-app opent een database van de Python-app en brengt oudere versies bij, zonder gegevensverlies. Tijdens de overgang werkt hij op een **eigen kopie**: de database van de Python-app wordt alleen gelezen.
+- [x] **F4 – Bestaande gegevens.** De Rust-app opent een database van de Python-app en brengt oudere versies bij, zonder gegevensverlies. Beide apps gebruiken **hetzelfde bestand** (`data/dashboard.sqlite3`); de Rust-app wordt de vervanger. *(Gewijzigd op 2027-01-02 op verzoek van de gebruiker. Eerst werkte de Rust-app op een eigen kopie.)* Wat in die kopie (`data/rust/dashboard.sqlite3`) is gewijzigd, komt één keer in het gezamenlijke bestand, na een reservekopie van beide.
   - *Acceptatie:* elke database in `tests/old_databases/` is te openen en heeft daarna dezelfde tabellen, kolommen, indexen en triggers als een nieuwe database.
-  - *Acceptatie:* na gebruik van de Rust-app is het databasebestand van de Python-app byte voor byte gelijk.
+  - *Acceptatie:* gegeven wijzigingen in beide apps, dan staan na het starten van de Rust-app die van allebei in het gezamenlijke bestand, ook als beide een andere student met hetzelfde interne nummer hebben toegevoegd. Mislukt het samenvoegen, dan is er niets veranderd.
 - [ ] **F5 – Inloggen zoals nu.** Inloggen, verversen, de inlogbrowser die open blijft en een token plakken werken zoals in [spec 003](../003-portflow-verbinden/spec.md), [spec 045](../045-browserkeuze/spec.md) en [spec 074](../074-naar-portflow/spec.md), met Chrome, Edge en Firefox.
   - *Acceptatie:* alle toestanden en overgangen uit spec 003 zijn getest met een nagemaakte browser; de gebruiker controleert het echte inloggen per browser met de hand.
 - [ ] **F6 – Token beschermd.** De regels voor het token uit [architectuur.md](../../docs/architectuur.md#privacy) gelden onverkort.
@@ -82,7 +82,14 @@ Elke fase levert een bruikbaar programma op. Binnen een fase geldt de volgorde i
 | Later | 076, 079, 081 (sets van vaardigheden); 013 en 024 (E1), de Excel-import | – |
 | Vervalt | 086 (PWA) | – |
 
-Omdat de Rust-app op een kopie van de database werkt (F4), komen wijzigingen van de ene app niet in de andere.
+Beide apps werken op dezelfde database (F4), dus een wijziging in de ene app staat ook in de andere.
+
+Zo wordt de oude kopie samengevoegd (`rust/local-repository/src/merge.sql`):
+
+- studenten horen bij elkaar op hun Portflow-nummer, of anders op naam; gildes op code, projecten op nummer, personen op naam;
+- staat iets in beide, dan telt de Rust-versie, tenzij dat veld daar leeg is. Concepten, AI-overzichten, thema's en opgehaalde gegevens: de nieuwste telt;
+- wat alleen in één van beide is verwijderd of hernoemd, kan daarna weer of dubbel in de lijst staan;
+- resultaten van thema's en vectoren van de zoekindex uit de Python-app tellen mee zolang de tekst hetzelfde is. De inhoud van bewijsstukken haalt Rust één keer opnieuw uit Portflow.
 
 ### Vertaalde tests
 
@@ -147,7 +154,7 @@ De bestaande ontwerpen en [design-system.md](../../docs/design-system.md) blijve
 
 - **Bron:** dezelfde als nu: de Portflow API en de lokale database ([gegevensmodel.md](../../docs/gegevensmodel.md)).
 - **Verversen:** ongewijzigd ([architectuur.md](../../docs/architectuur.md#verversen)).
-- **Privacy:** ongewijzigd. De kopie van de database (F4) bevat dezelfde studentgegevens: hij staat buiten de repository, met rechten `600` en zonder token, dus de gebruiker logt in de Rust-app één keer opnieuw in.
+- **Privacy:** ongewijzigd. Het gezamenlijke bestand (F4) houdt rechten `600`; de twee reservekopieën bevatten geen token en geen sleutel van Claude.
 
 ## Technische eisen
 
@@ -283,3 +290,4 @@ Beantwoord op 2026-12-31: vaste tien vaardigheden, eerst samenvoegen met upstrea
 - 2027-01-02 – Claude vervalt in de Rust-versie (open vraag 4); een overzicht dat Claude eerder maakte, blijft leesbaar. Fase 4 is hiermee klaar
 - 2027-01-02 – eerste ronde van de UX-review gebouwd; de Rust-versie wijkt daarmee bewust af van de Python-app ([spec 087](../087-ux-review/spec.md), R1–R6)
 - 2027-01-02 – het venster heeft het logo van het dashboard: op Linux met X11 vanzelf, op Wayland na `make shortcut` (zet het dashboard met logo in het menu van de gebruiker). Op Windows en macOS komt het logo met de installatie (020, fase 6). De pijl bij Verversen draait weer tijdens een ronde (047, F7)
+- 2027-01-02 – één database voor beide apps (F4, besluit gebruiker). Getest met verzonnen gegevens; daarna openden beide Python-versies (`main` en `feature/agentic`) het samengevoegde bestand zonder fouten

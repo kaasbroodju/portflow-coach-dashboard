@@ -10,6 +10,8 @@ use crate::hidden_names::Hiding;
 use crate::upgrade;
 
 pub(crate) const TOKEN_KEY: &str = "portflow_token";
+/// Of the Python app.
+const CLAUDE_KEY: &str = "ai_claude_api_key";
 
 /// The database of the dashboard. It holds student data and the Portflow token, so only the user
 /// may read the file.
@@ -35,7 +37,7 @@ impl Database {
         })
     }
 
-    /// Copies a database without its token. The original is only read, and an existing file at
+    /// Copies a database without its secrets. The original is only read, and an existing file at
     /// `target` is never replaced.
     pub fn copy(original: &Path, target: &Path) -> Result<(), StoreError> {
         let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
@@ -96,7 +98,9 @@ fn copy_into(source: &Connection, target: &Path) -> Result<(), StoreError> {
     let copy = Connection::open(target)?;
     // Without this the token stays in the file, in a part that is no longer used.
     copy.pragma_update(None, "secure_delete", true)?;
-    copy.execute("DELETE FROM settings WHERE key = ?1", params![TOKEN_KEY])?;
+    for secret in [TOKEN_KEY, CLAUDE_KEY] {
+        copy.execute("DELETE FROM settings WHERE key = ?1", params![secret])?;
+    }
     Ok(())
 }
 
