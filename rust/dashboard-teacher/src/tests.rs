@@ -675,7 +675,7 @@ fn the_semester_period_decides_what_counts(cx: &mut TestAppContext) {
         click(cx, "Periode opslaan");
     };
     let own = own_database(data.path());
-    fill(cx, "01-02-2021", "01-09-2020");
+    fill(cx, "1-2-2021", "1-9-2020");
     assert!(cx.debug_bounds("period-problem").is_some());
     assert_eq!(Period::saved(&own), None);
     fill(cx, "01-09-2020", "31-01-2021");
@@ -988,11 +988,11 @@ fn edits_and_hides_a_student(cx: &mut TestAppContext) {
     click(cx, "open Sem Bakker");
     click(cx, "coach");
     click(cx, "Gerrit Gildemeester");
-    click(cx, "startdatum, zoals 01-09-2026");
+    click(cx, "startdatum, zoals 1-9-2026");
     cx.simulate_input("31-02-2026");
     click(cx, "Opslaan");
     assert!(cx.debug_bounds("problem").is_some());
-    click(cx, "startdatum, zoals 01-09-2026");
+    click(cx, "startdatum, zoals 1-9-2026");
     cx.simulate_keystrokes("secondary-a backspace");
     cx.simulate_input("02-02-2026");
     click(cx, "Opslaan");
@@ -1577,6 +1577,8 @@ fn the_page_of_a_student(cx: &mut TestAppContext) {
         assert!(is_there(cx, shown), "{shown}");
     }
     assert!(!is_there(cx, "telt niet mee"));
+    let top = |cx: &mut VisualTestContext, shown| cx.debug_bounds(shown).unwrap().top();
+    assert!(top(cx, "Openstaande evaluaties · 2") < top(cx, "niveau OC"));
     click(cx, "terug");
     assert!(is_there(cx, "naam Sem de Wit"));
     click(cx, "naam Sem de Wit");
@@ -1601,10 +1603,22 @@ fn the_self_assessment_has_its_own_line(cx: &mut TestAppContext) {
         ]
     });
     fetched(&database, sem, evaluations.collect());
+    let choices = [("coach".to_string(), true)].into();
+    database
+        .save_column_choices(StudentTable::Overview, &choices)
+        .unwrap();
     let (_, cx) = open(data.path(), false, cx);
     heighten(cx);
     click(cx, "naam Sem de Wit");
     assert!(is_there(cx, "assessment PL 2 → 1"));
+    // Below its own skill, also with a column after the skills.
+    assert!(is_there(cx, "kolomkop Coach"));
+    for skill in &LEF {
+        let level = format!("niveau {}", skill.code).leak();
+        let given = format!("assessment {} 2 → 1", skill.code).leak();
+        let [level, given] = [level, given].map(|shown| cx.debug_bounds(shown).unwrap().center().x);
+        assert!((level - given).abs() < px(1.), "{}", skill.code);
+    }
     assert!(is_there(cx, "Nog geen evaluaties in deze semesterperiode."));
 }
 
@@ -2198,6 +2212,8 @@ fn the_feedback_requests_are_in_the_menu_unless_turned_off(cx: &mut TestAppConte
             "feedbackverzoek Pitch",
             "ook aan Joost Visser (beantwoord) · 1 reactie",
             "ook aan Joost Visser (open)",
+            "gisteren",
+            "2 dagen geleden",
         ],
     );
     assert!(!is_there(cx, "feedbackverzoek Klaar"), "folded at first");

@@ -12,7 +12,7 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::evidence::role_of;
-use crate::requests::waiting_text;
+use crate::requests::days_ago;
 use crate::review::escaped;
 use crate::{
     EvidenceComment, Fetched, FoundComment, Message, PortflowEvidence, ReviewError, Roles,
@@ -231,8 +231,29 @@ pub struct FeedbackLine {
 }
 
 impl FeedbackLine {
-    pub fn waiting(&self, today: Date) -> String {
-        waiting_text(self.asked, today)
+    /// What counts in the list: how long until the date that the student wishes, and without one
+    /// how long ago it was asked. The date does not matter any more once it is completed.
+    pub fn when(&self, is_completed: bool, today: Date) -> String {
+        match (self.due.filter(|_| !is_completed), self.asked) {
+            (Some(due), _) => match (due - today).get_days() {
+                ..=-2 => format!("{} dagen over de datum", (today - due).get_days()),
+                -1 => "1 dag over de datum".into(),
+                0 => "uiterlijk vandaag".into(),
+                1 => "nog 1 dag".into(),
+                days => format!("nog {days} dagen"),
+            },
+            (None, Some(asked)) => days_ago(asked, today),
+            (None, None) => String::new(),
+        }
+    }
+
+    /// The exact days, for the tooltip.
+    pub fn days(&self) -> Vec<String> {
+        let asked = self.asked.map(|day| ("Gevraagd op", day));
+        let due = self.due.map(|day| ("Graag vóór", day));
+        let days = asked.into_iter().chain(due);
+        days.map(|(what, day)| format!("{what} {}", date_text(day)))
+            .collect()
     }
 
     /// "ook aan J. Jansen (beantwoord) · 1 reactie"

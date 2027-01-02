@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::{Overview, Person, StudentRow};
+use super::{Grouping, Overview, Person, StudentRow};
 use crate::layout::move_one;
 use crate::{CustomColumn, Direction};
 
@@ -93,11 +93,9 @@ impl Column {
     }
 
     /// Whether it shows as long as the user did not choose, if it is filled for someone.
+    /// Semester and Role are beside the name already (spec 087).
     fn is_standard(self) -> bool {
-        matches!(
-            self,
-            Self::Guild | Self::Squad | Self::Semester | Self::Role | Self::GuildMaster
-        )
+        matches!(self, Self::Guild | Self::Squad | Self::GuildMaster)
     }
 }
 
@@ -216,6 +214,23 @@ impl Overview {
                     .copied()
                     .unwrap_or_else(standard)
         });
+        columns
+    }
+
+    /// The same for a table in groups: the project is in the header of its group, so it has no
+    /// column unless the user chose one (spec 087).
+    pub fn columns_in_groups(
+        &self,
+        table: StudentTable,
+        choices: &HashMap<String, bool>,
+        order: &[String],
+        grouping: Grouping,
+    ) -> Vec<Column> {
+        let mut columns = self.columns(table, choices, order);
+        if grouping == Grouping::Squad && table != StudentTable::List {
+            let is_chosen = choices.contains_key(&Column::Squad.key(table));
+            columns.retain(|column| *column != Column::Squad || is_chosen);
+        }
         columns
     }
 

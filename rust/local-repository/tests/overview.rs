@@ -88,15 +88,7 @@ fn students_with_everything_about_them() {
         .filter(|column| *column != Column::Levels)
         .map(|column| bram.text(column).unwrap_or_default())
         .collect();
-    let expected = [
-        "groen",
-        "Let op",
-        "FE, UX",
-        "Zorg - Horizon (04)",
-        "3",
-        "SM",
-        "Gerrit",
-    ];
+    let expected = ["groen", "Let op", "FE, UX", "Zorg - Horizon (04)", "Gerrit"];
     assert_eq!(shown, expected);
     assert_eq!(bram.text(Column::Coach).as_deref(), Some("Marieke"));
     assert_eq!(overview.students[0].text(Column::Guild), None);

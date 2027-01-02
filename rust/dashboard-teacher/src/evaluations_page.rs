@@ -177,7 +177,8 @@ impl EvaluationsPage {
         }
     }
 
-    /// The period, and the choice "wie" as long as a part uses it (spec 065, F4).
+    /// The period, and the choice "wie" as long as a part uses it (spec 065, F4). Above the first
+    /// part that they are about.
     fn bar(&self, cx: &mut Context<Self>) -> Div {
         let uses_who = self.layout.uses_who();
         let (period, who) = self.table.update(cx, |table, cx| {
@@ -240,10 +241,16 @@ impl Render for EvaluationsPage {
             let place = SettingsPlace::Evaluations;
             vec![table.update(cx, |_, cx| all_off("onderdelen", title, place, cx))]
         } else {
-            let parts = shown.into_iter();
-            let parts = parts.filter_map(|part| self.part(part, cx));
-            let parts: Vec<Div> = parts.collect();
-            [self.bar(cx)].into_iter().chain(parts).collect()
+            // What waits for the user does not depend on the period or on "wie".
+            let first = shown.iter().position(|part| *part != PagePart::ToReview);
+            let mut parts = Vec::new();
+            for (place, part) in shown.into_iter().enumerate() {
+                if first == Some(place) {
+                    parts.push(self.bar(cx));
+                }
+                parts.extend(self.part(part, cx));
+            }
+            parts
         };
         div()
             .id("evaluations")

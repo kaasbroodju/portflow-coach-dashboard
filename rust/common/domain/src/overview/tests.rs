@@ -389,7 +389,6 @@ fn an_empty_column_shows_only_when_the_user_wants_it() {
         Column::Custom(3),
         Column::Guild,
         Column::Squad,
-        Column::Semester,
         Column::GuildMaster,
     ];
     assert_eq!(
@@ -397,6 +396,7 @@ fn an_empty_column_shows_only_when_the_user_wants_it() {
         standard
     );
     let choices = HashMap::from([
+        ("semester".to_string(), true),
         ("role".to_string(), true),
         ("coach".to_string(), true),
         ("guild".to_string(), false),
@@ -419,6 +419,25 @@ fn an_empty_column_shows_only_when_the_user_wants_it() {
         overview.columns(StudentTable::Overview, &none, &[]),
         [Column::Levels, Column::Custom(3)]
     );
+}
+
+/// Spec 087.
+#[test]
+fn the_project_has_no_column_when_it_is_the_header_of_the_group() {
+    let overview = overview();
+    let has_project = |table, choices: &HashMap<String, bool>, grouping| {
+        let columns = overview.columns_in_groups(table, choices, &[], grouping);
+        columns.contains(&Column::Squad) || columns.contains(&Column::SquadFull)
+    };
+    let none = HashMap::new();
+    let table = StudentTable::Overview;
+    assert!(!has_project(table, &none, Grouping::Squad));
+    assert!(has_project(table, &none, Grouping::None));
+    assert!(has_project(table, &none, Grouping::Semester));
+    let chosen = HashMap::from([("squad".to_string(), true)]);
+    assert!(has_project(table, &chosen, Grouping::Squad));
+    // There the project is changed in its cell.
+    assert!(has_project(StudentTable::List, &none, Grouping::Squad));
 }
 
 /// Translated from tests/test_table_columns.py (specs 068 and 082).

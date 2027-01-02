@@ -12,13 +12,16 @@ use gpui::{
     Context, Deferred, Div, Entity, EventEmitter, FontWeight, SharedString, Stateful, Task, Window,
     div, px,
 };
-use login::Connection;
+use login::{Connection, Status};
 use sync::{EvidenceReader, Fetcher, ReviewSender, Scope, SendResult, Sent};
 use ui::{Emphasis, button, checkbox, theme, tooltip};
 
 use crate::assessment_form::AssessmentForm;
 use crate::evaluation_parts::skill_code;
 use crate::parts::{muted, question_window};
+
+pub const NOT_CONNECTED: &str =
+    "Er is geen verbinding met Portflow. Log eerst in met de knop rechtsboven.";
 
 /// The database changed: the page has to load again.
 pub struct ReviewSent;
@@ -314,12 +317,14 @@ impl ReviewSending {
 
     fn canvas_link(&self) -> Stateful<Div> {
         let address = self.parts.connection.canvas_url();
+        let place = "Portflow opent op je portfolio; de evaluatie vind je onder Interacties.";
         button("Open in Portflow (via Canvas)", Emphasis::Plain)
+            .tooltip(tooltip([place]))
             .on_click(move |_, _, cx| cx.open_url(&address))
     }
 
-    fn actions(&self, is_connected: bool, cx: &Context<Self>) -> Div {
-        let is_free = is_connected && self.busy.is_none();
+    fn actions(&self, status: &Status, cx: &Context<Self>) -> Div {
+        let is_free = status.valid_until.is_some() && self.busy.is_none();
         let actions = Action::ALL.map(|action| {
             let shown = button(action.label(), action.emphasis())
                 .when(self.question.is_none(), |shown| {
@@ -331,7 +336,11 @@ impl ReviewSending {
             shown.on_click(cx.listener(move |this, _, _, cx| this.ask(action, cx)))
         });
         let open = if self.parts.connection.keep_open() {
-            let open = button("Open in Portflow", Emphasis::Plain);
+            let about = format!(
+                "Toont de evaluatie in het {}-venster, zonder iets te versturen.",
+                status.browser
+            );
+            let open = button("Open in Portflow", Emphasis::Plain).tooltip(tooltip([about]));
             if is_free {
                 open.on_click(cx.listener(|this, _, _, cx| this.open_review(cx)))
             } else {
@@ -559,17 +568,7 @@ impl Render for ReviewSending {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let status = self.parts.connection.status();
         let is_connected = status.valid_until.is_some();
-        let hint = if !is_connected {
-            "Er is geen verbinding met Portflow; log eerst in via Portflow verbinden.".to_string()
-        } else if self.parts.connection.keep_open() {
-            let browser = status.browser;
-            format!(
-                "Open in Portflow toont de evaluatie in het {browser}-venster, zonder iets te \
-                 versturen."
-            )
-        } else {
-            "Portflow opent op je portfolio; de evaluatie vind je onder Interacties.".into()
-        };
+        let problem = (!is_connected).then(|| muted(NOT_CONNECTED).text_size(px(13.)));
         let moment = match (&self.request.submitted, &self.request.sent) {
             (Some(at), _) => Some(format!("Ingediend in Portflow op: {at}")),
             (None, Some(at)) => Some(format!("Verstuurd naar Portflow op: {at}")),
@@ -600,8 +599,8 @@ impl Render for ReviewSending {
             .pt(px(16.))
             .border_t_1()
             .border_color(theme::border())
-            .child(self.actions(is_connected, cx))
-            .child(muted(hint).text_size(px(13.)))
+            .child(self.actions(&status, cx))
+            .children(problem)
             .children(busy)
             .children(report)
             .children(self.report.has_link.then(|| self.canvas_link()))

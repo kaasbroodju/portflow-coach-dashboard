@@ -68,25 +68,26 @@ pub struct RequestLine {
     moment: String,
 }
 
-/// "vandaag", "1 dag", "5 dagen"; empty when it is not known.
-pub(crate) fn waiting_text(since: Option<Date>, today: Date) -> String {
-    match since.map(|day| (today - day).get_days()) {
-        None => String::new(),
-        Some(..=0) => "vandaag".into(),
-        Some(1) => "1 dag".into(),
-        Some(days) => format!("{days} dagen"),
+/// "vandaag", "gisteren", "5 dagen geleden".
+pub fn days_ago(day: Date, today: Date) -> String {
+    match (today - day).get_days() {
+        ..=0 => "vandaag".into(),
+        1 => "gisteren".into(),
+        days => format!("{days} dagen geleden"),
     }
 }
 
 impl RequestLine {
-    /// "vandaag", "1 dag", "5 dagen"; empty when it is not known.
+    /// How long ago it was handed in; empty when it is not known.
     pub fn waiting(&self, today: Date) -> String {
-        waiting_text(self.submitted, today)
+        let submitted = self.submitted;
+        submitted.map_or_else(String::new, |day| days_ago(day, today))
     }
 
-    pub fn submitted_text(&self) -> String {
-        let day = self.submitted.map(date_text);
-        day.map_or_else(String::new, |day| format!("ingediend {day}"))
+    /// The exact day, for the tooltip.
+    pub fn submitted_text(&self) -> Option<String> {
+        let day = date_text(self.submitted?);
+        Some(format!("Ingediend op {day}"))
     }
 
     /// The one that waits longest first, and those without a date last.

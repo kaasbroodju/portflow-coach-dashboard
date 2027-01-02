@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use domain::{
-    LaidOutPage, OverviewStore, Period, SettingsItem, StoreError, use_feedback_requests,
+    LaidOutPage, OverviewStore, Period, SettingsItem, StoreError, date_text, use_feedback_requests,
     uses_feedback_requests,
 };
 use gpui::prelude::*;
@@ -12,7 +12,6 @@ use gpui::{
     Context, Div, Entity, EventEmitter, FontWeight, Pixels, Point, ScrollHandle, SharedString,
     Window, div, px,
 };
-use jiff::civil::Date;
 use login::{Browser, Connection};
 use sync::{AutoRefresh, INTERVALS};
 use ui::{Emphasis, Select, TextField, button, checkbox, theme};
@@ -129,10 +128,10 @@ impl SettingsPage {
         cx: &mut Context<Self>,
     ) -> Self {
         let period = current_period(&*store);
-        let field = |date: Date, name: &'static str, cx: &mut Context<Self>| {
+        let field = |date: jiff::civil::Date, name: &'static str, cx: &mut Context<Self>| {
             cx.new(|cx| {
                 let mut field = TextField::new(name, cx);
-                field.set_text(shown(date), cx);
+                field.set_text(date_text(date), cx);
                 field
             })
         };
@@ -513,11 +512,6 @@ impl SettingsPage {
                 ))
             })
     }
-}
-
-/// "01-09-2026"
-fn shown(date: Date) -> String {
-    date.strftime("%d-%m-%Y").to_string()
 }
 
 fn muted(text: impl Into<SharedString>) -> Div {

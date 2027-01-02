@@ -90,3 +90,4 @@ WEERGAVE
 - 2026-12-08 – spec aangemaakt op verzoek van de gebruiker, als aanvulling bij het overnemen van Morris' specs 055–057 en 059. Status uitgewerkt
 - 2026-12-08 – gebouwd (nog niet in de spec afgevinkt); daarna op verzoek van de gebruiker [spec 066](../066-overzicht-indelen/spec.md) toegevoegd: de beeswarm staat standaard uit en zijn keuze staat ook in de sectie Overzicht (F2)
 - 2026-12-08 – gebouwd; door de gebruiker bekeken en op klaar gezet. Status klaar
+- 2027-01-02 – aangepast door [spec 087](../087-ux-review/spec.md), R3 (Rust-versie): "Te beoordelen door mij" staat standaard vooraan (F3); de periode en de keuzelijst "wie" staan boven het eerste onderdeel waarvoor ze gelden (F4)

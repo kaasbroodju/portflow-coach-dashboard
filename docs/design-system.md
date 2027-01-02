@@ -205,7 +205,7 @@ Herbruikbare onderdelen uit de ontwerpen:
 - **Gilde met bolletje**: een rondje in de kleur van het gilde (de LEF-kleuren uit [gildes-openict.md](gildes-openict.md)) met de code in gewone tekst; bij aanwijzen de naam van het gilde. Bewust geen gekleurd vlak, zodat het niet lijkt op een niveaulabel of op de paarse `?`. Op Overzicht, Evaluaties, de studentpagina, Gildemeesters en in de Studentenlijst bij een student met meer gildes (macro `_guild_badge.html`, [spec 048](../features/048-gildekleuren-lef/spec.md)). Op de kaarten van Gildes staat de code in een gekleurd vlak, in wit of donker, wat het best leesbaar is
 - **Studentrij** (één regel): avatar met initialen, naam, semester, profiel, tien niveaulabels (plus eigen kolommen), pijl naar detail. Op Overzicht compact en zonder avatar (die herhaalde alleen de naam): een rij is ongeveer 34 px hoog, met 4 px ruimte boven en onder de cellen, niveaulabels van ongeveer 22 px en icoonknoppen van 24 px ([spec 001](../features/001-studentenoverzicht/spec.md), F2). De compacte tabel op Evaluaties en de studentpagina is nog dichter (geen avatar).
 - **Groepskop** in een tabel: gekleurde streep, naam, aantal studenten
-- **Evaluatie-item**: avatar, naam, type, inleverdatum, deadline-indicatie
+- **Evaluatie-item**: avatar, naam, type, en één tijd ("32 dagen geleden", of "nog 6 dagen" bij een voorgestelde datum), met de datums in de tooltip ([spec 087](../features/087-ux-review/spec.md), R2)
 - **Zoekveld** met sneltoets (⌘K)
 - **Avatar-stapel**: overlappende avatars met initialen
 - **Weekgrafiek**: gestapelde staven per week (behaald / ingediend)
@@ -217,6 +217,7 @@ Herbruikbare onderdelen uit de ontwerpen:
 ## Taal en toon
 
 - Interface in het Nederlands.
+- Een datum is "1-9-2026", zonder voorloopnullen. Elk feit staat op één plek; een tooltip herhaalt niet wat er al staat ([spec 087](../features/087-ux-review/spec.md)).
 - Ontwikkelingsgericht formuleren ("nog te ontwikkelen"), niet beoordelend ("onvoldoende").
 - Gebruik voor vaardigheden en beroepsrollen de codes en namen uit [begrippen](begrippen.md).
 

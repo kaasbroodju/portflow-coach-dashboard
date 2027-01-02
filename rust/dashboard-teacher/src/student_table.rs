@@ -296,12 +296,13 @@ impl TableView {
         let Some(overview) = &self.overview else {
             return;
         };
-        self.columns = overview.columns(self.table, &self.column_choices, &self.column_order);
         let places = overview.students.iter().enumerate();
         let places: HashMap<i64, usize> = places.map(|(place, row)| (row.id, place)).collect();
         let shown = overview.shown(&self.filters, &self.searched);
         let grouping = self.filters.grouping;
         let grouping = grouping.unwrap_or_else(|| overview.standard_grouping());
+        let (choices, order) = (&self.column_choices, &self.column_order);
+        self.columns = overview.columns_in_groups(self.table, choices, order, grouping);
         if self.table != StudentTable::List {
             let chosen = match self.table {
                 StudentTable::Evaluations => overview.shown(

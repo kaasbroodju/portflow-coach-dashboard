@@ -43,8 +43,9 @@ fn a_request_to_the_user() {
     assert_eq!(line.student_name, "Lotte Bakker");
     assert_eq!(line.title, "OC & KO 1ste evaluatie");
     assert_eq!(codes(line), ["OC", "KO"]);
-    assert_eq!(line.waiting(TODAY), "5 dagen");
-    assert_eq!(line.submitted_text(), "ingediend 6-10-2026");
+    assert_eq!(line.waiting(TODAY), "5 dagen geleden");
+    let submitted = line.submitted_text();
+    assert_eq!(submitted.as_deref(), Some("Ingediend op 6-10-2026"));
     assert_eq!(line.no_skills, None);
 }
 
@@ -83,7 +84,7 @@ fn how_long_it_waits() {
         line.waiting(TODAY)
     };
     assert_eq!(waiting("11"), "vandaag");
-    assert_eq!(waiting("10"), "1 dag");
+    assert_eq!(waiting("10"), "gisteren");
 }
 
 #[test]
@@ -188,7 +189,7 @@ fn what_waits_for_a_colleague() {
             (8, vec!["KO", "PL"], "bij Ruben de Haan")
         ]
     );
-    assert_eq!(lines[1].waiting(TODAY), "5 dagen");
+    assert_eq!(lines[1].waiting(TODAY), "5 dagen geleden");
     assert_eq!(lines[1].title, "Evaluatieverzoek");
 }
 

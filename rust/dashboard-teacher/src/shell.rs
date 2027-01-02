@@ -822,13 +822,10 @@ impl Shell {
 
     fn portflow_button(&self, width: gpui::Pixels) -> Popover {
         let status = &self.status;
-        let mut hint = format!("Portflow: {}", status.label);
-        if !status.sub.is_empty() {
-            hint += &format!(", {}", status.sub);
-        }
-        if status.state == State::LoggingIn {
-            hint += &format!(". Zie je het venster niet? Kijk in {TASKBAR}.");
-        }
+        let hint = (status.state == State::LoggingIn).then(|| {
+            let window = &status.sub;
+            format!("{window}. Zie je het venster niet? Kijk in {TASKBAR}.")
+        });
         let dot = div()
             .size(px(10.))
             .flex_none()
@@ -837,7 +834,7 @@ impl Shell {
         let button = top_button("Portflow", width)
             .child(dot)
             .child(two_lines(status.label, status.sub.clone(), true))
-            .tooltip(tooltip([hint]));
+            .when_some(hint, |button, hint| button.tooltip(tooltip([hint])));
         let panel = self.panel.clone();
         Popover::new("portflow", button, move |_, _, _| panel).right_aligned()
     }

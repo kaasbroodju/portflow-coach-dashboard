@@ -337,7 +337,7 @@ impl ChoiceListsPage {
                 this.deleting = None;
                 cx.notify();
             }));
-        let delete = button("Definitief verwijderen", Emphasis::Primary).on_click(cx.listener(
+        let delete = button("Definitief verwijderen", Emphasis::Caution).on_click(cx.listener(
             move |this, _, _, cx| {
                 let deleted = this.store.delete_choice(id);
                 this.changed(kind, deleted, cx);

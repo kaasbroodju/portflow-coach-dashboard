@@ -7,7 +7,7 @@ use gpui::prelude::*;
 use gpui::{
     App, Context, Div, FontWeight, SharedString, Stateful, Task, Window, div, ease_in_out, px,
 };
-use ui::{Icon, icon, theme, tooltip};
+use ui::{Icon, icon, theme};
 
 use crate::overview_page::SidebarWidth;
 use crate::parts::counted;
@@ -250,11 +250,8 @@ impl Shell {
         let feedback = feedback.is_on().then(|| {
             let item = self.page_item(Page::Feedback, cx);
             item.when(count > 0, |item| {
-                let verb = if count == 1 { "wacht" } else { "wachten" };
                 let requests = counted(count, "feedbackverzoek", "feedbackverzoeken");
-                let hint = format!("{requests} {verb} op jouw antwoord");
                 item.child(sidebar.counter(count).debug_selector(|| requests))
-                    .tooltip(tooltip([hint]))
             })
         });
         let settings = SettingsItem::load(&*self.store)

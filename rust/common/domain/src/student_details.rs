@@ -115,9 +115,7 @@ impl StudentChoices {
         let day = |text: &str, which: &str| match text.trim() {
             "" => Ok(None),
             text => typed_day(text).map(Some).ok_or_else(|| {
-                format!(
-                    "Vul een geldige {which} in, bijvoorbeeld 01-09-2026, of laat het veld leeg."
-                )
+                format!("Vul een geldige {which} in, bijvoorbeeld 1-9-2026, of laat het veld leeg.")
             }),
         };
         let (start, end) = (day(start, "startdatum")?, day(end, "einddatum")?);

@@ -25,6 +25,9 @@ use crate::parts::{Loading, OpenStudent, card, heading, muted, problem_line};
 use crate::review_sending::{ReviewSending, ReviewSent, SendParts};
 use crate::student_page::fetch_evidence;
 
+/// The name of a tab is cut off when it has more letters than about this.
+const WHOLE_TAB: usize = 24;
+
 /// Opens the page of this request.
 pub struct OpenEvaluation(pub i64);
 
@@ -281,7 +284,9 @@ impl EvaluationPage {
                     }
                 })
                 .child(div().truncate().child(name.clone()))
-                .tooltip(tooltip([name]))
+                .when(name.chars().count() > WHOLE_TAB, |tab| {
+                    tab.tooltip(tooltip([name]))
+                })
                 .on_click(cx.listener(move |this, _, _, cx| this.open_tab(tab, cx)))
         };
         let evidence = request.mentions.iter();

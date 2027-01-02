@@ -13,11 +13,11 @@ use gpui::{
 };
 use login::Connection;
 use sync::FeedbackDesk;
-use ui::{Emphasis, TextField, button, rich_text, theme};
+use ui::{Emphasis, TextField, button, rich_text, theme, tooltip};
 
 use crate::evaluation_parts::skill_code;
 use crate::parts::{heading, muted, problem_line, question_window};
-use crate::review_sending::warning;
+use crate::review_sending::{NOT_CONNECTED, warning};
 
 /// After the last change.
 const SAVE_AFTER: Duration = Duration::from_millis(600);
@@ -302,15 +302,7 @@ impl AnswerForm {
     fn actions(&self, cx: &Context<Self>) -> Div {
         let status = self.parts.connection.status();
         let is_connected = status.valid_until.is_some();
-        let role = self.request.role.text();
-        let hint = if is_connected {
-            format!(
-                "Je antwoordt als {role}. Portflow opent op je portfolio; de vraag vind je onder \
-                 Feedbackverzoeken."
-            )
-        } else {
-            "Er is geen verbinding met Portflow; log eerst in via Portflow verbinden.".into()
-        };
+        let problem = (!is_connected).then(|| muted(NOT_CONNECTED).text_size(px(13.)));
         let is_free = is_connected && self.busy.is_none();
         let action = |label, emphasis, action, can_do: bool| {
             let shown = button(label, emphasis);
@@ -324,10 +316,12 @@ impl AnswerForm {
         let send = "Versturen naar Portflow…";
         let complete = "Afronden zonder antwoord…";
         let address = self.parts.connection.canvas_url();
+        let place = "Portflow opent op je portfolio; de vraag vind je onder Feedbackverzoeken.";
         let open = button("Open in Portflow (via Canvas)", Emphasis::Plain)
+            .tooltip(tooltip([place]))
             .on_click(move |_, _, cx| cx.open_url(&address));
         let busy = self.busy.as_ref().map(|_| muted("Bezig…"));
-        let problem = self.sending_problem.clone().map(|problem| {
+        let failed = self.sending_problem.clone().map(|problem| {
             let shown = div().debug_selector(|| "niet gelukt".into());
             shown.text_color(theme::accent()).child(problem)
         });
@@ -342,9 +336,9 @@ impl AnswerForm {
             .child(action(send, Emphasis::Primary, Action::Send, can_send))
             .child(action(complete, Emphasis::Plain, Action::Complete, is_free))
             .child(open)
-            .child(muted(hint).text_size(px(13.)))
-            .children(busy)
             .children(problem)
+            .children(busy)
+            .children(failed)
     }
 
     /// Exactly what the student gets (F7), or that the student gets nothing (F8).
@@ -455,8 +449,6 @@ impl Render for AnswerForm {
         if self.request.is_completed {
             return shown;
         }
-        let hint = "Een concept op deze laptop. Pas met Versturen gaat het naar Portflow; de \
-                    student ziet het dan meteen.";
         let goals = self.request.goals.iter().enumerate();
         let goals = goals.map(|(place, goal)| self.goal(place, goal, cx));
         let status = self.status.map(|status| {
@@ -468,11 +460,7 @@ impl Render for AnswerForm {
             .question
             .map(|action| self.question(action, window, cx));
         shown
-            .child(
-                div()
-                    .child(heading("Jouw antwoord"))
-                    .child(muted(hint).text_size(px(13.))),
-            )
+            .child(heading("Jouw antwoord"))
             .children(self.field(GENERAL.into(), cx))
             .children(goals)
             .children(self.problem.clone().map(problem_line))

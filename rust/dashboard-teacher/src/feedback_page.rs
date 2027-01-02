@@ -3,15 +3,15 @@
 
 use std::sync::Arc;
 
-use domain::{
-    FeedbackLine, FeedbackStore, LEF, RECENT_DAYS, StoreError, date_text, uses_feedback_requests,
-};
+use domain::{FeedbackLine, FeedbackStore, LEF, RECENT_DAYS, StoreError, uses_feedback_requests};
 use gpui::prelude::*;
-use gpui::{Context, Div, EventEmitter, ScrollHandle, SharedString, Stateful, Window, div, px};
+use gpui::{
+    Context, Div, EventEmitter, FontWeight, ScrollHandle, SharedString, Stateful, Window, div, px,
+};
 use jiff::tz::TimeZone;
 use ui::theme;
 
-use crate::evaluation_parts::{line_title, list_card, list_line, skill_code, today};
+use crate::evaluation_parts::{line_moment, line_title, list_card, list_line, skill_code, today};
 use crate::parts::{Loading, avatar, card, heading, muted, problem_line};
 
 /// Opens the page of this request.
@@ -135,17 +135,22 @@ impl FeedbackListPage {
         let below = self.shows_completed.then(|| {
             div()
                 .id("completed-lines")
-                .children(self.lines(lines, cx))
+                .children(self.lines(lines, true, cx))
                 .children(nothing)
         });
         card().flex_none().child(head).children(below)
     }
 
-    fn lines(&self, lines: &[FeedbackLine], cx: &Context<Self>) -> Vec<Stateful<Div>> {
+    fn lines(
+        &self,
+        lines: &[FeedbackLine],
+        is_completed: bool,
+        cx: &Context<Self>,
+    ) -> Vec<Stateful<Div>> {
         let lines = lines.iter().enumerate();
         let lines = lines.map(|(place, line)| {
             let id = line.id;
-            shown_line(place, line)
+            shown_line(place, line, is_completed)
                 .cursor_pointer()
                 .hover(|style| style.bg(theme::page()))
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(OpenFeedback(id))))
@@ -154,7 +159,7 @@ impl FeedbackListPage {
     }
 }
 
-fn shown_line(place: usize, line: &FeedbackLine) -> Stateful<Div> {
+fn shown_line(place: usize, line: &FeedbackLine, is_completed: bool) -> Stateful<Div> {
     let skills = line.skills.iter().enumerate();
     let skills = skills.map(|(place, skill)| skill_code(place, skill));
     let skills = div()
@@ -175,30 +180,20 @@ fn shown_line(place: usize, line: &FeedbackLine) -> Stateful<Div> {
         .text_size(px(13.))
         .text_color(theme::text_muted())
         .child(with);
-    let asked = line.asked.map(|day| format!("gevraagd {}", date_text(day)));
-    let due = line.due.map(|day| format!("graag vóór {}", date_text(day)));
-    let dates = div()
-        .w(px(150.))
-        .flex_none()
-        .text_size(px(13.))
-        .text_color(theme::text_muted())
-        .children(asked)
-        .children(due.map(|due| div().child(due)));
-    let waiting = div()
-        .w(px(70.))
-        .flex_none()
-        .flex()
-        .justify_end()
-        .font_weight(gpui::FontWeight::SEMIBOLD)
-        .child(line.waiting(today()));
+    let when = line_moment(line.when(is_completed, today()), line.days());
+    // The date that the student wishes stands out.
+    let when = if line.due.is_some() && !is_completed {
+        when.font_weight(FontWeight::SEMIBOLD)
+    } else {
+        when.text_color(theme::text_muted())
+    };
     let name = format!("{} · {}", line.name, line.on.text());
     list_line(place, format!("feedbackverzoek {}", line.name))
         .child(avatar(domain::initials(&line.student_name)))
         .child(line_title(line.student_name.clone(), None, name))
         .child(skills)
         .child(with)
-        .child(dates)
-        .child(waiting)
+        .child(when)
 }
 
 impl Render for FeedbackListPage {
@@ -208,15 +203,7 @@ impl Render for FeedbackListPage {
         } else {
             "De feedbackverzoeken aan jou verschijnen hier na \"Verversen\"."
         };
-        let about = "Studenten vroegen jou in Portflow om feedback. Je antwoord gaat pas naar \
-                     Portflow als jij op Versturen klikt.";
-        let about = muted(about)
-            .px(px(24.))
-            .py(px(14.))
-            .border_t_1()
-            .border_color(theme::border());
-        // In the card, so that the first card is at the same place on every page (spec 002, F24).
-        let open = list_card("Open", self.lines(&self.loaded.open, cx), nothing).child(about);
+        let open = list_card("Open", self.lines(&self.loaded.open, false, cx), nothing);
         div()
             .id("feedback")
             .size_full()

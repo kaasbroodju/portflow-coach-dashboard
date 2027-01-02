@@ -29,7 +29,6 @@ impl ManagementPage {
         };
         let is_squads = self.kind == ListKind::Squads && !cards.is_empty();
         let one_more = is_squads.then(|| {
-            let hint = muted("Maak een nieuwe groep voor studenten");
             card()
                 .id("one-more")
                 .debug_selector(|| "one-more".into())
@@ -45,7 +44,6 @@ impl ManagementPage {
                 .hover(|style| style.bg(theme::page()))
                 .child(heading("+"))
                 .child(heading("Project toevoegen"))
-                .child(hint)
                 .on_click(cx.listener(|this, _, _, cx| this.show(View::Adding, cx)))
         });
         let without_squad = (self.kind == ListKind::Squads).then(|| self.without_squad());
@@ -141,7 +139,6 @@ impl ManagementPage {
     /// Spec 012, F4.
     fn without_squad(&self) -> Div {
         let students = self.lists.in_squad(None);
-        let hint = "Studenten blijven hier zichtbaar nadat een project is verwijderd.";
         card()
             .debug_selector(|| "without-squad".into())
             .p(px(20.))
@@ -149,7 +146,7 @@ impl ManagementPage {
             .items_center()
             .gap(px(14.))
             .child(block("–", theme::initials()))
-            .child(div().child(heading("Zonder project")).child(muted(hint)))
+            .child(heading("Zonder project"))
             .children(avatars(&names(&students)))
             .child(div().flex_1())
             .child(
@@ -187,7 +184,7 @@ impl ManagementPage {
         let (title, consequence) = deletion(&self.lists, self.kind, id)?;
         let cancel = button("Annuleren", Emphasis::Plain)
             .on_click(cx.listener(|this, _, _, cx| this.show(View::Cards, cx)));
-        let delete = button("Definitief verwijderen", Emphasis::Primary)
+        let delete = button("Definitief verwijderen", Emphasis::Caution)
             .on_click(cx.listener(move |this, _, _, cx| this.delete(id, cx)));
         Some(confirmation(title, consequence, cancel, delete))
     }

@@ -45,7 +45,7 @@ fn long_date(day: Date) -> String {
     format!("{} {month} {}", day.day(), day.year())
 }
 
-/// A date as people type it: "01-09-2026".
+/// A date as people type it: "1-9-2026" or "01-09-2026".
 pub(crate) fn typed_day(text: &str) -> Option<Date> {
     let text = text.trim();
     let day = Date::strptime("%d-%m-%Y", text);
@@ -70,7 +70,7 @@ impl Period {
     /// From two dates that the user typed. The error is for them to read.
     pub fn from_text(start: &str, end: &str) -> Result<Self, &'static str> {
         let (Some(start), Some(end)) = (typed_day(start), typed_day(end)) else {
-            return Err("Vul een geldige begin- en einddatum in, bijvoorbeeld 01-09-2026.");
+            return Err("Vul een geldige begin- en einddatum in, bijvoorbeeld 1-9-2026.");
         };
         if start > end {
             return Err("De begindatum ligt na de einddatum. Pas een van de twee aan.");
@@ -155,6 +155,7 @@ mod tests {
         assert_eq!(period, Ok(PERIOD));
         assert_eq!(Period::from_text("2026-09-01", "2027-01-31"), Ok(PERIOD));
         assert!(Period::from_text("2027-02-01", "2026-09-01").is_err());
+        assert_eq!(Period::from_text("1-9-2026", "31-1-2027"), period);
         assert!(Period::from_text("31-02-2026", "2026-09-01").is_err());
         assert!(Period::from_text("", "").is_err());
     }

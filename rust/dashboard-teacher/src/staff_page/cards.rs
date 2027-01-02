@@ -153,7 +153,7 @@ impl StaffPage {
         let (title, consequence) = removal(member, self.role);
         let cancel = button("Annuleren", Emphasis::Plain)
             .on_click(cx.listener(|this, _, _, cx| this.show(View::Cards, cx)));
-        let remove = button("Definitief verwijderen", Emphasis::Primary).on_click(cx.listener(
+        let remove = button("Definitief verwijderen", Emphasis::Caution).on_click(cx.listener(
             move |this, _, _, cx| {
                 let removed = this.store.remove_role(id, this.role);
                 this.changed(removed, cx);

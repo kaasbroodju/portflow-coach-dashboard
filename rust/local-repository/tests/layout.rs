@@ -19,7 +19,7 @@ fn shown(database: &Database, page: LaidOutPage) -> Vec<PagePart> {
     PageLayout::load(database, page).shown()
 }
 
-const STANDARD: [PagePart; 3] = [PagePart::WeekChart, PagePart::Workload, PagePart::ToReview];
+const STANDARD: [PagePart; 3] = [PagePart::ToReview, PagePart::WeekChart, PagePart::Workload];
 
 #[test]
 fn the_parts_of_a_new_installation() {
@@ -66,7 +66,7 @@ fn moves_and_switches_parts() {
     let mut layout = PageLayout::load(&database, page);
     layout.move_part(PagePart::Workload, Direction::Up);
     layout.save(&database).unwrap();
-    let moved = [PagePart::Workload, PagePart::WeekChart, PagePart::ToReview];
+    let moved = [PagePart::ToReview, PagePart::Workload, PagePart::WeekChart];
     assert_eq!(shown(&database, page), moved);
 
     let mut layout = PageLayout::load(&database, page);
@@ -75,13 +75,13 @@ fn moves_and_switches_parts() {
     layout.move_part(PagePart::CompactTable, Direction::Up);
     layout.save(&database).unwrap();
     let layout = PageLayout::load(&database, page);
-    assert_eq!(layout.shown(), [PagePart::Workload, PagePart::ToReview]);
+    assert_eq!(layout.shown(), [PagePart::ToReview, PagePart::Workload]);
     assert!(!layout.uses_who());
-    assert_eq!(layout.summary(), "Werkvoorraad, te beoordelen door mij");
+    assert_eq!(layout.summary(), "Te beoordelen door mij, werkvoorraad");
     assert_eq!(
         layout.parts()[0],
         (PagePart::CompactTable, false),
-        "it was the first"
+        "above the one that was first"
     );
 }
 

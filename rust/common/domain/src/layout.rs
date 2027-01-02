@@ -62,11 +62,12 @@ impl LaidOutPage {
                 PagePart::WeekChart,
             ],
             Self::Evaluations => &[
+                // What waits for the user comes first (spec 087).
+                PagePart::ToReview,
                 PagePart::CompactTable,
                 PagePart::DetailedTable,
                 PagePart::WeekChart,
                 PagePart::Workload,
-                PagePart::ToReview,
                 PagePart::WithColleague,
             ],
         }

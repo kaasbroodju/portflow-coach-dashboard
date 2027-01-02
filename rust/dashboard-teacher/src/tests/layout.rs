@@ -120,6 +120,8 @@ fn the_page_with_evaluations_shows_its_parts(cx: &mut TestAppContext) {
             ],
         );
         assert!(!is_there(cx, "kaart Voortgang"), "off by itself");
+        let (to_me, who) = (top(cx, "Te beoordelen door mij · 2"), top(cx, "wie"));
+        assert!(to_me < who && who < top(cx, "kaart Evaluaties per week"));
     }
     show_parts(&database, "evaluations_parts", &["workload", "to_review"]);
     let (_, cx) = open(data.path(), false, cx);

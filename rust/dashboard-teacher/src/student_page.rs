@@ -4,9 +4,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use domain::{
-    AssessedRequest, Block, BlockKind, Category, Column, EvaluationStore, LEF, Overview, Period,
-    RequestLine, Selection, SelfAssessment, Skill, StoreError, StudentPage as Student, StudentRow,
-    StudentTable, Week, date_text, hidden_kinds, open_requests, toggle_kind, weeks,
+    AssessedRequest, Block, BlockKind, Category, Column, EvaluationStore, Grouping, LEF, Overview,
+    Period, RequestLine, Selection, SelfAssessment, Skill, StoreError, StudentPage as Student,
+    StudentRow, StudentTable, Week, date_text, days_ago, hidden_kinds, open_requests, toggle_kind,
+    weeks,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -20,8 +21,8 @@ use ui::{Emphasis, button, theme, tooltip};
 use crate::charts::{self, OnKind, kinds_legend, swatch_with, week_labels};
 use crate::evaluation_page::OpenEvaluation;
 use crate::evaluation_parts::{
-    category_name, level_cell, line_dates, line_skills, line_title, list_card, list_line,
-    skill_code, tag,
+    category_name, level_cell, line_moment, line_skills, line_title, line_waiting, list_card,
+    list_line, skill_code, tag, today,
 };
 use crate::evidence_timeline::{ShownEvidence, evidence_block};
 use crate::level_colours::LevelColours;
@@ -193,7 +194,9 @@ impl StudentPage {
             let overview = store.overview(&LEF, period)?;
             let table = StudentTable::Overview;
             let choices = store.column_choices(table);
-            let columns = overview.columns(table, &choices, &store.column_order());
+            // The project is in the line above the table, as it is above a group.
+            let order = store.column_order();
+            let columns = overview.columns_in_groups(table, &choices, &order, Grouping::Squad);
             let evidence = ShownEvidence::new(&store.evidence(id)?, page.period);
             Ok(Some((page, evidence, overview, columns)))
         });
@@ -315,10 +318,7 @@ impl StudentPage {
 /// What the overview has in its columns.
 fn facts(row: &StudentRow) -> String {
     let semester = row.semester.map(|semester| format!("Semester {semester}"));
-    let squad = row
-        .squad
-        .as_ref()
-        .map(|squad| squad.long_name().to_string());
+    let squad = row.text(Column::SquadFull);
     let role = row.squad_role.as_ref().map(|role| role.label().to_string());
     let guilds = row.guilds.iter().map(|member| member.guild.name.clone());
     let coach = row
@@ -396,11 +396,16 @@ impl StudentPage {
         cx: &Context<Self>,
     ) -> Div {
         // Below the skills, wherever they are (spec 068, F14).
-        let before = self.columns.iter();
-        let before = before.take_while(|column| **column != Column::Levels);
-        let before: Vec<Div> = before
-            .map(|column| column_cell(*column, StudentTable::Overview))
-            .collect();
+        let empty = |columns: &[Column]| -> Vec<Div> {
+            let columns = columns.iter();
+            columns
+                .map(|column| column_cell(*column, StudentTable::Overview))
+                .collect()
+        };
+        let mut columns = self.columns.split(|column| *column == Column::Levels);
+        let before = empty(columns.next().unwrap_or_default());
+        // Without these the levels would take their room, and not be below their own skill.
+        let after = empty(columns.next().unwrap_or_default());
         let label = tag("Assessment", theme::assessment());
         let Some(assessment) = assessment else {
             let empty = "Nog geen zelfassessment ingeleverd";
@@ -421,6 +426,8 @@ impl StudentPage {
         let levels = assessment.skills.iter().enumerate().map(|(place, level)| {
             let selector = format!("assessment {} {}", level.skill.code, level.text());
             let shown = level_given(level.text())
+                // Two levels have to fit in the width of a skill.
+                .px(px(3.))
                 .id(("assessed", place))
                 .debug_selector(|| selector)
                 .tooltip(tooltip([level.details()]))
@@ -439,6 +446,7 @@ impl StudentPage {
             .child(readable(name, student, request, cx))
             .children(before)
             .children(levels)
+            .children(after)
     }
 
     fn week_chart(&self, student: i64, weeks: &[Week], cx: &Context<Self>) -> AnyElement {
@@ -592,7 +600,7 @@ fn open_line(place: usize, line: &RequestLine) -> Stateful<Div> {
             "",
         ))
         .child(line_skills(line))
-        .children(line_dates(line))
+        .child(line_waiting(line))
 }
 
 /// Spec 032, F7.
@@ -628,16 +636,13 @@ fn assessed_line(place: usize, request: &AssessedRequest) -> Stateful<Div> {
             skills.child(tag("Assessment", theme::assessment()))
         })
         .children(skills);
-    let submitted = request.submitted.map(|day| {
-        let submitted = format!("ingediend {}", date_text(day));
-        div().text_color(theme::text_muted()).child(submitted)
-    });
-    let dates = div()
-        .w(px(170.))
-        .flex_none()
-        .text_size(px(13.))
-        .child(format!("beoordeeld {}", date_text(request.assessed)))
-        .children(submitted);
+    let days = [
+        Some(("Beoordeeld op", request.assessed)),
+        request.submitted.map(|day| ("Ingediend op", day)),
+    ];
+    let days = days.into_iter().flatten();
+    let days = days.map(|(what, day)| format!("{what} {}", date_text(day)));
+    let moment = line_moment(days_ago(request.assessed, today()), days.collect());
     let selector = format!("beoordeeld {}", request.title);
     let title = line_title(
         request.title.clone(),
@@ -647,7 +652,7 @@ fn assessed_line(place: usize, request: &AssessedRequest) -> Stateful<Div> {
     list_line(place, selector)
         .child(title)
         .child(skills)
-        .child(dates)
+        .child(moment.text_color(theme::text_muted()))
 }
 
 impl Render for StudentPage {
@@ -661,6 +666,7 @@ impl Render for StudentPage {
             }
             Shown::There(student, evidence) => {
                 let open = open_requests(&student.row);
+                let is_waiting = !open.is_empty();
                 let open = open.iter().enumerate();
                 let open =
                     open.map(|(place, line)| opens(open_line(place, line), line.request_id, cx));
@@ -680,11 +686,16 @@ impl Render for StudentPage {
                     assessed.collect(),
                     "Nog geen beoordeelde evaluaties in deze semesterperiode.",
                 );
-                vec![
+                let mut parts = vec![
                     self.progress(student, evidence, cx).into_any_element(),
                     div().id("open").child(open).into_any_element(),
                     div().id("assessed").child(assessed).into_any_element(),
-                ]
+                ];
+                // What waits comes first (spec 087).
+                if is_waiting {
+                    parts.swap(0, 1);
+                }
+                parts
             }
         };
         div()

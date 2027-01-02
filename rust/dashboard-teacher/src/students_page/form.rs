@@ -2,7 +2,8 @@
 
 use domain::{
     Choice, ColumnKind, CustomColumn, KnownStudent, Person, SharedStudent, StoreError,
-    StudentChoices, StudentDetails, StudentDetailsStore, StudentExtras, link_choices, name_key,
+    StudentChoices, StudentDetails, StudentDetailsStore, StudentExtras, date_text, link_choices,
+    name_key,
 };
 use gpui::prelude::*;
 use gpui::{App, Context, Div, Entity, SharedString, div, px};
@@ -134,10 +135,7 @@ impl Form {
                 field
             })
         };
-        let day = |day: Option<jiff::civil::Date>| {
-            day.map(|day| day.strftime("%d-%m-%Y").to_string())
-                .unwrap_or_default()
-        };
+        let day = |day: Option<jiff::civil::Date>| day.map(date_text).unwrap_or_default();
         let own = |column: &CustomColumn| {
             let mut values = details.custom.iter();
             let value = values.find(|(id, _)| *id == column.id);
@@ -161,8 +159,8 @@ impl Form {
                 "het OV-nummer, niet verplicht",
                 details.number.clone().unwrap_or_default(),
             ),
-            start: field("startdatum, zoals 01-09-2026", day(details.start)),
-            end: field("einddatum, zoals 31-01-2027", day(details.end)),
+            start: field("startdatum, zoals 1-9-2026", day(details.start)),
+            end: field("einddatum, zoals 31-1-2027", day(details.end)),
             student,
             details,
             choices,

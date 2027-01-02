@@ -115,8 +115,26 @@ fn a_line_in_the_list() {
         "ook aan Ruud Collega (beantwoord) · 1 reactie"
     );
     let today = "2026-12-16".parse().unwrap();
-    assert_eq!(lines[0].waiting(today), "6 dagen");
+    assert_eq!(lines[0].when(false, today), "6 dagen geleden");
     assert_eq!(requests.lines(true, &LEF, &TimeZone::UTC)[0].id, 3);
+}
+
+#[test]
+fn the_wished_date_counts_until_it_is_completed() {
+    let mut line = requests().lines(false, &LEF, &TimeZone::UTC).remove(0);
+    line.due = Some("2026-12-20".parse().unwrap());
+    let when = |day: &str| line.when(false, day.parse().unwrap());
+    assert_eq!(when("2026-12-14"), "nog 6 dagen");
+    assert_eq!(when("2026-12-19"), "nog 1 dag");
+    assert_eq!(when("2026-12-20"), "uiterlijk vandaag");
+    assert_eq!(when("2026-12-21"), "1 dag over de datum");
+    assert_eq!(when("2026-12-23"), "3 dagen over de datum");
+    let completed = line.when(true, "2026-12-14".parse().unwrap());
+    assert_eq!(completed, "4 dagen geleden");
+    assert_eq!(
+        line.days(),
+        ["Gevraagd op 10-12-2026", "Graag vóór 20-12-2026"]
+    );
 }
 
 #[test]

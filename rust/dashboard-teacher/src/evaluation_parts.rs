@@ -2,7 +2,7 @@
 
 use domain::{
     AskedSkill, Category, Cell, CellColour, ColourScheme, LevelKind, PendingEvaluation,
-    RequestLine, Skill, Slot, TextBlock,
+    RequestLine, Skill, Slot, TextBlock, date_text,
 };
 use gpui::prelude::*;
 use gpui::{Div, FontWeight, SharedString, Stateful, div, px};
@@ -31,11 +31,11 @@ pub fn tag(text: impl Into<gpui::SharedString>, colours: Label) -> Div {
         .child(text.into())
 }
 
-/// "2026-10-27" becomes "27-10-2026".
+/// "2026-10-07" becomes "7-10-2026".
 fn shown_date(date: &str) -> String {
     let day = date.get(..10).and_then(|day| {
         let day: jiff::civil::Date = day.parse().ok()?;
-        Some(day.strftime("%d-%m-%Y").to_string())
+        Some(date_text(day))
     });
     match day {
         Some(day) => day,
@@ -321,22 +321,25 @@ pub fn line_skills(line: &RequestLine) -> Div {
         .children(reason)
 }
 
-/// When it was handed in, and how long it waits.
-pub fn line_dates(line: &RequestLine) -> [Div; 2] {
-    let submitted = div()
+/// The one moment of a line, such as "5 dagen geleden"; the exact days are in the tooltip
+/// (spec 087).
+pub fn line_moment(text: String, days: Vec<String>) -> Stateful<Div> {
+    let selector = text.clone();
+    div()
+        .id("moment")
+        .debug_selector(|| selector)
         .w(px(150.))
-        .flex_none()
-        .text_size(px(13.))
-        .text_color(theme::text_muted())
-        .child(line.submitted_text());
-    let waiting = div()
-        .w(px(70.))
         .flex_none()
         .flex()
         .justify_end()
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(line.waiting(today()));
-    [submitted, waiting]
+        .child(text)
+        .when(!days.is_empty(), |moment| moment.tooltip(tooltip(days)))
+}
+
+/// How long ago it was handed in.
+pub fn line_waiting(line: &RequestLine) -> Stateful<Div> {
+    let day = line.submitted_text().into_iter().collect();
+    line_moment(line.waiting(today()), day).font_weight(FontWeight::SEMIBOLD)
 }
 
 /// An open request of any student (spec 030, F1; spec 052, F4).
@@ -359,7 +362,7 @@ pub fn request_line(place: usize, line: &RequestLine) -> Stateful<Div> {
         ))
         .child(line_skills(line))
         .children(with)
-        .children(line_dates(line))
+        .child(line_waiting(line))
 }
 
 /// "vraagt 2"

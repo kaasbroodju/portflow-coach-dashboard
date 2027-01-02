@@ -219,13 +219,7 @@ impl ColumnsPage {
             .child(div().w(px(100.)).flex_none().child("Type"))
             // As wide as the counts and the buttons together.
             .child(div().w(px(428.)).flex_none().child("Ingevuld"));
-        card().p(px(20.)).child(head).children(lines).child(
-            muted(
-                "In deze volgorde staan de kolommen in het Overzicht en de Studentenlijst. \
-                     Welke je ziet, kies je daar met de knop Kolommen.",
-            )
-            .pt(px(12.)),
-        )
+        card().p(px(20.)).child(head).children(lines)
     }
 
     /// Spec 024, K5.
@@ -250,7 +244,7 @@ impl ColumnsPage {
                 this.deleting = None;
                 cx.notify();
             }));
-        let delete = button("Definitief verwijderen", Emphasis::Primary).on_click(cx.listener(
+        let delete = button("Definitief verwijderen", Emphasis::Caution).on_click(cx.listener(
             move |this, _, _, cx| {
                 let deleted = this.store.delete_column(id);
                 this.changed(deleted, cx);

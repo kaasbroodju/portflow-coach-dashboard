@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use domain::{Assessor, Role, names_from_lines, normalize_name, open_ict_guild_masters};
+use domain::{Assessor, Role, date_text, names_from_lines, normalize_name, open_ict_guild_masters};
 use gpui::prelude::*;
 use gpui::{Context, Div, Entity, Focusable, KeyDownEvent, div, px};
 use ui::{Emphasis, TextField, button, checkbox, theme};
@@ -287,11 +287,8 @@ impl StaffPage {
     }
 }
 
-/// "2026-10-27…" is "27-10-2026".
+/// "2026-10-07…" is "7-10-2026".
 fn shown_date(stored: &str) -> String {
     let date: Option<jiff::civil::Date> = stored.get(..10).and_then(|day| day.parse().ok());
-    date.map_or_else(
-        || "onbekend".into(),
-        |date| date.strftime("%d-%m-%Y").to_string(),
-    )
+    date.map_or_else(|| "onbekend".into(), date_text)
 }

@@ -299,8 +299,6 @@ fn level_row(code: &'static str, level: u8, is_chosen: bool) -> Stateful<Div> {
 
 impl Render for AssessmentForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let hint = "Een concept op deze laptop. Onderaan zet je het in Portflow: als concept, om \
-                    verder te bewerken, of definitief ingediend.";
         let no_skills = self.request.no_skills.map(|reason| {
             muted(reason.text())
                 .id("no-skills")
@@ -328,11 +326,7 @@ impl Render for AssessmentForm {
             .flex()
             .flex_col()
             .gap(px(20.))
-            .child(
-                div()
-                    .child(heading("Jouw beoordeling"))
-                    .child(muted(hint).text_size(px(13.))),
-            )
+            .child(heading("Jouw beoordeling"))
             .children(no_skills)
             .child(general)
             .children(skills)
