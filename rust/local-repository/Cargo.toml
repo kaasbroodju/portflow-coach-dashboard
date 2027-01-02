@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# Lets the tests of a dashboard fill a database.
+test-support = []
+
 [dependencies]
 domain.workspace = true
 jiff.workspace = true

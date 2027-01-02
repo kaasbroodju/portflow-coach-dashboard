@@ -154,7 +154,7 @@ pub(crate) fn role_of(
 }
 
 impl StudentEvidence {
-    pub(super) fn role(&self, comment: &EvidenceComment) -> FeedbackRole {
+    pub(crate) fn role(&self, comment: &EvidenceComment) -> FeedbackRole {
         role_of(&self.staff, self.own_id, comment)
     }
 

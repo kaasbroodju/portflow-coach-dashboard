@@ -54,13 +54,14 @@ pub enum Icon {
     Message,
     Pencil,
     Refresh,
+    Search,
     Sliders,
     UserPlus,
     Users,
 }
 
 impl Icon {
-    const ALL: [Self; 27] = [
+    const ALL: [Self; 28] = [
         Self::ChevronRight,
         Self::ChevronDown,
         Self::Diamond,
@@ -87,6 +88,7 @@ impl Icon {
         Self::Grid,
         Self::Home,
         Self::Refresh,
+        Self::Search,
         Self::Sliders,
     ];
 
@@ -118,6 +120,7 @@ impl Icon {
             Self::Grid => "icons/grid.svg",
             Self::Home => "icons/home.svg",
             Self::Refresh => "icons/refresh.svg",
+            Self::Search => "icons/search.svg",
             Self::Sliders => "icons/sliders.svg",
         }
     }
@@ -150,6 +153,7 @@ impl Icon {
             Self::Grid => include_bytes!("../assets/icons/grid.svg"),
             Self::Home => include_bytes!("../assets/icons/home.svg"),
             Self::Refresh => include_bytes!("../assets/icons/refresh.svg"),
+            Self::Search => include_bytes!("../assets/icons/search.svg"),
             Self::Sliders => include_bytes!("../assets/icons/sliders.svg"),
         }
     }

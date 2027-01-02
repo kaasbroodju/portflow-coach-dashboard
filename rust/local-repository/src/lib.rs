@@ -1,6 +1,7 @@
 //! The SQLite database: tables, upgrades of older versions and all queries.
 
 mod ai;
+mod asking;
 mod assessment;
 mod connection;
 mod database;

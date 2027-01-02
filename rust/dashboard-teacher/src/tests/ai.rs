@@ -18,6 +18,8 @@ pub struct FakeModels {
     /// The text for every skill. Empty is no usable answer.
     answer: Mutex<String>,
     asked: Mutex<Vec<Chat>>,
+    /// The messages that it gives for a question about the data, one by one.
+    pub messages: Mutex<Vec<Value>>,
 }
 
 impl LanguageModels for FakeModels {
@@ -69,18 +71,34 @@ impl LanguageModels for FakeModels {
     fn chat_with_functions(
         &self,
         _: &str,
-        _: &FunctionChat,
-        _: &Stop,
-        _: &mut dyn FnMut(&str),
+        chat: &FunctionChat,
+        stop: &Stop,
+        wrote: &mut dyn FnMut(&str),
     ) -> Result<Value, OllamaError> {
-        unreachable!("no questions about the data here")
+        if stop.is_stopped() {
+            return Err(OllamaError::new("Gestopt."));
+        }
+        if chat.format.is_some() {
+            let text = chat.messages[1]["content"].as_str().unwrap();
+            let verdict = if text.contains("cirkel van Korthagen") {
+                r#"{"citaat": "cirkel van Korthagen", "uitkomst": "ja"}"#
+            } else if text.contains("vijf fasen") {
+                r#"{"citaat": "dit staat er niet", "uitkomst": "ja"}"#
+            } else {
+                r#"{"citaat": "", "uitkomst": "nee"}"#
+            };
+            return Ok(serde_json::json!({"role": "assistant", "content": verdict}));
+        }
+        let message = self.messages.lock().unwrap().remove(0);
+        wrote(message["content"].as_str().unwrap());
+        Ok(message)
     }
     fn is_busy(&self) -> bool {
         false
     }
 }
 
-fn with_models(models: &[&str]) -> Arc<FakeModels> {
+pub fn with_models(models: &[&str]) -> Arc<FakeModels> {
     let fake = FakeModels::default();
     fake.is_running.store(true, Ordering::Relaxed);
     *fake.models.lock().unwrap() = models.iter().map(|name| (*name).into()).collect();
@@ -93,13 +111,13 @@ fn with_models(models: &[&str]) -> Arc<FakeModels> {
 
 /// Work waits here while it is held.
 #[derive(Clone, Default)]
-struct Held(Arc<Mutex<Option<Vec<Work>>>>);
+pub struct Held(Arc<Mutex<Option<Vec<Work>>>>);
 
 impl Held {
-    fn hold(&self) {
+    pub fn hold(&self) {
         *self.0.lock().unwrap() = Some(Vec::new());
     }
-    fn do_it(&self, cx: &mut VisualTestContext) {
+    pub fn do_it(&self, cx: &mut VisualTestContext) {
         let work = self.0.lock().unwrap().take().unwrap();
         for work in work {
             work();
@@ -108,7 +126,7 @@ impl Held {
     }
 }
 
-fn open_ai<'a>(
+pub fn open_ai<'a>(
     data: &Path,
     models: Arc<FakeModels>,
     cx: &'a mut TestAppContext,

@@ -25,6 +25,7 @@ mod management_page;
 mod my_assessments_page;
 mod overview_page;
 mod parts;
+mod questions_page;
 mod reading_panel;
 mod review_sending;
 mod settings_page;

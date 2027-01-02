@@ -2,6 +2,7 @@
 
 mod ai;
 mod layout;
+mod questions;
 
 use std::collections::HashMap;
 use std::path::Path;

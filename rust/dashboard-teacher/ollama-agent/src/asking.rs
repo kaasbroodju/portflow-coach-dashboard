@@ -3,17 +3,19 @@
 //! model can do wrong is handled here: an unknown function, wrong values, going round in circles,
 //! too much text.
 
+mod asker;
 #[cfg(test)]
 mod tests;
 mod tools;
 
 use std::collections::HashSet;
 
-use domain::{AiMessage, Period, Skill, references};
+use domain::{AiMessage, Period, SearchStep, Skill, references};
 use jiff::civil::Date;
 use serde_json::{Map, Value, json};
 
 use crate::OllamaError;
+pub use asker::{Asker, AskerParts, Asking};
 use tools::short_enough;
 pub use tools::{MANY_TEXTS, Match, Tools};
 
@@ -105,19 +107,6 @@ impl JudgeQuestion {
     }
 }
 
-/// Something that was looked up, for the user to see (F3, F6).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Step {
-    pub function: String,
-    pub values: Vec<(String, String)>,
-    pub total: Option<usize>,
-    /// Of how many texts the model read every word.
-    pub read: Option<usize>,
-    pub without_text: usize,
-    pub not_looked_at: Option<String>,
-    pub has_failed: bool,
-}
-
 /// What answering needs from the rest of the dashboard.
 pub trait Helper {
     /// The next message of the model. Without functions it can only answer.
@@ -129,7 +118,7 @@ pub trait Helper {
     fn how_many(&self, texts: usize) -> Result<usize, OllamaError>;
     fn is_stopped(&self) -> bool;
     fn looks_up(&self, function: &str);
-    fn looked_up(&self, step: Step);
+    fn looked_up(&self, step: SearchStep);
     /// So many of these texts were read, and these met the criterion.
     fn has_read(&self, read: usize, total: usize, matches: &[Match]);
 }
@@ -243,10 +232,10 @@ fn values(call: &Value) -> Value {
     values.into_iter().collect::<Map<_, _>>().into()
 }
 
-fn looked_up(function: &str, values: &Value, result: &Value) -> Step {
+fn looked_up(function: &str, values: &Value, result: &Value) -> SearchStep {
     let count = |key: &str| Some(usize::try_from(result[key].as_u64()?).unwrap_or(usize::MAX));
     let values = values.as_object().into_iter().flatten();
-    Step {
+    SearchStep {
         function: function.into(),
         values: values
             .map(|(key, value)| (key.clone(), shown(value)))

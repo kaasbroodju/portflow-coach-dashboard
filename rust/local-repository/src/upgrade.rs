@@ -13,6 +13,8 @@ use crate::overview::merge_compact_columns;
 use crate::own_columns::{LISTS, add_item, adopt_tribe_column};
 
 const SCHEMA: &str = include_str!("schema.sql");
+/// Only for this app.
+const ASKING: &str = include_str!("asking.sql");
 
 /// Columns that came after their table was first released.
 const ADDED_COLUMNS: &[(&str, &str, &str)] = &[
@@ -60,6 +62,7 @@ pub fn run(connection: &mut Connection) -> Result<(), StoreError> {
         return Err("this database is older than version 0.9.0, the first release".into());
     }
     db.execute_batch(SCHEMA)?;
+    db.execute_batch(ASKING)?;
     for (table, column, definition) in ADDED_COLUMNS {
         let sql = format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1");
         if !exists(&db, &sql, column)? {

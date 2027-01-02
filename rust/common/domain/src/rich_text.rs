@@ -11,6 +11,8 @@ pub struct Span {
     pub is_bold: bool,
     pub is_italic: bool,
     pub is_code: bool,
+    /// What this is about.
+    pub is_marked: bool,
     /// Only http and https.
     pub link: Option<String>,
     /// The piece of evidence that the text names.
@@ -318,6 +320,7 @@ impl Reader {
             is_bold: self.bold > 0,
             is_italic: self.italic > 0,
             is_code: false,
+            is_marked: false,
             link: self.links.last().cloned().flatten(),
             evidence,
         };

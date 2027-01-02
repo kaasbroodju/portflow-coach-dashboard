@@ -60,6 +60,12 @@ impl Database {
         })
     }
 
+    /// To fill the database of a test.
+    #[cfg(feature = "test-support")]
+    pub fn run(&self, sql: &str) {
+        self.connection().execute_batch(sql).unwrap();
+    }
+
     pub(crate) fn path(&self) -> Result<PathBuf, StoreError> {
         let path = self.connection().path().map(PathBuf::from);
         Ok(path.ok_or("the database is not a file")?)

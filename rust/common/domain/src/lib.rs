@@ -1,6 +1,7 @@
 //! Terms, skills and progress rules. Knows no window, SQL or HTTP.
 
 mod ai;
+mod asking;
 mod assessment;
 mod charts;
 mod connection;
@@ -40,6 +41,12 @@ pub use ai::{
     duration, extended_instruction, instruction, is_model_name, log_text, model_label, ollama_url,
     reset_instruction, save_addition, save_default_model, save_instruction, save_ollama_url,
     standard_instruction, trial_question,
+};
+pub use asking::{
+    AskedQuestion, AskingStore, AskingTalk, Card, CardContent, CardStore, EvaluationCard,
+    EvidenceCard, EvidenceTalk, Fit, FoundResult, OwnText, QuestionEnd, QuestionState, Said,
+    SearchStep, Shown, StepText, StudentLine, busy_text, estimate, found_lines, show, shown_answer,
+    talk_title,
 };
 pub use assessment::{
     AskedSkill, AssessmentStore, Draft, DraftSkill, EvaluationPage, Note, PortflowIds,

@@ -23,6 +23,32 @@ pub struct Collecting<'a> {
     pub reads_images: bool,
 }
 
+/// The description, the text and what is in the files, for a question about it (spec 088). None
+/// when nothing can be read.
+pub fn evidence_text(
+    contents: &dyn EvidenceContents,
+    student: i64,
+    evidence: i64,
+) -> Option<String> {
+    let detail = contents.detail(student, evidence).ok()?;
+    let collecting = Collecting {
+        contents,
+        student,
+        reads_images: false,
+    };
+    let own = [&detail.description, &detail.text];
+    let own = own.map(|html| plain_text(&rich_text(html))).into_iter();
+    let files = detail.files.iter().filter_map(|file| {
+        let text = collecting.text(detail.portfolio, file)?;
+        Some(format!("[bestand {}]\n{text}", file.name))
+    });
+    let parts: Vec<String> = own
+        .chain(files)
+        .filter(|part| !part.trim().is_empty())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("\n\n"))
+}
+
 impl Collecting<'_> {
     /// `step` gets the number of the evidence, and how many there are. It can stop the work.
     pub fn material<E>(

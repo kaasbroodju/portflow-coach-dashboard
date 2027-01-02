@@ -157,7 +157,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 085 | [Dashboard in Rust met GPUI](085-rust-gpui/spec.md) | `in bouw` (fase 5 gebouwd) |
 | 086 | [Installeerbare app (PWA)](086-installeerbare-app/spec.md) | `in bouw` (vervalt met de Python-app, spec 085) |
 | 087 | [UX-review van alle schermen](087-ux-review/spec.md) | `in bouw` (rondes 1, 2 en 3 gebouwd, nog te bekijken door de gebruiker) |
-| 088 | [Vragen stellen aan je gegevens (AI-chat)](088-vragen-aan-je-gegevens/spec.md) | `in bouw` (Python-versie op `feature/agentic`; wordt overgezet naar Rust) |
+| 088 | [Vragen stellen aan je gegevens (AI-chat)](088-vragen-aan-je-gegevens/spec.md) | `in bouw` (Python-versie op `feature/agentic`; in Rust staan de pagina en de zoekfuncties, nog zonder zoeken op betekenis) |
 | 089 | [Thema's: signaleren wat ontbreekt](089-themas-met-criterium/spec.md) | `in bouw` (Python-versie op `feature/agentic`; daarna in Rust) |
 | 090 | [Vooruit werken](090-vooruit-werken/spec.md) | `in bouw` (Python-versie op `feature/agentic`; daarna in Rust) |
 

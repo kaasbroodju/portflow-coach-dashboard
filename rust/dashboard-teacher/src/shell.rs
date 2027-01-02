@@ -31,6 +31,7 @@ use crate::management_page::{self, ManagementPage};
 use crate::my_assessments_page::{ChangePeriod, MyAssessmentsPage};
 use crate::overview_page::OverviewPage;
 use crate::parts::{ListChanged, OpenStudent};
+use crate::questions_page::{FromQuestions, QuestionsPage};
 use crate::reading_panel::{Read, ReadingPanel};
 use crate::review_sending::SendParts;
 use crate::settings_page::{FeedbackSwitched, MenuChanged, PeriodChanged, SettingsPage};
@@ -65,6 +66,8 @@ pub(crate) enum Page {
     Feedback,
     /// One feedback request to the user.
     FeedbackRequest,
+    /// Questions about the data, for the AI.
+    Questions,
     Students,
     Management(ListKind),
     Staff(Role),
@@ -105,6 +108,7 @@ impl Page {
             Self::Evaluation => "Evaluatie",
             Self::Feedback => "Feedback",
             Self::FeedbackRequest => "Feedbackverzoek",
+            Self::Questions => "Vragen",
             Self::Students => "Studenten",
             Self::Management(kind) => management_page::title(kind),
             Self::Staff(role) => staff_page::title(role),
@@ -122,6 +126,7 @@ impl Page {
             Self::MyAssessments => Icon::Sankey,
             Self::Evaluation => Icon::Clipboard,
             Self::Feedback | Self::FeedbackRequest => Icon::Message,
+            Self::Questions => Icon::Search,
             Self::Student | Self::Students => Icon::Users,
             Self::Management(ListKind::Semesters) => Icon::Calendar,
             Self::Management(ListKind::Guilds) => Icon::Flag,
@@ -157,6 +162,7 @@ pub struct Shell {
     evaluation: Entity<EvaluationPage>,
     pub(crate) feedback: Entity<FeedbackListPage>,
     feedback_request: Entity<FeedbackRequestPage>,
+    questions: Entity<QuestionsPage>,
     /// The page from which the student or the request was opened.
     pub(crate) came_from: Page,
     /// The form was opened from the page of the student, and goes back to it.
@@ -185,6 +191,7 @@ impl Shell {
             fetcher,
             reader,
             ai,
+            questions,
             changes,
             ai_changes,
         } = dashboard;
@@ -389,6 +396,17 @@ impl Shell {
         .detach();
         cx.observe(&feedback_request, |_, _, cx| cx.notify())
             .detach();
+        let questions = cx.new(|cx| QuestionsPage::new(questions, cx));
+        cx.subscribe(
+            &questions,
+            |this, _, event: &FromQuestions, cx| match event {
+                FromQuestions::Evaluation(request) => this.open_evaluation(*request, cx),
+                FromQuestions::Student(student) => this.open_student(*student, cx),
+                FromQuestions::Read(asked) => this.read(asked, cx),
+                FromQuestions::Setup => this.open_ai_setup(cx),
+            },
+        )
+        .detach();
         // The top bar shows which part of the page is open.
         cx.observe(&management, |_, _, cx| cx.notify()).detach();
         cx.observe(&staff, |_, _, cx| cx.notify()).detach();
@@ -411,6 +429,7 @@ impl Shell {
             evaluation,
             feedback,
             feedback_request,
+            questions,
             came_from: Page::Overview,
             edits_shown_student: false,
             students,
@@ -526,6 +545,7 @@ impl Shell {
                 settings.update(cx, AiSettings::changed);
             }
             Page::AiSetup => self.ai_setup.update(cx, AiSetupPage::changed),
+            Page::Questions => self.questions.update(cx, QuestionsPage::changed),
             _ => {}
         }
     }
@@ -595,6 +615,7 @@ impl Shell {
             Page::Overview => self.overview.update(cx, OverviewPage::open),
             Page::Evaluations => self.evaluations.update(cx, EvaluationsPage::open),
             Page::MyAssessments => self.my_assessments.update(cx, MyAssessmentsPage::reload),
+            Page::Questions => self.questions.update(cx, QuestionsPage::open),
             Page::Evaluation | Page::Feedback | Page::FeedbackRequest => {}
             Page::Settings => {
                 self.settings.update(cx, SettingsPage::open);
@@ -701,6 +722,7 @@ impl Shell {
             | Page::ChoiceLists
             | Page::Feedback
             | Page::FeedbackRequest
+            | Page::Questions
             | Page::Settings
             | Page::AiSetup => None,
         };
@@ -963,6 +985,7 @@ impl Render for Shell {
             Page::Evaluation => self.evaluation.clone().into_any_element(),
             Page::Feedback => self.feedback.clone().into_any_element(),
             Page::FeedbackRequest => self.feedback_request.clone().into_any_element(),
+            Page::Questions => self.questions.clone().into_any_element(),
             Page::Students => self.students.clone().into_any_element(),
             Page::Management(_) => self.management.clone().into_any_element(),
             Page::Staff(_) => self.staff.clone().into_any_element(),

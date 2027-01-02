@@ -27,4 +27,5 @@ ui.workspace = true
 [dev-dependencies]
 serde_json.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
+local-repository = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

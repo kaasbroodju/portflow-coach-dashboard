@@ -126,6 +126,8 @@ pub enum LogTopic {
     Trial,
     Overview,
     Question,
+    /// A question about the data (spec 088).
+    Asking,
     Settings,
 }
 
@@ -137,6 +139,7 @@ impl LogTopic {
             Self::Trial => "Proefvraag",
             Self::Overview => "Overzicht",
             Self::Question => "Vervolgvraag",
+            Self::Asking => "Vragen",
             Self::Settings => "Instellingen",
         }
     }

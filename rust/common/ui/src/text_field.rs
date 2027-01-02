@@ -7,8 +7,8 @@ use std::ops::Range;
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, ElementId, ElementInputHandler,
-    Entity, EntityInputHandler, FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
+    Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, KeyBinding,
+    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
     ScrollEvent, SharedString, Style, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window,
     WrappedLine, actions, div, fill, point, px, relative, size,
 };
@@ -31,6 +31,7 @@ actions!(
         SelectUp,
         SelectDown,
         NewLine,
+        Send,
         SelectAll,
         Home,
         End,
@@ -65,6 +66,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-up", SelectUp, lines),
         KeyBinding::new("shift-down", SelectDown, lines),
         KeyBinding::new("enter", NewLine, lines),
+        KeyBinding::new("shift-enter", NewLine, lines),
+        KeyBinding::new("enter", Send, Some("TextField && sends")),
         KeyBinding::new("home", Home, field),
         KeyBinding::new("end", End, field),
         KeyBinding::new(all, SelectAll, field),
@@ -75,6 +78,11 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-tab", Previous, field),
     ]);
 }
+
+/// Enter was pressed in a field that `sends`.
+pub struct Sent;
+
+impl EventEmitter<Sent> for TextField {}
 
 pub struct TextField {
     focus_handle: FocusHandle,
@@ -93,6 +101,8 @@ pub struct TextField {
     column: Option<Pixels>,
     /// How many rows are in sight. With one, the text has no line breaks.
     rows: usize,
+    /// Enter sends the text; Shift+Enter makes a new line.
+    sends: bool,
     is_selecting: bool,
     is_compact: bool,
 }
@@ -112,6 +122,7 @@ impl TextField {
             shows_cursor: true,
             column: None,
             rows: 1,
+            sends: false,
             is_selecting: false,
             is_compact: false,
         }
@@ -129,8 +140,19 @@ impl TextField {
         self
     }
 
+    /// Enter gives `Sent`, and Shift+Enter a new line.
+    pub fn sends(mut self) -> Self {
+        self.sends = true;
+        self
+    }
+
     pub fn text(&self) -> &str {
         &self.content
+    }
+
+    pub fn set_placeholder(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.placeholder = text.into();
+        cx.notify();
     }
 
     pub fn clear(&mut self, cx: &mut Context<Self>) {
@@ -251,6 +273,10 @@ impl TextField {
 
     fn new_line(&mut self, _: &NewLine, window: &mut Window, cx: &mut Context<Self>) {
         self.replace_text_in_range(None, "\n", window, cx);
+    }
+
+    fn send(&mut self, _: &Send, _: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(Sent);
     }
 
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -815,10 +841,10 @@ impl Render for TextField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .flex()
-            .key_context(if self.rows > 1 {
-                "TextField lines"
-            } else {
-                "TextField"
+            .key_context(match (self.rows, self.sends) {
+                (1, _) => "TextField",
+                (_, false) => "TextField lines",
+                (_, true) => "TextField lines sends",
             })
             .track_focus(&self.focus_handle(cx))
             .cursor(CursorStyle::IBeam)
@@ -836,6 +862,7 @@ impl Render for TextField {
                     .on_action(cx.listener(Self::select_up))
                     .on_action(cx.listener(Self::select_down))
                     .on_action(cx.listener(Self::new_line))
+                    .on_action(cx.listener(Self::send))
                     .on_scroll(cx.listener(Self::on_scroll))
             })
             .on_action(cx.listener(Self::home))
@@ -927,6 +954,18 @@ mod tests {
         cx.simulate_keystrokes("home");
         cx.run_until_parked();
         assert_eq!(field.read_with(cx, |field, _| field.scroll.x), px(0.));
+    }
+
+    #[gpui::test]
+    fn enter_sends_and_shift_enter_makes_a_line(cx: &mut TestAppContext) {
+        let (field, cx) = open_with(2, cx);
+        field.update(cx, |field, _| field.sends = true);
+        cx.run_until_parked();
+        cx.simulate_input("een");
+        cx.simulate_keystrokes("shift-enter");
+        cx.simulate_input("twee");
+        cx.simulate_keystrokes("enter");
+        assert_eq!(text(&field, cx), "een\ntwee");
     }
 
     #[gpui::test]

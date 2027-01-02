@@ -71,7 +71,11 @@ fn block(place: usize, block: &TextBlock, on_evidence: Option<OnEvidence>) -> Di
         let look = HighlightStyle {
             font_weight: span.is_bold.then_some(FontWeight::SEMIBOLD),
             font_style: span.is_italic.then_some(FontStyle::Italic),
-            background_color: span.is_code.then(|| theme::page().into()),
+            background_color: match (span.is_marked, span.is_code) {
+                (true, _) => Some(theme::marked().into()),
+                (_, true) => Some(theme::page().into()),
+                _ => None,
+            },
             color: is_link.then(|| theme::primary().into()),
             underline: is_link.then(|| UnderlineStyle {
                 thickness: px(1.),

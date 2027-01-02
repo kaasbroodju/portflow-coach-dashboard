@@ -262,6 +262,7 @@ impl Shell {
             .child(evaluations)
             .child(self.page_item(Page::MyAssessments, cx))
             .children(feedback)
+            .child(self.page_item(Page::Questions, cx))
             .child(management)
             .children(pages)
             .children(settings)

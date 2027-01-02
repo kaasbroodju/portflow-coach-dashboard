@@ -15,13 +15,31 @@ use domain::{
 };
 use jiff::civil::Date;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
-use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Row};
 
 use crate::Database;
 use crate::database::all;
 use crate::overview::evaluation;
 
 const BLOCKED: [&str; 3] = ["settings", "meetings", "attendance"];
+
+pub const NOTES: &str = "
+    SELECT n.id, COALESCE(s.name, NULLIF(q.display_name, ''), q.full_name, ''),
+           COALESCE(s.name, '') || ' ' || COALESCE(q.full_name, '') || ' ' ||
+               COALESCE(q.display_name, ''),
+           n.created_at, n.text
+    FROM notes n LEFT JOIN students s ON s.id = n.student_id
+    LEFT JOIN squads q ON q.id = n.squad_id";
+
+pub fn note(row: &Row) -> rusqlite::Result<SearchedNote> {
+    Ok(SearchedNote {
+        id: row.get(0)?,
+        about: row.get(1)?,
+        names: row.get(2)?,
+        date: row.get(3)?,
+        text: row.get(4)?,
+    })
+}
 
 /// What the AI can search. It always has the real names: they stay on this computer.
 pub struct SearchDatabase {
@@ -167,25 +185,8 @@ impl SearchStore for SearchDatabase {
     }
 
     fn notes(&self) -> Result<Vec<SearchedNote>, StoreError> {
-        let found = all(
-            &self.guarded(),
-            "SELECT n.id, COALESCE(s.name, NULLIF(q.display_name, ''), q.full_name, ''),
-                    COALESCE(s.name, '') || ' ' || COALESCE(q.full_name, '') || ' ' ||
-                        COALESCE(q.display_name, ''),
-                    n.created_at, n.text
-             FROM notes n LEFT JOIN students s ON s.id = n.student_id
-             LEFT JOIN squads q ON q.id = n.squad_id ORDER BY n.created_at DESC",
-            |row| {
-                Ok(SearchedNote {
-                    id: row.get(0)?,
-                    about: row.get(1)?,
-                    names: row.get(2)?,
-                    date: row.get(3)?,
-                    text: row.get(4)?,
-                })
-            },
-        )?;
-        Ok(found)
+        let sql = format!("{NOTES} ORDER BY n.created_at DESC");
+        Ok(all(&self.guarded(), &sql, note)?)
     }
 
     fn evidence(&self) -> Result<Vec<SearchedEvidence>, StoreError> {

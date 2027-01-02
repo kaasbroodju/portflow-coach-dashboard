@@ -7,18 +7,20 @@ use std::time::{Duration, SystemTime};
 use async_channel::Receiver;
 use domain::{
     LEF, PortflowAccount, PortflowEvidence, PortflowFeedback, PortflowReviews, PortflowStudents,
-    StoreError,
+    StoreError, found_lines,
 };
 use gpui::App;
 use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use local_repository::{Database, FileFolder};
 use login::{Connection, InstalledBrowsers, LoginBrowser, Parts, Work};
-use ollama_agent::{Agent, LanguageModels, Ollama};
+use ollama_agent::{Agent, Asker, AskerParts, LanguageModels, Ollama};
 use remote_repository::Portflow;
 use sync::{EvidenceReader, FeedbackDesk, Fetcher};
 use ui::open_main_window;
 
 use crate::ai_parts::AiParts;
+use crate::questions_page::QuestionParts;
 use crate::shell::{self, Shell};
 
 const DATABASE: &str = "dashboard.sqlite3";
@@ -56,6 +58,7 @@ pub struct Dashboard {
     pub(crate) fetcher: Fetcher,
     pub(crate) reader: EvidenceReader,
     pub(crate) ai: AiParts,
+    pub(crate) questions: QuestionParts,
     pub(crate) changes: Receiver<()>,
     /// Apart: while a model writes there is something new all the time.
     pub(crate) ai_changes: Receiver<()>,
@@ -131,6 +134,24 @@ impl Dashboard {
             skills: &LEF,
         };
         let (changed, ai_changes) = async_channel::bounded(1);
+        let on_ai_change = move || {
+            let _ = changed.try_send(());
+        };
+        let found = store.clone();
+        let asker = Asker::new(AskerParts {
+            store: store.clone(),
+            log: store.clone(),
+            search: Arc::new(store.for_search()?),
+            found_lines: Box::new(move |numbers| {
+                found_lines(&*found, &TimeZone::system(), numbers)
+            }),
+            contents: Arc::new(reader.clone()),
+            models: models.clone(),
+            skills: &LEF,
+            cores: ollama_agent::cores(),
+            spawn: Box::new(spawn.clone()),
+            on_change: Box::new(on_ai_change.clone()),
+        })?;
         let agent = Agent::new(ollama_agent::Parts {
             store: store.clone(),
             contents: Arc::new(reader.clone()),
@@ -138,15 +159,18 @@ impl Dashboard {
             skills: &LEF,
             cores: ollama_agent::cores(),
             spawn: Box::new(spawn),
-            on_change: Box::new(move || {
-                let _ = changed.try_send(());
-            }),
+            on_change: Box::new(on_ai_change),
         });
         let window = Arc::new(store.for_window()?);
         let ai = AiParts {
             agent: Arc::new(agent),
             store: window.clone(),
             names: window.clone(),
+        };
+        let questions = QuestionParts {
+            asker: Arc::new(asker),
+            agent: ai.agent.clone(),
+            store: window.clone(),
         };
         let first = fetcher.clone();
         connection.after_connect(move || {
@@ -161,6 +185,7 @@ impl Dashboard {
             fetcher,
             reader,
             ai,
+            questions,
             changes,
             ai_changes,
         })

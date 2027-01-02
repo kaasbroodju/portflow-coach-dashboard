@@ -1,7 +1,7 @@
 //! Translated from tests/test_ask.py: `TestFunctions`, `TestJudging` and `TestHarness`, with a fake
 //! model. All names are invented.
 
-mod data;
+pub(super) mod data;
 
 use std::cell::{Cell, RefCell};
 
@@ -23,7 +23,7 @@ struct FakeHelper {
     most_texts: usize,
     stops_after: Option<usize>,
     read: Cell<usize>,
-    steps: RefCell<Vec<Step>>,
+    steps: RefCell<Vec<SearchStep>>,
 }
 
 impl Default for FakeHelper {
@@ -69,7 +69,7 @@ impl Helper for FakeHelper {
         self.stops_after == Some(self.read.get())
     }
     fn looks_up(&self, _: &str) {}
-    fn looked_up(&self, step: Step) {
+    fn looked_up(&self, step: SearchStep) {
         self.steps.borrow_mut().push(step);
     }
     fn has_read(&self, read: usize, _: usize, _: &[Match]) {

@@ -88,6 +88,11 @@ pub fn selection() -> Rgba {
     gpui::rgba(0x5b7fb840)
 }
 
+/// Behind the part of a text that it is about.
+pub fn marked() -> Rgba {
+    rgb(0xf2ebc4)
+}
+
 /// Behind the chosen option in a list.
 pub fn chosen() -> Rgba {
     rgb(0xe6f0e8)

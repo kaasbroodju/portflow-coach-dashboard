@@ -73,3 +73,15 @@ fn can_stop_in_between() {
     assert_eq!(stopped, Err("gestopt"));
     assert_eq!(steps, [(1, 3), (2, 3)]);
 }
+
+#[test]
+fn evidence_for_a_question() {
+    let contents = FakeContents::new();
+    let text = evidence_text(&contents, 1, 501);
+    assert_eq!(
+        text.as_deref(),
+        Some("Mijn uitleg\n\n[bestand plan.docx]\nPlanning sprint 3")
+    );
+    assert_eq!(evidence_text(&contents, 1, 502), None, "nothing in it");
+    assert_eq!(evidence_text(&contents, 1, 503), None, "not to be opened");
+}
