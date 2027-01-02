@@ -191,12 +191,18 @@ impl ReviewSending {
         let draft = self.parts.names.real_draft(self.form.read(cx).draft());
         let (sender, request) = (self.parts.sender.clone(), self.request.clone());
         let work = move || sender.summary(&request, &draft);
-        let then = move |this: &mut Self, summary, _: &mut Context<Self>| match summary {
+        let then = move |this: &mut Self,
+                         summary: Result<SendSummary, String>,
+                         _: &mut Context<Self>| match summary {
             Ok(summary) => {
+                // What the user filled in here counts, unless they choose otherwise.
+                let rows = summary.rows.iter().filter(|row| row.is_conflict);
+                let skills = rows.map(|row| Field::Skill(row.skill.code));
+                let general = summary.is_general_conflict.then_some(Field::General);
                 this.question = Some(Question {
                     action,
+                    overwrite: skills.chain(general).collect(),
                     summary,
-                    overwrite: BTreeSet::new(),
                 });
             }
             Err(problem) => this.report_problem(problem),
@@ -371,11 +377,15 @@ impl ReviewSending {
         };
         let conflicts = summary.has_conflicts().then(|| {
             muted(
-                "In Portflow staat al iets bij de velden met “Overschrijven”. Vink aan wat je \
-                 wilt vervangen; de rest blijft zoals het is.",
+                "In Portflow staat al iets bij de velden met “Overschrijven”. Wat je hier \
+                 invulde, komt daarvoor in de plaats. Haal het vinkje weg om te houden wat in \
+                 Portflow staat.",
             )
         });
-        let remarks = summary.remarks.iter().cloned().map(warning);
+        let remarks = summary.remarks.iter().cloned().map(|remark| {
+            let selector = remark.clone();
+            warning(remark).debug_selector(|| selector)
+        });
         let nothing =
             (!summary.can_send).then(|| warning("Er is nog niets ingevuld om te versturen."));
         let consequences = if *action == Action::Submit {

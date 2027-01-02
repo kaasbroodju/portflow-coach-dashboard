@@ -444,7 +444,6 @@ fn a_review_has_the_real_names_too(cx: &mut TestAppContext) {
     click(cx, "niveau BD 2");
     write_in_field_below(cx, "Kopiëren BD", "Samen met Student 1");
     click(cx, DRAFT);
-    click(cx, "overschrijven BD");
     click(cx, "Versturen als concept");
     let sent = sent(&portflow);
     let saved = sent.iter().find(|sent| sent.starts_with("save")).unwrap();

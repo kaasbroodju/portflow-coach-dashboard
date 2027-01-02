@@ -30,6 +30,9 @@ Een rapport is een advies. Een voorstel geldt pas als het hieronder als besluit 
   - de weeknummers onder de weekgrafieken blijven: een semester is ongeveer 20 weken, en intern wordt er op getimed (bijvoorbeeld de semester roadmaps in week 3);
   - de gildekleuren blijven; alleen de knoppen op de beheerkaarten worden lichter.
 
+- **De tellers in de zijbalk blijven terracotta** (gebruiker, 2027-01-02). Komt er ooit een andere kleur, dan denkt de gebruiker aan lichtblauw.
+- **Wat in het dashboard staat, telt** (gebruiker, 2027-01-02): bij versturen vervangt het wat in Portflow staat. Zie R7.
+
 ## Functionele eisen
 
 Alleen in de Rust-app; de Python-app blijft zoals hij is.
@@ -43,7 +46,8 @@ Alleen in de Rust-app; de Python-app blijft zoals hij is.
 - [x] **R5 – Verwijderen valt op als verwijderen.** *Definitief verwijderen* heeft de waarschuwingsstijl in plaats van die van de hoofdknop.
 - [x] **R6 – Minder uitleg, één datumnotatie.** Uitlegzinnen vervallen bij Jouw beoordeling, Jouw antwoord, Feedbackverzoeken, Projecten en Kolommen. Waar je iets in Portflow vindt, staat in de tooltip van de knop. Tooltips die alleen herhalen wat er staat, vervallen (badge bij Feedback, de Portflow-knop, tabbladen met een korte naam). Een datum is overal "1-9-2026"; "01-09-2026" typen mag ook.
 - [x] **R7 – Een niveau weer uitzetten.** Een klik op het gekozen niveau haalt de keuze weg; de toelichting blijft staan. Een toelichting zonder niveau kan verstuurd worden, maar de samenvatting waarschuwt er wel voor: het kan ook een vergissing zijn (gebruiker, 2027-01-02; spec 074, F3).
-  - Versturen haalt in Portflow geen niveau weg ([spec 073](../073-concept-naar-portflow/spec.md), F4). Staat daar al een niveau en kies je er zelf geen, dan waarschuwt de samenvatting: "Je geeft geen niveau bij BD, maar in Portflow staat al niveau 2. Dat blijft staan; haal het zo nodig in Portflow weg."
+  - Wat bij een vaardigheid in het dashboard staat, vervangt bij versturen het niveau én de toelichting in Portflow; is een van beide hier leeg, dan wordt het daar ook leeg. De samenvatting noemt wat er verdwijnt. *Overschrijven* staat aangevinkt; zonder vinkje blijft het veld in Portflow zoals het is.
+  - Een vaardigheid of algemene toelichting die hier helemaal leeg is, wordt niet verstuurd en blijft in Portflow staan ([spec 073](../073-concept-naar-portflow/spec.md), F4).
 - [x] **R8 – Versturen met twee knoppen.** Onder Jouw beoordeling staan **Indienen…** (hoofdknop) en **Als concept versturen…**, met daarnaast de link **Openen in Portflow**. Staat er een concept in Portflow, dan heet de link **Verder in Portflow**. "Bewerken in Portflow" vervalt. De samenvatting en de bevestiging vóór het versturen blijven ([spec 074](../074-naar-portflow/spec.md), F2–F6). Meldingen staan boven de knoppen. *Kopiëren* is een kleine link naast de naam van het tekstvak, ook bij Feedback.
 - [x] **R9 – Rustige bovenbalk.** Is de verbinding goed, dan toont de statusknop alleen een groene stip en "Portflow"; anders de toestand, zoals "Verlopen sinds 14:05". Verversen staat op één regel met het moment: "14:32", "gisteren" of "31-12"; de hele tekst staat in de tooltip. De knoppen zijn zo breed als hun tekst. Het kruimelpad heeft één grootte (20 px), en vanaf een formulier onder Beheer brengt een klik op de ouder je terug naar de lijst.
 - [x] **R10 – Mijn beoordelingen: waar je afweek.** Bovenaan staat "Anders dan gevraagd": één regel met aantallen (alleen wat voorkomt, percentages pas vanaf tien niveaus) en per vaardigheid het gevraagde en het gegeven niveau. Geen namen van studenten. De drie grote getallen en de tabel vervallen; het diagram blijft.
@@ -59,8 +63,6 @@ Gecontroleerd en niet aangepast: het rapport noemt de datum "2026-12-30" in het 
 
 ## Open vragen
 
-- [ ] Moet versturen zonder niveau een niveau dat al in Portflow staat ook weghalen (R7)? Nu blijft het staan, met een waarschuwing.
-- [ ] Mogen de tellers in de zijbalk een rustiger kleur krijgen (tip 6)? Ze zijn nu terracotta, zoals foutmeldingen.
 - [ ] Mag het label "gevraagd" wel bij het gevraagde niveau staan? Dat zat in hetzelfde voorstel als de LEF-tekst, maar staat er los van.
 
 ## Logboek
@@ -69,3 +71,4 @@ Gecontroleerd en niet aangepast: het rapport noemt de datum "2026-12-30" in het 
 - 2027-01-02 – ronde 1 (R1–R6) gebouwd, met tests; bekeken met verzonnen gegevens
 - 2027-01-02 – R2 aangepast (geen voorgestelde datum) en R7–R10 gebouwd, met tests; bekeken met verzonnen gegevens. Versturen is niet met het echte Portflow geprobeerd
 - 2027-01-02 – R11–R17 gebouwd; de waarschuwing bij een toelichting zonder niveau teruggezet (R7); tips bewaard. Bekeken met verzonnen gegevens
+- 2027-01-02 – versturen: wat in het dashboard staat, vervangt wat in Portflow staat (R7); kleur van de tellers blijft

@@ -118,13 +118,21 @@ fn everything_else_goes_back_unchanged() {
     assert_eq!(old.filled_in(&plan.contents), expected);
 }
 
+/// The user decides here, so what is empty here becomes empty there.
 #[test]
-fn only_a_level_keeps_the_text() {
+fn what_is_empty_here_replaces_what_is_there() {
     let mut old = review();
     old.evaluations[0].comment = "<p>Tekst</p>".into();
-    let plan = old.plan(&LEF, &draft("", &[("PL", Some(1), "")]));
+    old.evaluations[1] = own(42, 32, Some("1"), "<p>Al iets</p>");
+    let filled_in = [("PL", Some(1), ""), ("BD", None, "Zonder niveau")];
+    let plan = old.plan(&LEF, &draft("", &filled_in));
     let new = old.filled_in(&plan.contents);
-    assert_eq!(new.evaluations[0], own(41, 31, Some("1"), "<p>Tekst</p>"));
+    assert_eq!(new.evaluations[0], own(41, 31, Some("1"), ""));
+    assert_eq!(
+        new.evaluations[1],
+        own(42, 32, None, "<p>Zonder niveau</p>")
+    );
+    assert_eq!(old.filled_in(&[]), old, "only what the user overwrites");
 }
 
 fn asked(code: &str, claimed: u8) -> AskedSkill {
@@ -177,7 +185,6 @@ fn the_summary_warns_and_shows_what_is_there() {
         "Bij 2 vaardigheden ontbreekt een niveau."
     );
     assert!(!summary.can_send);
-    // BD has a level in Portflow that sending does not take away.
     let summary = old.summary(&LEF, &asked, &draft("", &[("BD", None, "Zonder niveau")]));
     assert!(summary.can_send);
     // It may be on purpose, but also a mistake.
@@ -185,11 +192,8 @@ fn the_summary_warns_and_shows_what_is_there() {
         summary.missing()[0],
         "Bij 2 vaardigheden ontbreekt een niveau."
     );
-    let kept = "Je geeft geen niveau bij BD, maar in Portflow staat al niveau 0.";
-    assert!(
-        summary
-            .remarks
-            .iter()
-            .any(|remark| remark.starts_with(kept))
+    assert_eq!(
+        summary.remarks,
+        ["Bij BD staat in Portflow niveau 0, en hier niet. Met Overschrijven verdwijnt dat."]
     );
 }

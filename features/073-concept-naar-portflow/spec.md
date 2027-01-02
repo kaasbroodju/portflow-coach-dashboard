@@ -125,3 +125,4 @@ Gedrag:
 - 2026-12-14 – vervolg in [spec 074](../074-naar-portflow/spec.md): knop Naar Portflow met controle, en de evaluatie openen in de inlogbrowser
 - 2026-12-14 – op verzoek van de gebruiker vervangt [spec 074](../074-naar-portflow/spec.md) (in uitwerking) de knop Naar Portflow als concept door drie acties met een samenvatting: concept, bewerken in Portflow en definitief indienen. F5 (nooit indienen) vervalt daarmee zodra 074 gebouwd is
 - 2026-12-14 – besluit van de gebruiker: het dashboard mag indienen, alleen via Indienen in Portflow (definitief) in spec 074 (F6). F5, *Buiten scope* en de technische eisen hierop aangepast; F1 wordt in spec 074 vervangen
+- 2027-01-02 – aangepast (Rust-versie): wat in het dashboard staat telt; *Overschrijven* staat standaard aangevinkt, en een leeg niveau of lege toelichting bij een ingevulde vaardigheid wordt in Portflow ook leeg ([spec 087](../087-ux-review/spec.md), R7; F4, F6)

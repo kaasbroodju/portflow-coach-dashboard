@@ -70,7 +70,7 @@ pub struct NewContent {
     pub label: String,
     /// There is something in Portflow already (spec 073, F6).
     pub is_conflict: bool,
-    /// None when it has no level, or keeps the one it has.
+    /// None when the user gives no level.
     level: Option<LevelId>,
     text: String,
     evaluation: Option<i64>,
@@ -186,8 +186,8 @@ impl OwnReview {
         plan
     }
 
-    /// With only the given parts replaced (spec 073, F4). Without a new level it keeps its level,
-    /// and without a new text its text.
+    /// With only the given parts replaced (spec 073, F4). What the user filled in here counts: an
+    /// empty level or text also empties the one in Portflow (spec 087, R7).
     pub fn filled_in(&self, contents: &[NewContent]) -> Self {
         let mut review = self.clone();
         for new in contents {
@@ -199,12 +199,8 @@ impl OwnReview {
             let Some(own) = evaluations.find(|own| own.id == new.evaluation) else {
                 continue;
             };
-            if new.level.is_some() {
-                own.level.clone_from(&new.level);
-            }
-            if !new.text.is_empty() {
-                own.comment = to_html(&new.text);
-            }
+            own.level.clone_from(&new.level);
+            own.comment = to_html(&new.text);
         }
         review
     }
@@ -237,15 +233,7 @@ impl OwnReview {
             }
         });
         let rows: Vec<SummaryRow> = rows.collect();
-        // Sending never takes a level away (spec 073, F4), so the user has to know.
-        remarks.extend(rows.iter().filter(|row| row.level.is_none()).filter_map(|row| {
-            let there = row.there.as_ref()?.level.as_ref()?;
-            let code = row.skill.code;
-            Some(format!(
-                "Je geeft geen niveau bij {code}, maar in Portflow staat al niveau {there}. Dat \
-                 blijft staan; haal het zo nodig in Portflow weg."
-            ))
-        }));
+        remarks.extend(rows.iter().filter_map(SummaryRow::lost));
         SendSummary {
             rows,
             has_general: !draft.general.is_empty(),
@@ -273,6 +261,24 @@ pub struct SummaryRow {
     /// None when the skill is not in the request in Portflow.
     pub there: Option<InPortflow>,
     pub is_conflict: bool,
+}
+
+impl SummaryRow {
+    /// What Portflow has and the user left empty here, so that it disappears.
+    fn lost(&self) -> Option<String> {
+        let there = self.there.as_ref().filter(|_| self.is_conflict)?;
+        let level = there.level.as_ref().filter(|_| self.level.is_none());
+        let level = level.map(|level| format!("niveau {level}"));
+        let text = (there.has_text && !self.has_text).then(|| "een toelichting".to_string());
+        let lost: Vec<String> = level.into_iter().chain(text).collect();
+        (!lost.is_empty()).then(|| {
+            format!(
+                "Bij {} staat in Portflow {}, en hier niet. Met Overschrijven verdwijnt dat.",
+                self.skill.code,
+                lost.join(" en ")
+            )
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

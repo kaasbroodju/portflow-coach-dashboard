@@ -2126,14 +2126,18 @@ fn a_draft_goes_to_portflow(cx: &mut TestAppContext) {
     let (portflow, browser, cx) = ready_to_send(data.path(), cx);
     click(cx, "niveau BD 2");
     click(cx, DRAFT);
+    click(cx, "overschrijven BD");
     click(cx, "Versturen als concept");
     all_there(cx, &["Niets verstuurd: je koos niets om te overschrijven."]);
     assert_eq!(sent(&portflow), ["start", "start"]);
     click(cx, DRAFT);
-    click(cx, "overschrijven BD");
+    // The user wrote nothing here, and what is here counts.
+    let lost = "Bij BD staat in Portflow een toelichting, en hier niet. Met Overschrijven \
+                verdwijnt dat.";
+    assert!(is_there(cx, lost));
     click(cx, "Versturen als concept");
     all_there(cx, &["Staat als concept in Portflow.", "verstuurd op"]);
-    assert_eq!(sent(&portflow), ["start", "start", "save <p>Oud</p>"]);
+    assert_eq!(sent(&portflow), ["start", "start", "save "]);
     assert!(browser.reviews.lock().unwrap().is_empty());
 }
 
@@ -2146,7 +2150,6 @@ fn goes_on_in_portflow_after_sending(cx: &mut TestAppContext) {
     assert!(sent(&portflow).is_empty(), "only opening sends nothing");
     click(cx, "niveau BD 2");
     click(cx, DRAFT);
-    click(cx, "overschrijven BD");
     click(cx, "Versturen als concept");
     assert!(is_there(cx, "Staat als concept in Portflow."));
     click(cx, "Verder in Portflow");
@@ -2160,12 +2163,13 @@ fn submits_only_once(cx: &mut TestAppContext) {
     let (portflow, _, cx) = ready_to_send(data.path(), cx);
     click(cx, "niveau BD 2");
     click(cx, SUBMIT);
+    click(cx, "overschrijven BD");
     click(cx, "Definitief indienen");
     all_there(
         cx,
         &["Ingediend in Portflow, als beoordelaar.", "verstuurd op"],
     );
-    // What was there already stays, because the user did not choose to overwrite it.
+    // What was there already stays, because the user took the tick away.
     assert!(is_there(cx, "Niet overschreven: BD Boodschap delen."));
     assert_eq!(sent(&portflow), ["start", "start", "submit beoordelaar"]);
     click(cx, SUBMIT);
