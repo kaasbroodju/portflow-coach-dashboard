@@ -1508,7 +1508,7 @@ fn shows_what_there_is_to_review(cx: &mut TestAppContext) {
     heighten(cx);
     assert!(is_there(cx, "2 te beoordelen"), "the number in the menu");
     click(cx, "Evaluaties");
-    assert!(is_there(cx, "Te beoordelen door mij · 2"));
+    assert!(is_there(cx, "Te beoordelen door mij"));
     assert!(is_there(cx, "Te beoordelen door collega · 1"));
     assert!(
         is_there(cx, "–"),
@@ -1520,7 +1520,7 @@ fn shows_what_there_is_to_review(cx: &mut TestAppContext) {
     click(cx, "verzoek PL voor een ander");
     assert!(is_there(cx, "naar student") && is_there(cx, "tab Uitleg"));
     click(cx, "terug");
-    assert!(is_there(cx, "Te beoordelen door mij · 2"));
+    assert!(is_there(cx, "Te beoordelen door mij"));
 }
 
 /// Spec 091.
@@ -1545,11 +1545,17 @@ fn hides_what_waits_for_the_self_evaluation(cx: &mut TestAppContext) {
     assert!(!is_there(cx, "verzoek Te vroeg"));
     let line = "1 verzoek wacht nog op de zelfevaluatie van de student.";
     assert!(is_there(cx, line));
-    click(cx, "Instellen");
-    click(cx, "Verzoeken zonder zelfevaluatie verbergen");
-    assert!(is_there(cx, "3 te beoordelen"));
-    click(cx, "Evaluaties");
-    assert!(is_there(cx, "verzoek Te vroeg") && !is_there(cx, line));
+    let link = cx.debug_bounds(line).unwrap();
+    click(cx, "Tonen");
+    assert!(is_there(cx, "verzoek Te vroeg") && is_there(cx, "2 te beoordelen"));
+    assert_eq!(
+        cx.debug_bounds(line).unwrap(),
+        link,
+        "the link stays in place"
+    );
+    assert!(cx.debug_bounds("verzoek Te vroeg").unwrap().top() >= link.bottom());
+    click(cx, "Verbergen");
+    assert!(!is_there(cx, "verzoek Te vroeg") && is_there(cx, line));
 }
 
 #[gpui::test]
@@ -1562,7 +1568,7 @@ fn who_decides_about_the_requests_to_a_colleague(cx: &mut TestAppContext) {
     {
         let (_, cx) = open(data.path(), false, cx);
         click(cx, "Evaluaties");
-        assert!(is_there(cx, none) && is_there(cx, "Te beoordelen door mij · 2"));
+        assert!(is_there(cx, none) && is_there(cx, "Te beoordelen door mij"));
         click(cx, "wie");
         click(cx, "Alle studenten");
         assert!(is_there(cx, "Te beoordelen door collega · 1"));

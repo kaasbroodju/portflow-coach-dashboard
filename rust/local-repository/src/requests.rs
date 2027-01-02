@@ -5,8 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use domain::{
     AssessedStudent, AssessmentHistory, Conversation, Denial, EvaluationStore, GeneralComment,
     OpenRequest, Period, RequestHistory, Requester, RequestsToMe, Selection, SentRequest, Settings,
-    Skill, StoreError, StoredTexts, Student, StudentPage, WrittenEvaluation,
-    hides_unready_requests, is_behind,
+    Skill, StoreError, StoredTexts, Student, StudentPage, WrittenEvaluation, is_behind,
 };
 use rusqlite::{Connection, OptionalExtension, Params, params};
 
@@ -17,7 +16,7 @@ use crate::overview::{
     EVALUATIONS, RulesInput, UNREADY, USER_NAME, evaluation, per_student, students,
 };
 
-/// The requests to the user that stay out of sight; none when the user wants to see everything.
+/// The requests to the user that do not count yet (spec 091).
 pub(crate) fn unready(db: &Connection) -> rusqlite::Result<HashSet<i64>> {
     Ok(all(db, UNREADY, |row| row.get(0))?.into_iter().collect())
 }
@@ -39,7 +38,7 @@ impl EvaluationStore for Database {
             skills.entry(request).or_default().insert(skill);
         }
         let unready = unready(&db)?;
-        let mut requests = all(
+        let requests = all(
             &db,
             "SELECT r.review_request_id, r.title, r.student_name, r.created_at,
                     s.id, s.name, s.fetched_at
@@ -68,16 +67,17 @@ impl EvaluationStore for Database {
                 })
             },
         )?;
-        requests.retain(|request: &OpenRequest| !unready.contains(&request.request_id));
+        let (unready, requests) = requests
+            .into_iter()
+            .partition(|request: &OpenRequest| unready.contains(&request.request_id));
         Ok(RequestsToMe {
             were_fetched,
-            unready: unready.len(),
+            unready,
             requests,
         })
     }
 
     fn request_histories(&self) -> Result<Vec<RequestHistory>, StoreError> {
-        let hides = hides_unready_requests(self);
         let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         let texts = |sql: &str| -> rusqlite::Result<HashMap<i64, Vec<(String, String)>>> {
@@ -99,14 +99,11 @@ impl EvaluationStore for Database {
             "SELECT review_request_id, date, author FROM review_comments WHERE role != 'self'",
         )?;
         let unready = unready(&db)?;
-        let mut handed_in: HashMap<i64, String> = HashMap::new();
-        if hides {
-            let days = "SELECT review_request_id, MIN(date) FROM evaluations
-                        WHERE kind = 'self' AND date != '' AND review_request_id IS NOT NULL
-                        GROUP BY review_request_id";
-            let days: Vec<_> = all(&db, days, |row| Ok((row.get(0)?, row.get(1)?)))?;
-            handed_in.extend(days);
-        }
+        let days = "SELECT review_request_id, MIN(date) FROM evaluations
+                    WHERE kind = 'self' AND date != '' AND review_request_id IS NOT NULL
+                    GROUP BY review_request_id";
+        let days: Vec<_> = all(&db, days, |row| Ok((row.get(0)?, row.get(1)?)))?;
+        let mut handed_in: HashMap<i64, String> = days.into_iter().collect();
         let requests: Vec<(i64, RequestHistory)> = all(
             &db,
             "SELECT review_request_id, status, created_at FROM received_requests",

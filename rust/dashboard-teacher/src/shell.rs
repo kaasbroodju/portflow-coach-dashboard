@@ -1,7 +1,7 @@
 //! The sidebar, the top bar and the page (spec 002, F5-F8; spec 003, F12; spec 005, F6-F8).
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use domain::{ChoiceListKind, Column, ListKind, Role, ShownNames};
 use gpui::prelude::*;
@@ -16,7 +16,7 @@ use sync::{Fetcher, Scope};
 use ui::{FONT, Icon, Popover, icon, monospace, theme, tooltip};
 
 use crate::Dashboard;
-use crate::ai_parts::OpenAiSetup;
+use crate::ai_parts::{OpenAiSetup, progress_bar};
 use crate::ai_setup_page::{AiSetupPage, OpenEvaluations};
 use crate::answer_form::DeskParts;
 use crate::choice_lists_page::ChoiceListsPage;
@@ -38,11 +38,15 @@ use crate::settings_page::{FeedbackSwitched, MenuChanged, PeriodChanged, Setting
 use crate::sidebar::Sidebar;
 use crate::staff_page::{self, StaffPage};
 use crate::student_page::{EditStudent, StudentPage};
-use crate::student_table::{SettingsPlace, TableEvent, automatic_scope};
+use crate::student_table::{SettingsPlace, TableEvent, TableView, automatic_scope};
 use crate::students_page::StudentsPage;
 use crate::theme_card::OpenThemes;
 
 const TICK: Duration = Duration::from_secs(30);
+/// How often the students on the page follow a running round.
+const ROWS_EVERY: Duration = Duration::from_secs(3);
+/// The same while a round runs, so that nothing beside it moves.
+const REFRESH_WIDTH: f32 = 232.;
 
 actions!(dashboard, [Search]);
 
@@ -152,6 +156,8 @@ pub struct Shell {
     fetcher: Fetcher,
     pub(crate) status: login::Status,
     fetching: sync::Status,
+    /// When a running round last renewed the students on the page.
+    rows_since: Option<Instant>,
     pub(crate) page: Page,
     panel: Entity<ConnectionPanel>,
     overview: Entity<OverviewPage>,
@@ -194,6 +200,7 @@ impl Shell {
             ai,
             questions,
             changes,
+            progress,
             ai_changes,
         } = dashboard;
         cx.spawn(async move |this, cx| {
@@ -207,6 +214,14 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             while changes.recv().await.is_ok() {
                 if this.update(cx, Self::reload).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.spawn(async move |this, cx| {
+            while progress.recv().await.is_ok() {
+                if this.update(cx, Self::show_progress).is_err() {
                     break;
                 }
             }
@@ -432,6 +447,7 @@ impl Shell {
         let mut this = Self {
             status: connection.status(),
             fetching: fetcher.status(),
+            rows_since: None,
             page: Page::Overview,
             panel: cx.new(|cx| ConnectionPanel::new(connection.clone(), cx)),
             overview,
@@ -480,6 +496,35 @@ impl Shell {
         if let Page::Staff(_) = self.page {
             self.staff.update(cx, StaffPage::reload);
         }
+    }
+
+    /// A step of a fetch round. The arrow turns on the thread that runs this, so it only draws the
+    /// button; what was fetched follows now and then, and everything at the end (spec 047, F7).
+    fn show_progress(&mut self, cx: &mut Context<Self>) {
+        let before = self.fetching.fetched;
+        self.fetching = self.fetcher.status();
+        cx.notify();
+        let is_time = self
+            .rows_since
+            .is_none_or(|since| since.elapsed() >= ROWS_EVERY);
+        if self.fetching.fetched > before && is_time {
+            self.rows_since = Some(Instant::now());
+            self.reload_rows(cx);
+        }
+    }
+
+    /// The students on the page in sight, without reading anything here.
+    fn reload_rows(&mut self, cx: &mut Context<Self>) {
+        let table = match self.page {
+            Page::Overview => self.overview.read(cx).table().clone(),
+            Page::Evaluations => {
+                self.evaluations.update(cx, EvaluationsPage::load);
+                self.evaluations.read(cx).table().clone()
+            }
+            Page::Students => self.students.read(cx).table().clone(),
+            _ => return,
+        };
+        table.update(cx, TableView::reload_rows);
     }
 
     /// What a table with progress asks, on the overview or on the page with evaluations.
@@ -918,8 +963,7 @@ impl Shell {
         let sub: SharedString = match status.failed.len() {
             _ if status.running => status.text.clone().into(),
             0 => status.moment.clone().into(),
-            1 => "1 student niet gelukt".into(),
-            count => format!("{count} studenten niet gelukt").into(),
+            count => format!("{count} niet gelukt").into(),
         };
         let title = if status.running { "" } else { "Verversen" };
         let colour = if status.can_start {
@@ -927,7 +971,20 @@ impl Shell {
         } else {
             theme::text_muted()
         };
+        let bar = status.running.then(|| {
+            let selector = format!("voortgang {}%", status.percent);
+            progress_bar(status.percent)
+                .debug_selector(|| selector)
+                .absolute()
+                .bottom(px(4.))
+                .left(px(14.))
+                .w(px(REFRESH_WIDTH - 30.))
+                .h(px(3.))
+        });
         top_button("Verversen")
+            .relative()
+            .w(px(REFRESH_WIDTH))
+            .children(bar)
             .child(refresh_icon(status.running, colour))
             .child(one_line(title, sub, status.can_start))
             .when(has_failed, |button| {

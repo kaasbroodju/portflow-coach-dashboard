@@ -116,11 +116,11 @@ fn the_page_with_evaluations_shows_its_parts(cx: &mut TestAppContext) {
                 "wie",
                 "kaart Evaluaties per week",
                 "kaart Mijn werkvoorraad",
-                "Te beoordelen door mij · 2",
+                "Te beoordelen door mij",
             ],
         );
         assert!(!is_there(cx, "kaart Voortgang"), "off by itself");
-        let (to_me, who) = (top(cx, "Te beoordelen door mij · 2"), top(cx, "wie"));
+        let (to_me, who) = (top(cx, "Te beoordelen door mij"), top(cx, "wie"));
         assert!(to_me < who && who < top(cx, "kaart Evaluaties per week"));
     }
     show_parts(&database, "evaluations_parts", &["workload", "to_review"]);
@@ -282,7 +282,7 @@ fn what_the_user_gave(cx: &mut TestAppContext) {
         let on_flow = point(chart.left() + chart.size.width * 0.3, node.center().y);
         cx.simulate_mouse_move(on_flow, None, Modifiers::none());
         assert!(is_there(cx, "OC · gevraagd 2: 1"));
-        click(cx, "naar semesterperiode");
+        click(cx, "semesterperiode aanpassen");
         assert!(is_there(cx, "begindatum"));
     }
     // Of an earlier semester.
@@ -503,10 +503,13 @@ fn the_arrow_turns_as_long_as_a_round_runs(cx: &mut TestAppContext) {
     let token = "e30.eyJleHAiOjQxMDI0NDQ4MDB9.x";
     database.set_setting("portflow_token", token).unwrap();
     let (held, cx) = super::ai::open_ai(data.path(), super::ai::with_models(&[]), cx);
-    assert!(!is_there(cx, "pijl draait"));
+    assert!(!is_there(cx, "pijl draait") && !is_there(cx, "voortgang 0%"));
+    let before = cx.debug_bounds("Verversen").unwrap();
     held.hold();
     click(cx, "Verversen");
-    assert!(is_there(cx, "pijl draait"));
+    assert!(is_there(cx, "pijl draait") && is_there(cx, "voortgang 0%"));
+    let during = cx.debug_bounds("Verversen").unwrap();
+    assert_eq!(during, before, "nothing moves");
     held.do_it(cx);
     assert!(!is_there(cx, "pijl draait"));
 }

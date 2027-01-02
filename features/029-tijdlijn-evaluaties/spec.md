@@ -37,7 +37,7 @@ De console-app heeft deze grafiek al (de "weekgrafiek", [design-system.md](../..
 - [x] **F3a – Week van indienen.** Een evaluatie telt in de week waarin de student hem **indiende**, ook als hij later beoordeeld is. Dat is de datum van de zelfevaluatie van de student in hetzelfde evaluatieverzoek, voor dezelfde vaardigheid. Is die er niet, dan geldt de datum van de beoordeling.
   - *Acceptatie:* een evaluatie die in week 3 is ingediend en in week 5 beoordeeld, telt in week 3 als behaald.
 - [x] **F4 – Getallen bij hover.** Bij hover (of focus) over een staaf staat er: de week met datums ("W4, 22/9 – 28/9"), het aantal behaald en het aantal ingediend.
-- [x] **F5 – Lege toestand.** Zijn er voor de gekozen studenten geen evaluaties in de semesterperiode, dan staat er "Nog geen evaluaties in deze semesterperiode." in plaats van de grafiek. Boven de grafiek staat de semesterperiode met een link naar Instellingen; is er geen periode opgeslagen, dan geldt het lopende semester (zoals op Overzicht) en staat er "(het lopende semester)" achter.
+- [x] **F5 – Lege toestand.** Zijn er voor de gekozen studenten geen evaluaties in de semesterperiode, dan staat er "Nog geen evaluaties in deze semesterperiode." in plaats van de grafiek. Boven de grafiek staat de semesterperiode met een link naar Instellingen; is er geen periode opgeslagen, dan geldt het lopende semester (zoals op Overzicht) en staat er "(het lopende semester)" achter. In Rust is de link sinds 2027-01-02 een icoon rechtsboven in de kaart ([spec 087](../087-ux-review/spec.md)).
 
 ### Compacte voortgangstabel
 

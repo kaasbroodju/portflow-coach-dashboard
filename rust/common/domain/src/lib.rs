@@ -116,7 +116,7 @@ pub use progress::{
 };
 pub use requests::{
     EvaluationStore, NoSkills, OpenRequest, RequestLine, Requester, RequestsToMe, StudentPage,
-    colleague_requests, days_ago, hide_unready_requests, hides_unready_requests, open_requests,
+    colleague_requests, days_ago, open_requests,
 };
 pub use review::{
     Criterion, CriterionEvaluation, Field, InPortflow, LevelId, NewContent, OwnReview, Plan,

@@ -67,6 +67,8 @@ pub struct Dashboard {
     pub(crate) ai: AiParts,
     pub(crate) questions: QuestionParts,
     pub(crate) changes: Receiver<()>,
+    /// Apart: a fetch round takes a step all the time, and only its button shows that.
+    pub(crate) progress: Receiver<()>,
     /// Apart: while a model writes there is something new all the time.
     pub(crate) ai_changes: Receiver<()>,
 }
@@ -119,6 +121,7 @@ impl Dashboard {
             session: Arc::new(connection.clone()),
         };
         let desk = feedback.clone();
+        let (stepped, progress) = async_channel::bounded(1);
         let fetcher = Fetcher::new(sync::Parts {
             store: store.clone(),
             portflow: portflow.clone(),
@@ -128,6 +131,9 @@ impl Dashboard {
             now: Box::new(Timestamp::now),
             spawn: Box::new(spawn.clone()),
             on_change: Box::new(on_change),
+            on_progress: Box::new(move || {
+                let _ = stepped.try_send(());
+            }),
         });
         let files = Arc::new(FileFolder::new(own.join(FILES)));
         if let Err(error) = files.clean_up(SystemTime::now()) {
@@ -240,6 +246,7 @@ impl Dashboard {
             ai,
             questions,
             changes,
+            progress,
             ai_changes,
         })
     }

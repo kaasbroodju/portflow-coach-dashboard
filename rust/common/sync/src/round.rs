@@ -13,6 +13,7 @@ use domain::{
 use jiff::Timestamp;
 
 use crate::fetcher::{Parts, Scope, setting};
+use crate::progress::Step;
 use crate::signature::signature;
 
 /// The number of requests to Portflow at the same time (docs/architectuur.md, "Verversen").
@@ -53,8 +54,7 @@ pub struct Round<'a> {
     pub parts: &'a Parts,
     pub token: &'a Token,
     pub full: bool,
-    /// Gets the number of students that are done, and of all students in the round.
-    pub progress: &'a dyn Fn(usize, usize),
+    pub progress: &'a (dyn Fn(Step) + Sync),
 }
 
 impl Round<'_> {
@@ -77,9 +77,9 @@ impl Round<'_> {
         let students = self.students(scope, is_first, added)?;
 
         let (mut skipped, mut failed) = (0, Vec::new());
-        (self.progress)(0, students.len());
+        (self.progress)(Step::Start(students.len()));
         let mut checked = self.check(&students)?;
-        for (index, student) in students.iter().enumerate() {
+        for student in &students {
             self.save_general_texts(student, &checked)?;
             self.save_denials(student, &checked)?;
             if !self.full && is_unchanged(student, &checked) {
@@ -91,8 +91,8 @@ impl Round<'_> {
                     failed.push(&student.name);
                 }
                 store.save_outcome(student.id, &outcome, self.now())?;
+                (self.progress)(Step::Fetched);
             }
-            (self.progress)(index + 1, students.len());
         }
         let user = self.parts.session.user_name();
         store.add_found_assessors(self.parts.skills, user.as_deref())?;
@@ -230,27 +230,33 @@ impl Round<'_> {
 
     /// The reviews and requests of all portfolios, to see who changed (spec 047).
     fn check(&self, students: &[TrackedStudent]) -> Result<HashMap<i64, Checked>, Stop> {
-        let portfolios = students.iter().flat_map(|student| &student.portfolios);
-        let portfolios: Vec<i64> = portfolios.map(|(portfolio, _)| *portfolio).collect();
-        let checks = parallel(&portfolios, |portfolio| {
-            let portflow = &self.parts.portflow;
-            let reviews = unless_unauthorized(portflow.reviews(self.token, *portfolio))?;
-            let requests = unless_unauthorized(portflow.review_requests(self.token, *portfolio))?;
-            let (reviews, requests) = (reviews.ok(), requests.ok());
-            let signature = match (&reviews, &requests) {
-                (Some(reviews), Some(requests)) => Some(signature(reviews, requests)),
-                _ => None,
-            };
-            Ok((
-                *portfolio,
-                Checked {
-                    signature,
-                    requests,
-                    reviews,
-                },
-            ))
+        let checks = parallel(students, |student| {
+            let portfolios = student.portfolios.iter();
+            let checked = portfolios.map(|(portfolio, _)| self.check_portfolio(*portfolio));
+            let checked: HashMap<i64, Checked> = checked.collect::<Result<_, Stop>>()?;
+            let is_unchanged = !self.full && is_unchanged(student, &checked);
+            (self.progress)(Step::Checked { is_unchanged });
+            Ok(checked)
         });
-        checks.into_iter().collect()
+        let checks: Vec<HashMap<i64, Checked>> = checks.into_iter().collect::<Result<_, Stop>>()?;
+        Ok(checks.into_iter().flatten().collect())
+    }
+
+    fn check_portfolio(&self, portfolio: i64) -> Result<(i64, Checked), Stop> {
+        let portflow = &self.parts.portflow;
+        let reviews = unless_unauthorized(portflow.reviews(self.token, portfolio))?;
+        let requests = unless_unauthorized(portflow.review_requests(self.token, portfolio))?;
+        let (reviews, requests) = (reviews.ok(), requests.ok());
+        let signature = match (&reviews, &requests) {
+            (Some(reviews), Some(requests)) => Some(signature(reviews, requests)),
+            _ => None,
+        };
+        let checked = Checked {
+            signature,
+            requests,
+            reviews,
+        };
+        Ok((portfolio, checked))
     }
 
     fn fetch(

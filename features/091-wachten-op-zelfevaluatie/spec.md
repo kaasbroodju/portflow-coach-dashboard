@@ -27,7 +27,7 @@ In Portflow kan een student een verzoek versturen vóór de zelfevaluatie is ing
 - [x] **F3 – Niets verdwijnt ongemerkt.** Onder de lijst staat hoeveel verzoeken op de zelfevaluatie wachten. Kan het dashboard het niet weten (de student staat niet in het dashboard, is sinds het verzoek nog niet opgehaald, of Portflow noemt de student niet bij de ontvangers), dan blijft het verzoek zichtbaar.
 - [x] **F4 – Vanzelf terug.** Verversen neemt studenten met zo'n verzoek altijd mee, ook als ze niet op het scherm staan.
 - [x] **F5 – Werkvoorraad.** Een verzoek telt vanaf de dag dat de zelfevaluatie is ingediend, want eerder kon je niet nakijken.
-- [x] **F6 – Instelling.** In Instellingen › Evaluaties staat de keuze, standaard aan. Uitgezet is alles zoals voorheen.
+- [x] **F6 – Tonen en verbergen.** Achter de regel van F3 staat een link **Tonen**. Die zet de verborgen verzoeken grijs onder de regel, in dezelfde kaart; de link heet dan **Verbergen** en blijft op dezelfde plek. Ook getoond tellen ze niet mee (F1). Na een herstart zijn ze weer verborgen. *(Gewijzigd op 2027-01-02 op verzoek van de gebruiker; eerst was dit een vinkje in Instellingen › Evaluaties.)*
 
 ### Buiten scope
 
@@ -36,8 +36,7 @@ In Portflow kan een student een verzoek versturen vóór de zelfevaluatie is ing
 
 ## Schermen
 
-- *Te beoordelen door mij*: onder de kaart een grijze regel, zoals "2 verzoeken wachten nog op de zelfevaluatie van de student.", met een link naar de instelling.
-- Instellingen › Evaluaties: een vinkje "Verzoeken zonder zelfevaluatie verbergen".
+- *Te beoordelen door mij*: onder in de kaart een grijze regel, zoals "2 verzoeken wachten nog op de zelfevaluatie van de student.", met de link van F6.
 
 ## Data
 
@@ -53,3 +52,4 @@ Geen.
 - 2027-01-02 – spec aangemaakt op verzoek van de gebruiker en akkoord bevonden
 - 2027-01-02 – gebouwd in Rust en getest met verzonnen gegevens (F1–F6)
 - 2027-01-02 – fout gemeld door de gebruiker: verzoeken zonder zelfevaluatie bleven staan. Het filter keek naar regels die Verversen zelf maakt (046, F12). Nu telt de status van de student in Portflow (F2), ook voor de tabellen en diagrammen (F1). Na het bijwerken haalt de eerste keer Verversen iedereen één keer volledig op
+- 2027-01-02 – de instelling is vervangen door de link Tonen/Verbergen (F6)

@@ -225,24 +225,45 @@ pub const SIDE: f32 = 32.;
 /// A card with lines, and their number behind the title. Without lines it says why.
 pub fn list_card(title: &'static str, lines: Vec<Stateful<Div>>, empty: &'static str) -> Div {
     let count = lines.len();
+    let number = (count > 0).then(|| {
+        let selector = format!("{title} · {count}");
+        muted(format!("· {count}")).debug_selector(|| selector)
+    });
+    card_with_lines(heading(title), number, lines, empty)
+}
+
+/// Without the number: the menu shows that one.
+pub fn uncounted_list_card(
+    title: &'static str,
+    lines: Vec<Stateful<Div>>,
+    empty: &'static str,
+) -> Div {
+    let title = heading(title).debug_selector(|| title.into());
+    card_with_lines(title, None, lines, empty)
+}
+
+fn card_with_lines(
+    title: Div,
+    number: Option<Div>,
+    lines: Vec<Stateful<Div>>,
+    empty: &'static str,
+) -> Div {
+    let is_empty = lines.is_empty();
     let head = div()
         .px(px(SIDE))
         .py(px(18.))
         .flex()
         .items_center()
         .gap(px(6.))
-        .child(heading(title))
-        .when(count > 0, |head| {
-            let selector = format!("{title} · {count}");
-            head.child(muted(format!("· {count}")).debug_selector(|| selector))
-        });
+        .child(title)
+        .children(number);
     card()
         .flex_none()
         .flex()
         .flex_col()
         .child(head)
         .children(lines)
-        .when(count == 0, |card| {
+        .when(is_empty, |card| {
             let empty = muted(empty).debug_selector(|| empty.into());
             card.child(empty.px(px(SIDE)).pb(px(20.)))
         })

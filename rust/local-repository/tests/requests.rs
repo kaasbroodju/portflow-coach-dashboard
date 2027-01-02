@@ -3,7 +3,7 @@
 
 use domain::{
     EvaluationStore, LEF, NoSkills, Period, RequestLine, Review, ReviewRequest, Selection,
-    StudentPage, StudentStore, TextBlock, hide_unready_requests,
+    StudentPage, StudentStore, TextBlock,
 };
 use jiff::civil::date;
 use jiff::tz::TimeZone;
@@ -136,16 +136,11 @@ fn a_request_without_self_evaluation_waits_for_the_student() {
     let sql = "INSERT INTO unfinished_requests VALUES (7, 1)";
     case.sql.execute_batch(sql).unwrap();
     assert_eq!(ids(), [8, 10]);
-    assert_eq!(case.database.requests_to_me().unwrap().unready, 1);
+    assert_eq!(case.database.requests_to_me().unwrap().unready.len(), 1);
     assert_eq!(histories().len(), 2);
     assert!(!is_pending(), "not in the tables and the charts either");
     let round = case.database.students_behind().unwrap();
     assert_eq!(round, [1], "each round looks for it");
-
-    hide_unready_requests(&case.database, false).unwrap();
-    assert_eq!((ids().len(), histories().len()), (3, 3));
-    assert_eq!(case.database.requests_to_me().unwrap().unready, 0);
-    assert!(is_pending());
 }
 
 #[test]

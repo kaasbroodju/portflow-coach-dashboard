@@ -72,3 +72,4 @@ Gecontroleerd en niet aangepast: het rapport noemt de datum "2026-12-30" in het 
 - 2027-01-02 – R2 aangepast (geen voorgestelde datum) en R7–R10 gebouwd, met tests; bekeken met verzonnen gegevens. Versturen is niet met het echte Portflow geprobeerd
 - 2027-01-02 – R11–R17 gebouwd; de waarschuwing bij een toelichting zonder niveau teruggezet (R7); tips bewaard. Bekeken met verzonnen gegevens
 - 2027-01-02 – versturen: wat in het dashboard staat, vervangt wat in Portflow staat (R7); kleur van de tellers blijft
+- 2027-01-02 – op verzoek van de gebruiker: het aantal staat niet meer bij "Te beoordelen door mij" (de zijbalk heeft het al), en "semesterperiode aanpassen" is een icoon rechtsboven in de kaart met de periode

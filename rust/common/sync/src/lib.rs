@@ -4,6 +4,7 @@ mod automatic;
 mod evidence;
 mod feedback;
 mod fetcher;
+mod progress;
 mod round;
 mod sender;
 mod signature;

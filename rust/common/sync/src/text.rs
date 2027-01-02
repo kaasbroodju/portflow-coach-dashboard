@@ -44,13 +44,3 @@ pub fn moment(finished: Option<Timestamp>, now: Timestamp, zone: &TimeZone) -> S
         _ => format!("{}-{}", finished.day(), finished.month()),
     }
 }
-
-/// While a round runs (spec 047, F6).
-pub fn running(done: usize, total: usize, full: bool) -> String {
-    match (total, full) {
-        (0, _) => "Ophalen…".into(),
-        (1, true) => format!("Ophalen… {done} van 1 student"),
-        (_, true) => format!("Ophalen… {done} van {total} studenten"),
-        (_, false) => format!("Controleren… {done} van {total}"),
-    }
-}

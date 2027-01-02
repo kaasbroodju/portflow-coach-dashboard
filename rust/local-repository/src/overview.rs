@@ -36,16 +36,14 @@ pub(crate) const EVALUATIONS: &str =
      FROM evaluations WHERE kind != 'self' OR review_request_id IS NULL
          OR review_request_id NOT IN (SELECT r.review_request_id
              FROM received_requests r JOIN unfinished_requests USING (review_request_id)
-             WHERE r.status IN ('not_started', 'in_progress') AND NOT EXISTS (
-                 SELECT 1 FROM settings WHERE key = 'hide_without_self_evaluation' AND value = '0'))
+             WHERE r.status IN ('not_started', 'in_progress'))
      ORDER BY id";
 
-/// The open requests to the user of which the student did not submit the self-evaluation, unless
-/// the user wants to see them (spec 091). The same as in `EVALUATIONS`.
+/// The open requests to the user of which the student did not submit the self-evaluation
+/// (spec 091). The same as in `EVALUATIONS`.
 pub(crate) const UNREADY: &str = "SELECT r.review_request_id
      FROM received_requests r JOIN unfinished_requests USING (review_request_id)
-     WHERE r.status IN ('not_started', 'in_progress') AND NOT EXISTS (
-         SELECT 1 FROM settings WHERE key = 'hide_without_self_evaluation' AND value = '0')";
+     WHERE r.status IN ('not_started', 'in_progress')";
 
 impl OverviewStore for Database {
     fn overview(&self, skills: &[Skill], period: Period) -> Result<Overview, StoreError> {

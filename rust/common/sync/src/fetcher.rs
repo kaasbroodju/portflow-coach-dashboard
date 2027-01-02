@@ -8,6 +8,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 use crate::automatic::{AutoRefresh, Clock};
+use crate::progress::Progress;
 use crate::round::{Round, Stop};
 use crate::text;
 
@@ -49,6 +50,8 @@ pub struct Parts {
     pub spawn: Box<dyn Fn(Work) + Send + Sync>,
     /// Called after each change, so the window can draw it.
     pub on_change: Box<dyn Fn() + Send + Sync>,
+    /// Called after each step of a round. Apart, because drawing it takes no data.
+    pub on_progress: Box<dyn Fn() + Send + Sync>,
 }
 
 /// What the window shows about fetching.
@@ -61,14 +64,15 @@ pub struct Status {
     /// The students who could not be fetched in the last round.
     pub failed: Vec<String>,
     pub can_start: bool,
+    /// How far the round is, and the number of students it fetched.
+    pub percent: u8,
+    pub fetched: usize,
 }
 
 #[derive(Debug)]
 struct Shared {
     running: bool,
-    full: bool,
-    done: usize,
-    total: usize,
+    progress: Progress,
     stopped_by_error: bool,
     clock: Clock,
 }
@@ -85,9 +89,7 @@ impl Fetcher {
     pub fn new(parts: Parts) -> Self {
         let shared = Shared {
             running: false,
-            full: false,
-            done: 0,
-            total: 0,
+            progress: Progress::default(),
             stopped_by_error: false,
             clock: Clock::new((parts.now)()),
         };
@@ -140,15 +142,15 @@ impl Fetcher {
                 return false;
             }
             shared.running = true;
-            shared.full = full;
-            (shared.done, shared.total) = (0, 0);
+            shared.progress = Progress::default();
             shared.stopped_by_error = false;
             shared.clock.last_start = Some(now);
         }
         let this = self.clone();
         (self.0.parts.spawn)(Box::new(move || {
-            let progress = |done, total| {
-                this.change(|shared| (shared.done, shared.total) = (done, total));
+            let progress = |step| {
+                this.shared().progress.take(step);
+                (this.0.parts.on_progress)();
             };
             let round = Round {
                 parts: &this.0.parts,
@@ -178,40 +180,52 @@ impl Fetcher {
         true
     }
 
+    /// While a round runs this reads nothing from the database: the round is writing in it, and
+    /// the window would have to wait.
     pub fn status(&self) -> Status {
+        {
+            let shared = self.shared();
+            if shared.running {
+                return Status {
+                    running: true,
+                    text: shared.progress.text(),
+                    moment: String::new(),
+                    failed: Vec::new(),
+                    can_start: false,
+                    percent: shared.progress.percent(),
+                    fetched: shared.progress.fetched(),
+                };
+            }
+        }
         let store = &self.0.parts.store;
         let failed = store.setting(setting::LAST_FAILED);
         let failed = failed.and_then(|names| serde_json::from_str(&names).ok());
         let mut failed: Vec<String> = failed.unwrap_or_default();
         let last = self.last_fetch();
         let can_start = self.0.parts.session.token().is_some();
-        let shared = self.shared();
-        if shared.stopped_by_error {
+        if self.shared().stopped_by_error {
             failed.push("(onverwachte fout)".into());
         }
-        let text = if shared.running {
-            text::running(shared.done, shared.total, shared.full)
-        } else {
-            let mut text = text::updated(last, self.now(), &TimeZone::system());
-            let changed = store.setting(setting::LAST_CHANGED).unwrap_or_default();
-            match changed.as_str() {
-                _ if last.is_none() => {}
-                "" => {}
-                "0" => text += " · niets nieuw",
-                changed => text += &format!(" · {changed} nieuw"),
-            }
-            let automatic = store.setting(setting::LAST_AUTOMATIC);
-            if last.is_some() && automatic.as_deref() == Some("1") {
-                text += " · automatisch";
-            }
-            text
-        };
+        let mut text = text::updated(last, self.now(), &TimeZone::system());
+        let changed = store.setting(setting::LAST_CHANGED).unwrap_or_default();
+        match changed.as_str() {
+            _ if last.is_none() => {}
+            "" => {}
+            "0" => text += " · niets nieuw",
+            changed => text += &format!(" · {changed} nieuw"),
+        }
+        let automatic = store.setting(setting::LAST_AUTOMATIC);
+        if last.is_some() && automatic.as_deref() == Some("1") {
+            text += " · automatisch";
+        }
         Status {
-            running: shared.running,
+            running: false,
             text,
             moment: text::moment(last, self.now(), &TimeZone::system()),
             failed,
-            can_start: can_start && !shared.running,
+            can_start,
+            percent: 0,
+            fetched: 0,
         }
     }
 

@@ -28,7 +28,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use sync::Scope;
-use ui::{Emphasis, TextField, button, theme};
+use ui::{Emphasis, Icon, TextField, button, icon, theme, tooltip};
 
 use crate::charts::{self, OnKind, swarm_dots, swarm_legend, week_bars};
 use crate::evaluation_parts::{SIDE, tag};
@@ -213,10 +213,20 @@ impl TableView {
 
     /// Reads the students again, outside the thread that draws.
     pub fn reload(&mut self, cx: &mut Context<Self>) {
-        if !self.loading.start() {
-            return;
+        if self.loading.start() {
+            self.read_choices();
+            self.load(cx);
         }
-        self.read_choices();
+    }
+
+    /// Only the students. It reads nothing on the thread that draws.
+    pub fn reload_rows(&mut self, cx: &mut Context<Self>) {
+        if self.loading.start() {
+            self.load(cx);
+        }
+    }
+
+    fn load(&mut self, cx: &mut Context<Self>) {
         let store = self.store.clone();
         let table = self.table;
         let is_first = self.overview.is_none();
@@ -529,21 +539,17 @@ impl TableView {
     /// at the top.
     pub fn week_card(&self, cx: &mut Context<Self>) -> Div {
         let on_kind = self.on_kind(cx);
-        chart_card("Evaluaties per week")
-            .when(self.table == StudentTable::Overview, |card| {
-                card.child(self.period_line(cx))
-            })
-            .child(week_bars(
-                &self.weeks,
-                &self.hidden_kinds,
-                &self.colours,
-                &on_kind,
-            ))
+        self.period_card("Evaluaties per week", cx).child(week_bars(
+            &self.weeks,
+            &self.hidden_kinds,
+            &self.colours,
+            &on_kind,
+        ))
     }
 
     /// Spec 056. `width` is about how wide the card is.
     pub fn swarm_card(&self, width: f32, cx: &mut Context<Self>) -> Div {
-        let shown = chart_card("Evaluaties per dag").child(self.period_line(cx));
+        let shown = self.period_card("Evaluaties per dag", cx);
         let Some(swarm) = self.swarm.as_ref().filter(|swarm| swarm.all > 0) else {
             return shown.child(charts::empty(charts::NOTHING));
         };
@@ -567,33 +573,29 @@ impl TableView {
         Rc::new(move |kind, _, cx| table.update(cx, |table, cx| table.toggle_kind(kind, cx)))
     }
 
-    /// The period, with the way to change it (spec 029, F5).
+    /// A card about the period, with the way to change it (spec 029, F5).
+    fn period_card(&self, title: &'static str, cx: &Context<Self>) -> Div {
+        card_with_icon(title, Some(self.period_icon(title, cx))).child(self.period_text())
+    }
+
+    fn period_icon(&self, place: &'static str, cx: &Context<Self>) -> Stateful<Div> {
+        period_icon(place).on_click(cx.listener(|_, _, _, cx| {
+            cx.emit(TableEvent::Settings(SettingsPlace::Period));
+        }))
+    }
+
+    fn period_text(&self) -> Div {
+        period_text(self.period, self.is_period_saved)
+    }
+
+    /// For a page without a card about the period.
     pub fn period_line(&self, cx: &Context<Self>) -> Div {
-        let note = if self.is_period_saved {
-            ","
-        } else {
-            " (het lopende semester),"
-        };
-        let link = "semesterperiode aanpassen";
-        let link = div()
-            .id(link)
-            .debug_selector(|| link.into())
-            .underline()
-            .cursor_pointer()
-            .child(link)
-            .on_click(cx.listener(|_, _, _, cx| {
-                cx.emit(TableEvent::Settings(SettingsPlace::Period));
-            }));
-        let period = self.period.text();
-        let selector = period.clone();
         div()
-            .text_size(px(14.))
-            .text_color(theme::text_muted())
-            .debug_selector(|| selector)
             .flex()
-            .gap(px(5.))
-            .child(format!("{period}{note}"))
-            .child(link)
+            .items_center()
+            .gap(px(6.))
+            .child(self.period_text())
+            .child(self.period_icon("los", cx))
     }
 
     /// The name of a student: a click opens their page, and the mouse on it shows their dots.
@@ -644,6 +646,19 @@ fn assessment_mark(row: &StudentRow, cx: &Context<TableView>) -> Option<Stateful
 }
 
 pub fn chart_card(title: &'static str) -> Div {
+    card_with_icon(title, None)
+}
+
+/// With an icon at the right of the title.
+pub fn card_with_icon(title: &'static str, icon: Option<Stateful<Div>>) -> Div {
+    let title = heading(title).debug_selector(|| format!("kaart {title}"));
+    let head = div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(10.))
+        .child(title)
+        .children(icon);
     card()
         .flex_none()
         .px(px(SIDE))
@@ -651,7 +666,37 @@ pub fn chart_card(title: &'static str) -> Div {
         .flex()
         .flex_col()
         .gap(px(10.))
-        .child(heading(title).debug_selector(|| format!("kaart {title}")))
+        .child(head)
+}
+
+/// Opens the setting of the period. `place` tells the icons on one page apart.
+pub fn period_icon(place: &'static str) -> Stateful<Div> {
+    let name = "semesterperiode aanpassen";
+    div()
+        .id(SharedString::from(format!("{name} {place}")))
+        .debug_selector(|| name.into())
+        .flex_none()
+        .p(px(6.))
+        .rounded(px(6.))
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::page()))
+        .tooltip(tooltip(["Semesterperiode aanpassen"]))
+        .child(icon(Icon::Sliders, px(18.)).text_color(theme::text_muted()))
+}
+
+pub fn period_text(period: Period, is_saved: bool) -> Div {
+    let note = if is_saved {
+        ""
+    } else {
+        " (het lopende semester)"
+    };
+    let period = period.text();
+    let text = format!("{period}{note}");
+    div()
+        .text_size(px(14.))
+        .text_color(theme::text_muted())
+        .debug_selector(|| period)
+        .child(text)
 }
 
 /// The list with basic data is a page of its own.

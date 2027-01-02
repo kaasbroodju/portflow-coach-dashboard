@@ -18,7 +18,9 @@ use ui::theme;
 use crate::evaluation_parts::skill_code;
 use crate::overview_page::chart_width;
 use crate::parts::{Loading, READING_WIDTH, muted, page_content, problem_line};
-use crate::student_table::{SettingsPlace, chart_card, current_period};
+use crate::student_table::{
+    SettingsPlace, card_with_icon, chart_card, current_period, period_icon, period_text,
+};
 
 pub struct ChangePeriod(pub SettingsPlace);
 
@@ -120,7 +122,7 @@ impl MyAssessmentsPage {
         self.arrange(cx);
     }
 
-    /// The period, and the choice between this semester and everything (spec 084, F5).
+    /// The choice between this semester and everything (spec 084, F5).
     fn bar(&self, cx: &Context<Self>) -> Div {
         let choice = |label: &'static str, everything: bool| {
             let is_chosen = self.shows_all == everything;
@@ -139,39 +141,12 @@ impl MyAssessmentsPage {
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| this.show_all(everything, cx)))
         };
-        let period = div()
-            .flex()
-            .gap(px(5.))
-            .text_size(px(14.))
-            .text_color(theme::text_muted());
-        let period = if self.shows_all {
-            period.child("Alle opgehaalde verzoeken")
-        } else {
-            let note = if self.is_period_saved {
-                ","
-            } else {
-                " (het lopende semester),"
-            };
-            period.child(format!("{}{note}", self.period.text())).child(
-                div()
-                    .id("period")
-                    .debug_selector(|| "naar semesterperiode".into())
-                    .underline()
-                    .cursor_pointer()
-                    .child("semesterperiode aanpassen")
-                    .on_click(
-                        cx.listener(|_, _, _, cx| cx.emit(ChangePeriod(SettingsPlace::Period))),
-                    ),
-            )
-        };
         div()
             .flex_none()
             .flex()
             .flex_wrap()
             .items_center()
-            .justify_between()
-            .gap(px(10.))
-            .child(period)
+            .justify_end()
             .child(
                 div()
                     .flex()
@@ -184,6 +159,16 @@ impl MyAssessmentsPage {
                     .child(choice("Huidig", false))
                     .child(choice("Alles", true)),
             )
+    }
+
+    /// What the page is about, with the way to change the period.
+    fn period_card(&self, title: &'static str, cx: &Context<Self>) -> Div {
+        if self.shows_all {
+            return chart_card(title).child(muted("Alle opgehaalde verzoeken"));
+        }
+        let change = period_icon(title)
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(ChangePeriod(SettingsPlace::Period))));
+        card_with_icon(title, Some(change)).child(period_text(self.period, self.is_period_saved))
     }
 
     fn chart(&self, sankey: &Sankey, width: f32, cx: &Context<Self>) -> Stateful<Div> {
@@ -334,12 +319,13 @@ impl Render for MyAssessmentsPage {
                 } else {
                     "in deze semesterperiode geen"
                 };
-                return vec![chart_card("Nog niets te tonen").child(muted(format!(
+                return vec![self.period_card("Nog niets te tonen", cx).child(muted(format!(
                     "Er zijn {when} toegekende niveaus of weigeringen van jou bekend. Klik op \
                      Verversen om ze op te halen."
                 )))];
             };
-            let chart = chart_card("Van aanvraag tot niveau")
+            let chart = self
+                .period_card("Van aanvraag tot niveau", cx)
                 .child(muted("Zelfassessments tellen niet mee."))
                 .child(self.chart(sankey, width, cx));
             vec![deviations(&shown.counts), chart]

@@ -11,26 +11,11 @@ use jiff::tz::TimeZone;
 use crate::period::{date_text, day};
 use crate::{
     AssessedRequest, AssessmentHistory, AssessmentStore, Conversation, EvidenceStore,
-    OverviewStore, PendingEvaluation, Period, RequestHistory, Selection, SelfAssessment, Settings,
-    Skill, StoreError, StudentRow, moment,
+    OverviewStore, PendingEvaluation, Period, RequestHistory, Selection, SelfAssessment, Skill,
+    StoreError, StudentRow, moment,
 };
 
 pub(crate) const NO_TITLE: &str = "Evaluatieverzoek";
-
-const HIDES_UNREADY: &str = "hide_without_self_evaluation";
-
-/// Whether a request stays out of sight until the student handed in the self-evaluation; on by
-/// default (spec 091, F6).
-pub fn hides_unready_requests(settings: &(impl Settings + ?Sized)) -> bool {
-    settings.setting(HIDES_UNREADY).as_deref() != Some("0")
-}
-
-pub fn hide_unready_requests(
-    settings: &(impl Settings + ?Sized),
-    is_on: bool,
-) -> Result<(), StoreError> {
-    settings.set_setting(HIDES_UNREADY, if is_on { "1" } else { "0" })
-}
 
 /// Why a request to the user shows no skills (spec 041, F10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,18 +122,25 @@ pub struct OpenRequest {
 pub struct RequestsToMe {
     pub were_fetched: bool,
     pub requests: Vec<OpenRequest>,
-    /// How many are left out until the student handed in the self-evaluation (spec 091, F3).
-    pub unready: usize,
+    /// Left out until the student handed in the self-evaluation (spec 091).
+    pub unready: Vec<OpenRequest>,
 }
 
 impl RequestsToMe {
     pub fn lines(&self, skills: &[Skill], zone: &TimeZone) -> Vec<RequestLine> {
-        let requests = self.requests.iter();
-        let lines = requests.map(|request| request.line(skills, zone));
-        let mut lines: Vec<RequestLine> = lines.collect();
-        lines.sort_by(|a, b| (a.age(), a.request_id).cmp(&(b.age(), b.request_id)));
-        lines
+        lines(&self.requests, skills, zone)
     }
+
+    pub fn unready_lines(&self, skills: &[Skill], zone: &TimeZone) -> Vec<RequestLine> {
+        lines(&self.unready, skills, zone)
+    }
+}
+
+fn lines(requests: &[OpenRequest], skills: &[Skill], zone: &TimeZone) -> Vec<RequestLine> {
+    let lines = requests.iter().map(|request| request.line(skills, zone));
+    let mut lines: Vec<RequestLine> = lines.collect();
+    lines.sort_by(|a, b| (a.age(), a.request_id).cmp(&(b.age(), b.request_id)));
+    lines
 }
 
 impl OpenRequest {

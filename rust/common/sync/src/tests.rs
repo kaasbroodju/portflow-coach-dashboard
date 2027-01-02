@@ -15,6 +15,7 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::fetcher::setting;
+use crate::progress::{Progress, Step};
 use crate::signature::signature;
 use crate::{AutoRefresh, Fetcher, Parts, Scope, Work, text};
 
@@ -279,6 +280,7 @@ impl Case {
             on_change: Box::new(move || {
                 count.fetch_add(1, Ordering::SeqCst);
             }),
+            on_progress: Box::new(|| {}),
         });
         Self {
             portflow,
@@ -597,7 +599,14 @@ fn one_round_at_a_time() {
     assert!(!case.refresh(false));
     let status = case.fetcher.status();
     assert!(status.running && !status.can_start);
-    assert_eq!(status.text, "Ophalen…");
+    assert_eq!((status.text.as_str(), status.percent), ("Ophalen…", 0));
+    // The window asks after each step, while the round is writing.
+    let writing = case.store.settings.lock().unwrap();
+    let (fetcher, (tell, told)) = (case.fetcher.clone(), std::sync::mpsc::channel());
+    std::thread::spawn(move || tell.send(fetcher.status().running));
+    let answer = told.recv_timeout(std::time::Duration::from_secs(5));
+    drop(writing);
+    assert_eq!(answer, Ok(true), "without waiting for the database");
     let changes = case.changes.load(Ordering::SeqCst);
     case.release();
     assert!(!case.fetcher.status().running);
@@ -963,11 +972,38 @@ fn when_it_was_updated() {
     assert_eq!(moment(Some(earlier)), "7-11");
 }
 
+/// The bar only grows: what does not have to be fetched is done.
 #[test]
-fn while_a_round_runs() {
-    assert_eq!(text::running(12, 30, false), "Controleren… 12 van 30");
-    assert_eq!(text::running(12, 30, true), "Ophalen… 12 van 30 studenten");
-    assert_eq!(text::running(0, 1, true), "Ophalen… 0 van 1 student");
+fn how_far_a_round_is() {
+    let mut progress = Progress::default();
+    assert_eq!(
+        (progress.text().as_str(), progress.percent()),
+        ("Ophalen…", 0)
+    );
+    progress.take(Step::Start(32));
+    for student in 0..32 {
+        let is_unchanged = student % 2 == 0;
+        let before = progress.percent();
+        progress.take(Step::Checked { is_unchanged });
+        assert!(progress.percent() >= before);
+        if student == 7 {
+            assert_eq!(progress.text(), "Controleren… 8 van 32");
+        }
+    }
+    // 32 checked and 16 without anything new, of 64.
+    assert_eq!(progress.percent(), 75);
+    assert_eq!(progress.text(), "Ophalen… 0 van 16");
+    for _ in 0..16 {
+        progress.take(Step::Fetched);
+    }
+    assert_eq!(progress.percent(), 100);
+    assert_eq!(progress.text(), "Ophalen… 16 van 16");
+
+    progress.take(Step::Start(1));
+    assert_eq!(progress.percent(), 0, "a new round");
+    progress.take(Step::Checked { is_unchanged: true });
+    assert_eq!(progress.percent(), 100);
+    assert_eq!(progress.text(), "Controleren… 1 van 1");
 }
 
 #[test]

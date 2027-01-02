@@ -16,17 +16,17 @@ use ui::theme;
 
 use crate::charts::{self, workload_chart};
 use crate::evaluation_page::OpenEvaluation;
-use crate::evaluation_parts::{list_card, request_line, today};
+use crate::evaluation_parts::{SIDE, list_card, request_line, today, uncounted_list_card};
 use crate::overview_page::all_off;
 use crate::parts::{Loading, OpenStudent, muted, page_content, problem_line, text_link};
-use crate::student_table::{SettingsPlace, TableEvent, TableView, chart_card, current_period};
+use crate::student_table::{SettingsPlace, TableView, chart_card, current_period};
 
 /// About the requests to the user, whatever the choice "wie".
 struct Loaded {
     to_me: Vec<RequestLine>,
     were_fetched: bool,
     /// Hidden until the student handed in the self-evaluation.
-    unready: usize,
+    unready: Vec<RequestLine>,
     work: Workload,
 }
 
@@ -36,6 +36,8 @@ pub struct EvaluationsPage {
     table: Entity<TableView>,
     layout: PageLayout,
     loaded: Option<Loaded>,
+    /// What is hidden is in the list too, until the user hides it or closes the window.
+    shows_unready: bool,
     loading: Loading,
     problem: Option<SharedString>,
     scroll: ScrollHandle,
@@ -56,7 +58,7 @@ fn load(store: &dyn EvaluationStore) -> Result<Loaded, StoreError> {
     Ok(Loaded {
         to_me: requests.lines(&LEF, &zone),
         were_fetched: requests.were_fetched,
-        unready: requests.unready,
+        unready: requests.unready_lines(&LEF, &zone),
         work: Workload::new(&items, current_period(store), today()),
     })
 }
@@ -73,6 +75,7 @@ impl EvaluationsPage {
             layout: PageLayout::load(&*store, LaidOutPage::Evaluations),
             store,
             loaded: None,
+            shows_unready: false,
             loading: Loading::default(),
             problem: None,
             scroll: ScrollHandle::new(),
@@ -97,7 +100,7 @@ impl EvaluationsPage {
         cx.notify();
     }
 
-    fn load(&mut self, cx: &mut Context<Self>) {
+    pub fn load(&mut self, cx: &mut Context<Self>) {
         if !self.loading.start() {
             return;
         }
@@ -156,15 +159,17 @@ impl EvaluationsPage {
                     "De evaluatieverzoeken die op jouw beoordeling wachten, verschijnen hier na \
                      \"Verversen\"."
                 };
-                let lines = lines(&loaded.to_me, cx);
-                let card = list_card("Te beoordelen door mij", lines, nothing);
-                Some(
-                    list("to-me", card)
-                        .flex()
-                        .flex_col()
-                        .gap(px(8.))
-                        .children(unready_line(loaded.unready, cx)),
-                )
+                let shown = lines(&loaded.to_me, 0, cx);
+                let card = uncounted_list_card("Te beoordelen door mij", shown, nothing);
+                let unready = self.shows_unready.then(|| {
+                    let lines = lines(&loaded.unready, loaded.to_me.len(), cx);
+                    lines.into_iter().map(|line| line.opacity(0.55))
+                });
+                Some(list(
+                    "to-me",
+                    card.children(self.unready_line(loaded.unready.len(), cx))
+                        .children(unready.into_iter().flatten()),
+                ))
             }
             PagePart::WithColleague => {
                 let nothing = if loaded.were_fetched {
@@ -174,7 +179,7 @@ impl EvaluationsPage {
                      \"Verversen\"."
                 };
                 let requests = colleague_requests(table.read(cx).chosen_rows());
-                let lines = lines(&requests, cx);
+                let lines = lines(&requests, 0, cx);
                 Some(list(
                     "with-colleague",
                     list_card("Te beoordelen door collega", lines, nothing),
@@ -184,46 +189,57 @@ impl EvaluationsPage {
         }
     }
 
+    /// Nothing disappears without a word (spec 091, F3). It stays in place when the lines come
+    /// below it.
+    fn unready_line(&self, count: usize, cx: &Context<Self>) -> Option<Div> {
+        let text = match count {
+            0 => return None,
+            1 => "1 verzoek wacht nog op de zelfevaluatie van de student.".into(),
+            count => format!("{count} verzoeken wachten nog op de zelfevaluatie van de student."),
+        };
+        let link = if self.shows_unready {
+            "Verbergen"
+        } else {
+            "Tonen"
+        };
+        let link = text_link(link).underline();
+        let link = link.on_click(cx.listener(|this, _, _, cx| {
+            this.shows_unready = !this.shows_unready;
+            cx.notify();
+        }));
+        let selector = text.clone();
+        let line = div()
+            .px(px(SIDE))
+            .py(px(12.))
+            .flex()
+            .gap(px(8.))
+            .child(muted(text).text_size(px(13.)))
+            .child(link);
+        Some(line.debug_selector(|| selector))
+    }
+
     /// The period, and the choice "wie" as long as a part uses it (spec 065, F4). Above the first
     /// part that they are about.
     fn bar(&self, cx: &mut Context<Self>) -> Div {
         let uses_who = self.layout.uses_who();
+        // The chart has the period itself.
+        let has_period = self.layout.has(PagePart::WeekChart);
         let (period, who) = self.table.update(cx, |table, cx| {
-            (table.period_line(cx), table.who_select(cx))
+            let period = (!has_period).then(|| table.period_line(cx));
+            (period, table.who_select(cx))
         });
         div()
             .flex_none()
             .flex()
             .flex_wrap()
             .items_center()
-            .justify_between()
+            .map(|bar| match period {
+                Some(period) => bar.justify_between().child(period),
+                None => bar.justify_end(),
+            })
             .gap(px(10.))
-            .child(period)
             .children(who.filter(|_| uses_who))
     }
-}
-
-/// Nothing disappears without a word (spec 091, F3).
-fn unready_line(count: usize, cx: &Context<EvaluationsPage>) -> Option<Div> {
-    let text = match count {
-        0 => return None,
-        1 => "1 verzoek wacht nog op de zelfevaluatie van de student.".into(),
-        count => format!("{count} verzoeken wachten nog op de zelfevaluatie van de student."),
-    };
-    let link = text_link("Instellen").underline();
-    let link = link.on_click(cx.listener(|this, _, _, cx| {
-        this.table.update(cx, |_, cx| {
-            cx.emit(TableEvent::Settings(SettingsPlace::Evaluations));
-        });
-    }));
-    let selector = text.clone();
-    let line = div()
-        .px(px(32.))
-        .flex()
-        .gap(px(8.))
-        .child(muted(text).text_size(px(13.)))
-        .child(link);
-    Some(line.debug_selector(|| selector))
 }
 
 /// Spec 057, F1, F5.
@@ -241,11 +257,11 @@ fn work_card(loaded: &Loaded) -> Div {
 }
 
 /// A line opens the page of the request, or of the student when it has none.
-fn lines(lines: &[RequestLine], cx: &Context<EvaluationsPage>) -> Vec<Stateful<Div>> {
+fn lines(lines: &[RequestLine], first: usize, cx: &Context<EvaluationsPage>) -> Vec<Stateful<Div>> {
     let lines = lines.iter().enumerate();
     lines
         .map(|(place, line)| {
-            let shown = request_line(place, line);
+            let shown = request_line(first + place, line);
             let (request, student) = (line.request_id, line.student);
             if request.is_none() && student.is_none() {
                 return shown;
