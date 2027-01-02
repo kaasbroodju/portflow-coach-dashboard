@@ -51,11 +51,40 @@ pub fn card() -> Div {
         .bg(theme::card())
 }
 
+/// The title of a card (spec 002, F20).
 pub fn heading(text: impl Into<SharedString>) -> Div {
+    title(text, 20.)
+}
+
+/// The title of a card in a grid, a panel at the side or a question.
+pub fn small_heading(text: impl Into<SharedString>) -> Div {
+    title(text, 18.)
+}
+
+/// The title of a part in a card.
+pub fn subheading(text: impl Into<SharedString>) -> Div {
+    title(text, 16.)
+}
+
+fn title(text: impl Into<SharedString>, size: f32) -> Div {
     div()
-        .text_size(px(17.))
+        .text_size(px(size))
         .font_weight(FontWeight::SEMIBOLD)
         .child(text.into())
+}
+
+/// Wider than this, the parts of a line are too far apart (spec 087, R16).
+pub const READING_WIDTH: f32 = 1120.;
+
+/// The cards of a page below each other. `table` is what a table on the page needs.
+pub fn page_content(table: Option<f32>) -> Div {
+    div()
+        .flex_none()
+        .w_full()
+        .max_w(px(READING_WIDTH.max(table.unwrap_or_default())))
+        .flex()
+        .flex_col()
+        .gap(px(24.))
 }
 
 pub fn muted(text: impl Into<SharedString>) -> Div {
@@ -111,7 +140,7 @@ pub fn block(text: impl Into<SharedString>, label: Label) -> Div {
 pub fn item_card(block: Div, texts: Div) -> Div {
     let head = div()
         .flex()
-        .items_center()
+        .items_start()
         .gap(px(14.))
         .child(block)
         .child(texts.flex_1().min_w_0());
@@ -173,7 +202,7 @@ pub fn way_card(title: &'static str, hint: impl Into<SharedString>, button: Stat
         .flex_col()
         .items_start()
         .gap(px(12.))
-        .child(heading(title))
+        .child(small_heading(title))
         .child(muted(hint))
         .child(div().flex_1())
         .child(button)
@@ -193,7 +222,7 @@ pub fn confirmation(
         .flex()
         .flex_col()
         .gap(px(10.))
-        .child(heading(title))
+        .child(small_heading(title))
         .child(consequence)
         .child(div().flex().gap(px(8.)).child(cancel).child(delete))
 }
@@ -276,7 +305,7 @@ pub fn move_button(direction: Direction, name: &str, is_possible: bool) -> State
 /// A button on a line of a list; `name` tells the lines apart.
 pub fn line_button(label: &'static str, name: &str) -> Stateful<Div> {
     let selector = format!("{label} {name}");
-    button(label, Emphasis::Plain).debug_selector(|| selector)
+    button(label, Emphasis::Quiet).debug_selector(|| selector)
 }
 
 /// A line of a list with a code, texts and buttons.
@@ -360,7 +389,7 @@ pub fn question_window(
         .bg(theme::card())
         .text_size(px(14.))
         .shadow_lg()
-        .child(heading(title).px(px(24.)))
+        .child(small_heading(title).px(px(24.)))
         .child(body)
         .child(foot);
     let shown = div()

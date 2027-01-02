@@ -143,7 +143,7 @@ fn levels(cell: &Cell, colours: &LevelColours) -> Div {
                 .child(levels)
                 .when(has_mark, |label| label.child(mark(of_mark)))
         }
-        None if cell.has_access() => div().bg(theme::empty().background),
+        None if cell.has_access() => div().bg(theme::page()),
         None => div().child(levels).text_color(theme::text_faint()),
     };
     label
@@ -174,7 +174,7 @@ fn moments(cell: &Cell, colours: &LevelColours) -> Div {
                 let of_mark = colour.map_or(theme::plain().text, |(_, mark)| mark);
                 coloured(colour.map(|(label, _)| label)).child(mark(of_mark))
             }
-            Slot::Empty => div().bg(theme::empty().background),
+            Slot::Empty => div().bg(theme::page()),
         };
         label
             .flex_1()
@@ -219,11 +219,14 @@ pub fn category_name(category: Category) -> &'static str {
     }
 }
 
+/// On both sides of a line in a card.
+pub const SIDE: f32 = 32.;
+
 /// A card with lines, and their number behind the title. Without lines it says why.
 pub fn list_card(title: &'static str, lines: Vec<Stateful<Div>>, empty: &'static str) -> Div {
     let count = lines.len();
     let head = div()
-        .px(px(24.))
+        .px(px(SIDE))
         .py(px(18.))
         .flex()
         .items_center()
@@ -241,7 +244,7 @@ pub fn list_card(title: &'static str, lines: Vec<Stateful<Div>>, empty: &'static
         .children(lines)
         .when(count == 0, |card| {
             let empty = muted(empty).debug_selector(|| empty.into());
-            card.child(empty.px(px(24.)).pb(px(20.)))
+            card.child(empty.px(px(SIDE)).pb(px(20.)))
         })
 }
 
@@ -249,7 +252,7 @@ pub fn list_line(id: impl Into<gpui::ElementId>, selector: String) -> Stateful<D
     div()
         .id(id)
         .debug_selector(|| selector)
-        .px(px(24.))
+        .px(px(SIDE))
         .py(px(9.))
         .flex()
         .items_center()

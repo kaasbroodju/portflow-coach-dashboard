@@ -9,10 +9,12 @@ use gpui::{
     Context, Div, EventEmitter, FontWeight, ScrollHandle, SharedString, Stateful, Window, div, px,
 };
 use jiff::tz::TimeZone;
-use ui::theme;
+use ui::{fold_arrow, theme};
 
-use crate::evaluation_parts::{line_moment, line_title, list_card, list_line, skill_code, today};
-use crate::parts::{Loading, avatar, card, heading, muted, problem_line};
+use crate::evaluation_parts::{
+    SIDE, line_moment, line_title, list_card, list_line, skill_code, today,
+};
+use crate::parts::{Loading, avatar, card, heading, muted, page_content, problem_line};
 
 /// Opens the page of this request.
 pub struct OpenFeedback(pub i64);
@@ -106,19 +108,18 @@ impl FeedbackListPage {
     /// Folded at first (F9).
     fn completed(&self, cx: &Context<Self>) -> Div {
         let lines = &self.loaded.completed;
-        let arrow = if self.shows_completed { "▾" } else { "▸" };
         let about = format!("· laatste {RECENT_DAYS} dagen · {}", lines.len());
         let head = div()
             .id("completed")
             .debug_selector(|| "Afgerond".into())
-            .px(px(24.))
+            .px(px(SIDE))
             .py(px(14.))
             .flex()
             .items_center()
             .gap(px(6.))
             .cursor_pointer()
             .hover(|style| style.bg(theme::page()))
-            .child(arrow)
+            .child(fold_arrow(self.shows_completed))
             .child(heading("Afgerond"))
             .child(muted(about))
             .on_click(cx.listener(|this, _, _, cx| {
@@ -130,7 +131,7 @@ impl FeedbackListPage {
                 "Geen afgeronde feedbackverzoeken die in de laatste {RECENT_DAYS} dagen zijn \
                  gesteld."
             );
-            muted(nothing).px(px(24.)).pb(px(20.))
+            muted(nothing).px(px(SIDE)).pb(px(20.))
         });
         let below = self.shows_completed.then(|| {
             div()
@@ -203,9 +204,11 @@ impl Render for FeedbackListPage {
             .py(px(24.))
             .flex()
             .flex_col()
-            .gap(px(16.))
-            .children(self.problem.clone().map(problem_line))
-            .child(div().id("open").flex_none().child(open))
-            .child(self.completed(cx))
+            .child(
+                page_content(None)
+                    .children(self.problem.clone().map(problem_line))
+                    .child(div().id("open").flex_none().child(open))
+                    .child(self.completed(cx)),
+            )
     }
 }

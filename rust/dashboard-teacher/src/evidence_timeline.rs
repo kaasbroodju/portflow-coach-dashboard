@@ -12,7 +12,7 @@ use ui::{Icon, icon, theme, tooltip};
 
 use crate::charts::week_labels;
 use crate::evidence_view::Chosen;
-use crate::parts::{heading, muted};
+use crate::parts::{muted, subheading};
 use crate::reading_panel::{Read, Reading};
 use crate::student_page::StudentPage;
 
@@ -207,7 +207,7 @@ pub fn evidence_block(
         .flex_wrap()
         .items_center()
         .gap(px(12.))
-        .child(heading("Bewijsstukken per vaardigheid"))
+        .child(subheading("Bewijsstukken per vaardigheid"))
         .child(muted(status).text_size(px(13.)).debug_selector(|| selector));
     let block = div().flex().flex_col().gap(px(8.)).child(head);
     let Some((_, collections)) = shown.fetched else {

@@ -58,7 +58,7 @@ impl AssessmentForm {
         let mut form = Self {
             store,
             request: request.clone(),
-            general: Self::field(4, &request.draft.general, cx),
+            general: Self::field(3, &request.draft.general, cx),
             skills: BTreeMap::new(),
             draft: request.draft.clone(),
             saving: None,
@@ -89,7 +89,7 @@ impl AssessmentForm {
             let own = self.draft.skills.get(code).cloned().unwrap_or_default();
             let fields = SkillFields {
                 level: own.level,
-                text: Self::field(5, &own.text, cx),
+                text: Self::field(3, &own.text, cx),
             };
             self.skills.insert(code, fields);
         }
@@ -217,7 +217,7 @@ impl AssessmentForm {
             .gap(px(8.))
             .child(skill_title(asked))
             .child(muted(assessor_text(asked)).text_size(px(13.)))
-            .child(div().flex().flex_col().gap(px(4.)).children(levels))
+            .child(div().flex().flex_col().mx(px(-10.)).children(levels))
             .child(self.field_line(format!("Toelichting {code}"), Some(code), cx))
             .child(div().w_full().child(fields.text.clone()));
         Some(shown)
@@ -280,7 +280,8 @@ fn level_row(code: &'static str, level: u8, is_chosen: bool) -> Stateful<Div> {
         .gap(px(8.))
         .rounded(px(8.))
         .border_1()
-        .border_color(theme::border())
+        // Only the chosen one has a border; it keeps its place.
+        .border_color(gpui::transparent_black())
         .text_size(px(14.))
         .cursor_pointer()
         .hover(|style| style.bg(theme::page()))
@@ -318,7 +319,7 @@ impl Render for AssessmentForm {
         div()
             .flex()
             .flex_col()
-            .gap(px(20.))
+            .gap(px(32.))
             .child(heading("Jouw beoordeling"))
             .children(no_skills)
             .child(general)

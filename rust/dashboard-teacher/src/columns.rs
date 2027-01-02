@@ -99,8 +99,12 @@ impl Columns {
                 .gap(px(12.))
                 .overflow_y_scroll()
                 .track_scroll(&self.left)
-                .child(left_card.flex_none().child(div().p(px(20.)).child(left)))
-                .child(card().flex_none().p(px(20.)).child(right));
+                .child(
+                    left_card
+                        .flex_none()
+                        .child(div().px(px(32.)).py(px(28.)).child(left)),
+                )
+                .child(card().flex_none().px(px(32.)).py(px(28.)).child(right));
         }
         let left = div()
             .id("left")
@@ -108,7 +112,8 @@ impl Columns {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.left)
-            .p(px(20.))
+            .px(px(32.))
+            .py(px(28.))
             .child(left);
         let left = left_card
             .debug_selector(|| "links".into())
@@ -127,7 +132,8 @@ impl Columns {
             .min_w(px(LEAST_RIGHT))
             .overflow_y_scroll()
             .track_scroll(&self.right)
-            .p(px(20.))
+            .px(px(32.))
+            .py(px(28.))
             .child(right);
         shown
             .on_drag_move(

@@ -18,7 +18,7 @@ use crate::charts::{self, workload_chart};
 use crate::evaluation_page::OpenEvaluation;
 use crate::evaluation_parts::{list_card, request_line, today};
 use crate::overview_page::all_off;
-use crate::parts::{Loading, OpenStudent, problem_line};
+use crate::parts::{Loading, OpenStudent, page_content, problem_line};
 use crate::student_table::{SettingsPlace, TableView, chart_card, current_period};
 
 /// About the requests to the user, whatever the choice "wie".
@@ -234,6 +234,7 @@ fn lines(lines: &[RequestLine], cx: &Context<EvaluationsPage>) -> Vec<Stateful<D
 
 impl Render for EvaluationsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let table = self.table.read(cx).needed_width();
         let shown = self.layout.shown();
         let parts = if shown.is_empty() {
             let table = self.table.clone();
@@ -261,9 +262,11 @@ impl Render for EvaluationsPage {
             .py(px(24.))
             .flex()
             .flex_col()
-            .gap(px(16.))
-            .children(self.problem.clone().map(problem_line))
-            .children(self.table.read(cx).problem())
-            .children(parts)
+            .child(
+                page_content(Some(table))
+                    .children(self.problem.clone().map(problem_line))
+                    .children(self.table.read(cx).problem())
+                    .children(parts),
+            )
     }
 }

@@ -133,6 +133,8 @@ Achtergrond- en tekstkleur van het label zelf (gemeten in het eerste ontwerp):
 | Geel | `#F2EAC1` | `#837031` |
 | Groen | `#DAE9DD` | `#406B52` |
 
+In de Rust-app zijn rood (`#F8F1ED` / `#8E5A49`) en geel (`#F6F0D3` / `#75632A`) lichter, ook het gele 2e peilmoment ([spec 087](../features/087-ux-review/spec.md), R11).
+
 - Het label groeit mee met de tekst. Het meest voorkomende geval (`1/2`) blijft compact. Een langere waarde zoals `0/1/1/2` mag de kolom breder maken of afbreken, maar wordt niet afgekapt.
 - De legenda boven de tabel toont: 0 evaluaties, 1 evaluatie, 2 evaluaties, ingediend bij mij en ingediend bij collega, elk met een vinkje. Een uitgezet vinkje maakt die cellen wit met zwarte letters ([spec 001](../features/001-studentenoverzicht/spec.md), F23).
 
@@ -181,6 +183,7 @@ Vaste maten voor tekst en witruimte ([spec 002](../features/002-app-schil/spec.m
 
 - **Witruimte:** 4, 8, 12, 16, 24 en 32 px (`--space-1` … `--space-6`).
 - **Tussen kaarten:** 24 px, ook tussen de secties van Instellingen; tussen groepen secties 40 px.
+- **Maximale breedte** (Rust-app): lijsten en de studentpagina hoogstens 1120 px, tabellen zo breed als nodig ([spec 087](../features/087-ux-review/spec.md), R16).
 - **Binnen een kaart:** binnenmarge 28 × 32 px (`--card-padding`), ook op de evaluatiepagina en een feedbackverzoek; een nieuw onderdeel binnen een kaart (zoals "Evaluaties per week" op de studentpagina) staat 32 px onder het vorige.
 - **Formuliervelden:** één opmaak voor alle tekstvelden, keuzelijsten en tekstvakken (lichte rand, hoeken van 8 px, binnenruimte 8 × 10 px), op één plek in de CSS en niet per veldnaam ([spec 002](../features/002-app-schil/spec.md), F19). De uitleg bij een vinkje staat op een eigen regel eronder.
 - **Knoppen:** de grote knop (45 px hoog) voor de primaire knop en voor formulieren; op een kaart en in een tabelrij de compacte knop (32 px, `button-compact`). Een toevoegknop heet "+ … toevoegen" ([spec 002](../features/002-app-schil/spec.md), F24).
@@ -198,7 +201,7 @@ Herbruikbare onderdelen uit de ontwerpen:
 - **Inklapbare sectie** in Instellingen: een kaart met als kop een pictogram in een lichtgroen vlak, de naam en rechts een pijltje (›, open ⌄). Dicht staat onder de naam in één grijze regel hoe de sectie is ingesteld; open staat de inhoud onder een dunne lijn. Een sectie waarin iets moet gebeuren krijgt het label **Actie nodig** (licht terracotta) en staat al open. Lange onderdelen binnen een sectie klappen op dezelfde manier, met een kleinere kop. De secties staan in groepen met een `eyebrow`-kop; rechtsboven "Alles openklappen" en "Alles dichtklappen" ([spec 053](../features/053-instellingen-ordenen/spec.md))
 - **Kruimelpad** in de bovenbalk ("Beheer › …" of alleen de titel); de primaire knop staat in de werkbalk
 - **Beheerbalk** bovenaan elke Beheer-pagina: hoogstens drie aantallen (vet getal, kort label) in een vaste volgorde, met de primaire knop rechts; een aantal dat aandacht vraagt is oranje als het groter is dan 0. Geen uitlegzin. Niet bij een lege pagina ([spec 027](../features/027-beheerbalk/spec.md))
-- **Beheerkaart**: gekleurd vlak met initialen of code, naam, labels ("Ook coach", "Jij", …) altijd op een eigen regel onder de naam, subregel met aantallen, avatars, compacte knoppen Bewerken / Verwijderen; op Semesters, Gildes, Gildemeesters, Coaches en Projecten gelijk opgebouwd ([spec 002](../features/002-app-schil/spec.md), F24)
+- **Beheerkaart**: gekleurd vlak met initialen of code, naam, labels ("Ook coach", "Jij", …) altijd op een eigen regel onder de naam, subregel met aantallen, avatars, compacte knoppen Bewerken / Verwijderen (in de Rust-app zonder rand); op Semesters, Gildes, Gildemeesters, Coaches en Projecten gelijk opgebouwd ([spec 002](../features/002-app-schil/spec.md), F24)
 - **Toevoegkaart** met stippellijn ("Project toevoegen")
 - **Signaalkaart**: icoon, getal, label, link
 - **Niveaulabel**: label met de behaalde niveaus, gekleurd naar aantal evaluaties

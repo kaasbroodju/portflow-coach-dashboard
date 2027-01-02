@@ -363,10 +363,8 @@ impl ReviewSending {
             overwrite,
         } = question;
         let missing = summary.missing();
-        let has_all_levels = summary.rows.iter().all(|row| row.level.is_some());
         let notes: Vec<Div> = if missing.is_empty() {
-            let all = has_all_levels.then(|| div().child("✓ Alles is ingevuld."));
-            all.into_iter().collect()
+            vec![div().child("✓ Alles is ingevuld.")]
         } else {
             let missing = missing.into_iter();
             missing.map(|line| warning(format!("⚠ {line}"))).collect()
@@ -507,7 +505,6 @@ fn table(
             Some(level) => div()
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(level.to_string()),
-            None if *has_text => muted("geen"),
             None => warning("⚠ geen"),
         };
         let own_text = if *has_text {

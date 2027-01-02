@@ -10,7 +10,7 @@ use domain::{
 };
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Div, FontWeight, SharedString, Stateful, div, px};
-use ui::{Icon, Select, icon, theme, tooltip};
+use ui::{Icon, LINE, Select, icon, theme, tooltip};
 
 use super::table::{column_cell, guild_dots, line, name_cell};
 use super::{TableEvent, TableView};
@@ -149,6 +149,8 @@ impl TableView {
             .collect();
         // The parts of all lines have the same ids, and a student can have two lines.
         let line = line()
+            .group(LINE)
+            .hover(|line| line.bg(theme::page()))
             .when(row.is_hidden, |line| line.opacity(0.55))
             .child(name)
             .children(cells);

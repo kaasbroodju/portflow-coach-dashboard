@@ -11,7 +11,7 @@ use ui::theme;
 
 use crate::evaluation_parts::{bubble, skill_code};
 use crate::evidence_view::{Chosen, EvidenceParts, EvidenceView, RequestEvidence};
-use crate::parts::{heading, muted, problem_line};
+use crate::parts::{muted, problem_line, small_heading};
 
 const WIDTH: f32 = 480.;
 
@@ -240,7 +240,7 @@ impl Render for ReadingPanel {
             .justify_between()
             .border_b_1()
             .border_color(theme::border())
-            .child(heading(title))
+            .child(small_heading(title))
             .child(close);
         let body = div()
             .id("body")

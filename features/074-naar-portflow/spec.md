@@ -246,4 +246,4 @@ Gedrag:
 - 2026-12-14 – getest door de gebruiker in de productieomgeving: indienen gelukt ("Ingediend in Portflow op: 14 december 2026, 16:33"), Open in Portflow opende het Chrome-venster. Daarna op verzoek rustiger gemaakt: de knoppen even breed, en Indienen omlijnd in plaats van gevuld (F1). Fout hersteld: na het indienen zette Open in Portflow de drie acties weer aan
 - 2026-12-15 – experiment E1 toegevoegd (zie Open vragen): een testlink naar het directe adres van de beoordeling, die opent in de eigen browser en alleen zichtbaar is voor de ontwikkelaar
 - 2027-01-02 – aangepast door [spec 087](../087-ux-review/spec.md), R7 en R8 (Rust-versie): twee acties in plaats van drie, en de link Openen of Verder in Portflow (F1, F7); een waarschuwing als een niveau in Portflow blijft staan
-- 2027-01-02 – een toelichting zonder niveau geeft geen waarschuwing meer (Rust-versie): dat is een gewone situatie ([spec 087](../087-ux-review/spec.md), R7; F3)
+- 2027-01-02 – een toelichting zonder niveau blijft een waarschuwing geven (gebruiker; [spec 087](../087-ux-review/spec.md), R7; F3)

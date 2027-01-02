@@ -11,12 +11,12 @@ use gpui::{
     Window, div, px,
 };
 use ollama_agent::{Readiness, memory_gb, system_name};
-use ui::{Emphasis, TextField, button, theme};
+use ui::{Emphasis, TextField, button, fold_arrow, theme};
 
 use crate::ai_parts::{AiLog, AiParts, check_line, download_progress, fold};
 use crate::ai_settings::default_model_select;
 use crate::evaluation_parts::skill_code;
-use crate::parts::{card, heading, labelled, muted, problem_line};
+use crate::parts::{card, heading, labelled, muted, problem_line, subheading};
 
 const OLLAMA_DOWNLOAD: &str = "https://ollama.com/download";
 /// What the recommended model needs.
@@ -314,7 +314,7 @@ impl AiSetupPage {
             .child(div().font_weight(FontWeight::SEMIBOLD).child(step.title()))
             .child(muted(state))
             .child(div().flex_1())
-            .child(if is_open { "▾" } else { "▸" })
+            .child(fold_arrow(is_open))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.folds.push((step, !is_open));
                 cx.notify();
@@ -660,7 +660,7 @@ impl AiSetupPage {
             ))
             .child(labelled(label, self.instruction.clone()).flex_none())
             .children(previous)
-            .child(heading("Aanvulling per vaardigheid"))
+            .child(subheading("Aanvulling per vaardigheid"))
             .child(muted(
                 "Gaat alleen mee als die vaardigheid in het verzoek zit. Bijvoorbeeld: \"Let bij \
                  PL op of de student de planning met de opdrachtgever afstemt.\"",

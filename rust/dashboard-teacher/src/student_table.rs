@@ -8,7 +8,7 @@ mod table;
 mod toolbar;
 
 pub use compact::column_value;
-pub use table::{column_cell, column_hint};
+pub use table::{column_cell, column_hint, columns_width};
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -31,7 +31,7 @@ use sync::Scope;
 use ui::{Emphasis, TextField, button, theme};
 
 use crate::charts::{self, OnKind, swarm_dots, swarm_legend, week_bars};
-use crate::evaluation_parts::tag;
+use crate::evaluation_parts::{SIDE, tag};
 use crate::level_colours::LevelColours;
 use crate::parts::{Loading, card, heading};
 use crate::reading_panel::Read;
@@ -644,8 +644,8 @@ fn assessment_mark(row: &StudentRow, cx: &Context<TableView>) -> Option<Stateful
 pub fn chart_card(title: &'static str) -> Div {
     card()
         .flex_none()
-        .px(px(24.))
-        .py(px(20.))
+        .px(px(SIDE))
+        .py(px(28.))
         .flex()
         .flex_col()
         .gap(px(10.))
@@ -668,7 +668,7 @@ impl Render for TableView {
             .py(px(24.))
             .flex()
             .flex_col()
-            .gap(px(12.))
+            .gap(px(24.))
             .children(self.problem())
             .children(content)
     }

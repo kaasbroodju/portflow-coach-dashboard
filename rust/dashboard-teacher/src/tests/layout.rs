@@ -482,3 +482,16 @@ fn the_tables_grow_with_the_students(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(top(cx, "compact 60 studenten"), compact - px(500.));
 }
+
+/// Spec 087, R16: lines stay short on a large screen.
+#[gpui::test]
+fn lists_are_not_wider_than_needed(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    with_requests(data.path());
+    let (_, cx) = open(data.path(), false, cx);
+    cx.simulate_resize(size(px(2000.), px(1400.)));
+    click(cx, "Feedback");
+    let line = cx.debug_bounds("Afgerond").unwrap().size.width;
+    assert!(line <= px(1120.), "{line}");
+    assert!(line > px(1000.), "{line}");
+}

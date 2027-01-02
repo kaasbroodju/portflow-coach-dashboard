@@ -14,7 +14,7 @@ use gpui::{
 };
 use login::{Browser, Connection};
 use sync::{AutoRefresh, INTERVALS};
-use ui::{Emphasis, Select, TextField, button, checkbox, theme};
+use ui::{Emphasis, Select, TextField, button, checkbox, fold_arrow, theme};
 
 use crate::ai_parts::AiParts;
 use crate::ai_settings::AiSettings;
@@ -274,11 +274,7 @@ impl SettingsPage {
                         )
                     }),
             )
-            .child(
-                div()
-                    .text_color(theme::text_muted())
-                    .child(if is_open { "▾" } else { "▸" }),
-            )
+            .child(fold_arrow(is_open))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if this.open.contains(&section) {
                     this.open.retain(|open| *open != section);
@@ -567,7 +563,8 @@ impl Render for SettingsPage {
         for (group, sections) in GROUPS {
             let name = div()
                 .flex_none()
-                .pt(px(6.))
+                .pt(px(16.))
+                .mb(px(-12.))
                 .text_size(px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme::text_muted())
@@ -584,7 +581,7 @@ impl Render for SettingsPage {
             .py(px(24.))
             .flex()
             .flex_col()
-            .gap(px(12.))
+            .gap(px(24.))
             .children(children)
     }
 }

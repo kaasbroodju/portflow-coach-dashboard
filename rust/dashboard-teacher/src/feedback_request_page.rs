@@ -414,11 +414,11 @@ impl Render for FeedbackRequestPage {
         let page = div()
             .id("feedback-request")
             .size_full()
-            .px(px(24.))
-            .py(px(16.))
+            .px(px(32.))
+            .py(px(24.))
             .flex()
             .flex_col()
-            .gap(px(12.))
+            .gap(px(24.))
             .children(self.problem.clone().map(problem_line));
         let request = match &self.shown {
             Shown::Loading => return page,

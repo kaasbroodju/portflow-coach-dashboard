@@ -8,7 +8,7 @@ use gpui::{
     Stateful, Window, anchored, deferred, div, px,
 };
 
-use crate::theme;
+use crate::{fold_arrow, theme};
 
 #[derive(Default)]
 struct State {
@@ -125,6 +125,15 @@ impl RenderOnce for Popover {
 
 type OnChoose = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
+/// The group of a line in a table: what is only a tool shows when the mouse is on the line.
+pub const LINE: &str = "line";
+
+/// Keeps its place when it is not shown, so nothing moves.
+pub fn shown_with_line(part: Div) -> Div {
+    part.opacity(0.)
+        .group_hover(LINE, |style| style.opacity(1.))
+}
+
 /// A button that shows the chosen option, with a list of all options below it.
 #[derive(IntoElement)]
 pub struct Select {
@@ -169,6 +178,9 @@ impl RenderOnce for Select {
         } = self;
         let selector = id.to_string();
         let shown = options.get(chosen).cloned().unwrap_or_default();
+        let is_empty = shown.as_ref() == "–";
+        let arrow = div().flex_none().child(fold_arrow(true));
+        let shown = div().min_w_0().truncate().child(shown);
         let button = div()
             .id("button")
             .debug_selector(|| selector)
@@ -179,7 +191,15 @@ impl RenderOnce for Select {
             .hover(|style| style.bg(theme::page()))
             .map(|button| {
                 if is_quiet {
-                    return button.px(px(4.)).py(px(3.)).gap(px(4.)).rounded(px(6.));
+                    // Its text is right below the header of the column.
+                    let button = button.ml(px(-4.)).px(px(4.)).py(px(3.)).gap(px(4.));
+                    let shown = if is_empty {
+                        shown_with_line(shown)
+                    } else {
+                        shown
+                    };
+                    let button = button.rounded(px(6.)).child(shown);
+                    return button.child(shown_with_line(arrow));
                 }
                 button
                     .max_w(px(380.))
@@ -190,9 +210,9 @@ impl RenderOnce for Select {
                     .border_1()
                     .border_color(theme::border())
                     .bg(theme::card())
-            })
-            .child(div().min_w_0().truncate().child(shown))
-            .child(div().flex_none().text_color(theme::text_muted()).child("▾"));
+                    .child(shown)
+                    .child(arrow)
+            });
         Popover::new(id, button, move |close, _, _| {
             let options = options.iter().cloned().enumerate().map(|(place, label)| {
                 let (close, on_choose) = (close.clone(), on_choose.clone());

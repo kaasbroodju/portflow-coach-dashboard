@@ -4,10 +4,8 @@ use std::time::{Duration, Instant};
 
 use domain::{Settings, SettingsItem, collapse_sidebar, is_sidebar_collapsed};
 use gpui::prelude::*;
-use gpui::{
-    App, Context, Div, FontWeight, SharedString, Stateful, Task, Window, div, ease_in_out, px,
-};
-use ui::{Icon, icon, theme};
+use gpui::{App, Context, Div, FontWeight, Stateful, Task, Window, div, ease_in_out, px};
+use ui::{Icon, fold_arrow, icon, theme};
 
 use crate::overview_page::SidebarWidth;
 use crate::parts::counted;
@@ -219,11 +217,7 @@ impl Shell {
 
     fn menu(&self, cx: &Context<Self>) -> Stateful<Div> {
         let sidebar = &self.sidebar;
-        let arrow: SharedString = if self.is_management_open {
-            "▾".into()
-        } else {
-            "▸".into()
-        };
+        let arrow = fold_arrow(self.is_management_open).text_color(theme::sidebar_text());
         let management = sidebar
             .item("Beheer", Icon::Grid, false)
             .when(sidebar.shows_labels(), |item| item.child(arrow))

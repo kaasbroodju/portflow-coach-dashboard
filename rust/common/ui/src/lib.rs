@@ -13,11 +13,11 @@ mod tooltip;
 mod welcome;
 mod window;
 
-pub use assets::{Assets, FONT, Icon, icon, monospace};
+pub use assets::{Assets, FONT, Icon, fold_arrow, icon, monospace};
 pub use button::{Emphasis, button};
 pub use checkbox::checkbox;
 pub use pdf::{Pdf, PdfView, picture};
-pub use popover::{Close, Popover, Select};
+pub use popover::{Close, LINE, Popover, Select, shown_with_line};
 pub use rich_text::{OnEvidence, rich_text, rich_text_with_evidence};
 pub use scrollbar::{Scrollbar, scrolls_first};
 pub use text_field::TextField;

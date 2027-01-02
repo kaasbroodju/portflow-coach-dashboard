@@ -294,7 +294,8 @@ impl EvaluationPage {
         let line = div().w(px(1.)).h(px(24.)).bg(theme::border());
         div()
             .flex_none()
-            .p(px(16.))
+            .px(px(32.))
+            .py(px(16.))
             .flex()
             .flex_wrap()
             .items_center()
@@ -486,11 +487,11 @@ impl Render for EvaluationPage {
         let page = div()
             .id("evaluation")
             .size_full()
-            .px(px(24.))
-            .py(px(16.))
+            .px(px(32.))
+            .py(px(24.))
             .flex()
             .flex_col()
-            .gap(px(12.))
+            .gap(px(24.))
             .children(self.problem.clone().map(problem_line));
         let request = match &self.shown {
             Shown::Loading => return page,

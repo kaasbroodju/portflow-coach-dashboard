@@ -27,7 +27,7 @@ impl Global for SidebarWidth {}
 /// How wide a chart in a card is.
 pub fn chart_width(window: &Window, cx: &App) -> f32 {
     let sidebar = cx.try_global::<SidebarWidth>().map_or(0., |width| width.0);
-    f32::from(window.viewport_size().width) - sidebar - 120.
+    f32::from(window.viewport_size().width) - sidebar - 136.
 }
 
 /// Everything on the page is off (spec 065, F5; spec 066, F7).
@@ -162,7 +162,7 @@ impl Render for OverviewPage {
             .py(px(24.))
             .flex()
             .flex_col()
-            .gap(px(16.))
+            .gap(px(24.))
             .children(self.table.read(cx).problem())
             .children(parts)
     }

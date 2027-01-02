@@ -4,10 +4,11 @@ use domain::{Choice, Column, ColumnKind, Filters, Grouping, Overview, StudentTab
 use gpui::prelude::*;
 use gpui::{Context, Div, SharedString, Stateful, div, px};
 use ui::theme;
-use ui::{Icon, Popover, Select, icon};
+use ui::{Icon, Popover, Select, fold_arrow, icon};
 
 use super::{SettingsPlace, TableEvent, TableView, add_button, card};
 use crate::charts::tick;
+use crate::evaluation_parts::SIDE;
 use crate::level_colours::example;
 use crate::parts::shown_count;
 
@@ -95,7 +96,7 @@ impl TableView {
         let is_unfolded = has_filters && !self.is_compact;
         div()
             .flex_none()
-            .px(px(24.))
+            .px(px(SIDE))
             .pt(px(20.))
             .pb(px(12.))
             .flex()
@@ -132,7 +133,7 @@ impl TableView {
         let bar = card()
             .debug_selector(|| "filterbalk".into())
             .flex_none()
-            .px(px(24.))
+            .px(px(SIDE))
             .py(px(16.))
             .flex()
             .flex_col()
@@ -160,7 +161,7 @@ impl TableView {
         small_button("Filters")
             .child(icon(Icon::Sliders, px(16.)).text_color(theme::text()))
             .child(label)
-            .child(if self.is_compact { "▸" } else { "▾" })
+            .child(fold_arrow(!self.is_compact))
             .on_click(cx.listener(|this, _, _, cx| this.toggle_compact(cx)))
     }
 

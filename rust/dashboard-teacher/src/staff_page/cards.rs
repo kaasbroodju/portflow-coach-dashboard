@@ -8,7 +8,7 @@ use ui::{Emphasis, button, theme, tooltip};
 
 use super::{EXCLUDE, StaffPage, View, empty_card, is_other_too, texts};
 use crate::parts::{
-    avatars, block, card, confirmation, counted, heading, item_card, muted, shown_count,
+    avatars, block, card, confirmation, counted, item_card, muted, shown_count, small_heading,
     students_text,
 };
 
@@ -79,7 +79,7 @@ impl StaffPage {
             })
             .children(excluded);
         let texts = div()
-            .child(heading(member.name.clone()))
+            .child(small_heading(member.name.clone()))
             .child(tags)
             .when(self.role == Role::GuildMaster, |texts| {
                 texts.child(self.guild_dots(member))
@@ -96,11 +96,11 @@ impl StaffPage {
             format!("Verwijderen {}", member.name),
         );
         let edit = div().debug_selector(move || edit).child(
-            button("Bewerken", Emphasis::Plain)
+            button("Bewerken", Emphasis::Quiet)
                 .on_click(cx.listener(move |this, _, _, cx| this.edit(id, cx))),
         );
         let remove = div().debug_selector(move || remove).child(
-            button("Verwijderen", Emphasis::Plain).on_click(cx.listener(move |this, _, _, cx| {
+            button("Verwijderen", Emphasis::Quiet).on_click(cx.listener(move |this, _, _, cx| {
                 this.show(View::Cards, cx);
                 this.removing = Some(id);
             })),
@@ -108,6 +108,8 @@ impl StaffPage {
         // The buttons of all cards have the same id, so each card needs its own.
         let actions = div()
             .id(("actions", id as usize))
+            // The texts of the buttons line up with the card.
+            .ml(px(-9.))
             .flex()
             .gap(px(8.))
             .child(edit)

@@ -156,7 +156,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 084 | [Sankey: gevraagde en toegekende niveaus](084-sankey-gevraagd-en-toegekend/spec.md) | `in bouw` |
 | 085 | [Dashboard in Rust met GPUI](085-rust-gpui/spec.md) | `in bouw` (fase 5 gebouwd) |
 | 086 | [Installeerbare app (PWA)](086-installeerbare-app/spec.md) | `in bouw` (vervalt met de Python-app, spec 085) |
-| 087 | [UX-review van alle schermen](087-ux-review/spec.md) | `in bouw` (rondes 1 en 2 gebouwd, nog te bekijken door de gebruiker) |
+| 087 | [UX-review van alle schermen](087-ux-review/spec.md) | `in bouw` (rondes 1, 2 en 3 gebouwd, nog te bekijken door de gebruiker) |
 
 ## Kandidaten
 

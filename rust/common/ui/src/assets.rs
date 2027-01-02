@@ -5,6 +5,8 @@ use std::borrow::Cow;
 use gpui::prelude::*;
 use gpui::{App, AssetSource, Pixels, Result, SharedString, Svg, svg};
 
+use crate::theme;
+
 pub const FONT: &str = "DM Sans";
 /// For the wordmark, from the computer itself.
 const MONOSPACE: [&str; 7] = [
@@ -38,6 +40,8 @@ pub enum Icon {
     Coach,
     Diamond,
     DiamondOpen,
+    ChevronRight,
+    ChevronDown,
     Eye,
     EyeOff,
     Flag,
@@ -56,7 +60,9 @@ pub enum Icon {
 }
 
 impl Icon {
-    const ALL: [Self; 25] = [
+    const ALL: [Self; 27] = [
+        Self::ChevronRight,
+        Self::ChevronDown,
         Self::Diamond,
         Self::DiamondOpen,
         Self::Clipboard,
@@ -89,6 +95,8 @@ impl Icon {
             Self::Calendar => "icons/calendar.svg",
             Self::Clipboard => "icons/clipboard.svg",
             Self::Sankey => "icons/sankey.svg",
+            Self::ChevronRight => "icons/chevron-right.svg",
+            Self::ChevronDown => "icons/chevron-down.svg",
             Self::ChevronsRight => "icons/chevrons-right.svg",
             Self::ChevronsLeft => "icons/chevrons-left.svg",
             Self::Power => "icons/power.svg",
@@ -119,6 +127,8 @@ impl Icon {
             Self::Calendar => include_bytes!("../assets/icons/calendar.svg"),
             Self::Clipboard => include_bytes!("../assets/icons/clipboard.svg"),
             Self::Sankey => include_bytes!("../assets/icons/sankey.svg"),
+            Self::ChevronRight => include_bytes!("../assets/icons/chevron-right.svg"),
+            Self::ChevronDown => include_bytes!("../assets/icons/chevron-down.svg"),
             Self::ChevronsRight => include_bytes!("../assets/icons/chevrons-right.svg"),
             Self::ChevronsLeft => include_bytes!("../assets/icons/chevrons-left.svg"),
             Self::Power => include_bytes!("../assets/icons/power.svg"),
@@ -148,6 +158,16 @@ impl Icon {
 /// An icon has the colour of `text_color`, which has to be set on the icon itself.
 pub fn icon(icon: Icon, size: Pixels) -> Svg {
     svg().path(icon.path()).flex_none().size(size)
+}
+
+/// In front of or behind a part that folds.
+pub fn fold_arrow(is_open: bool) -> Svg {
+    let arrow = if is_open {
+        Icon::ChevronDown
+    } else {
+        Icon::ChevronRight
+    };
+    icon(arrow, gpui::px(16.)).text_color(theme::text_muted())
 }
 
 /// For `Application::with_assets`.

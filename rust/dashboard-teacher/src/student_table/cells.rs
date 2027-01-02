@@ -1,12 +1,13 @@
 //! Filling in the user's own columns in the table (spec 001, F8; spec 024, G1).
 
+use crate::parts::muted;
 use domain::{ColumnKind, StudentField, StudentRow};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, Context, Entity, FocusHandle, Focusable, KeyDownEvent, SharedString, Subscription,
     Window, div, px,
 };
-use ui::{TextField, theme, tooltip};
+use ui::{TextField, shown_with_line, theme, tooltip};
 
 use super::{Line, TableView};
 
@@ -69,8 +70,9 @@ impl TableView {
                 .child(editing.field.clone())
                 .into_any_element();
         }
+        let is_empty = value.is_none_or(|value| value.text().is_empty());
         let shown: SharedString = match value.map(|value| value.text()) {
-            None | Some("") => "–".into(),
+            None | Some("") => "invullen".into(),
             Some(text) if details.kind == ColumnKind::Percentage => format!("{text}%").into(),
             Some(text) => text.to_string().into(),
         };
@@ -83,13 +85,19 @@ impl TableView {
             .id(SharedString::from(format!("{selector} {place}")))
             .debug_selector(|| selector)
             .min_w(px(40.))
+            .ml(px(-4.))
             .px(px(4.))
             .py(px(3.))
             .rounded(px(6.))
             .truncate()
             .cursor_text()
             .hover(|style| style.bg(theme::page()))
-            .child(shown)
+            .map(|cell| {
+                if is_empty {
+                    return cell.child(shown_with_line(muted(shown)));
+                }
+                cell.child(shown)
+            })
             .when_some(hint, |cell, hint| cell.tooltip(tooltip([hint])))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.start_editing(student, column, place, window, cx);

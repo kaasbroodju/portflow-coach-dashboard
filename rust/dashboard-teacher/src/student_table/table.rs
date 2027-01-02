@@ -3,20 +3,19 @@
 use domain::{Column, Filters, LEF, Overview, Skill, SortKey, StudentRow, StudentTable, Who};
 use gpui::prelude::*;
 use gpui::{AnyElement, Axis, Context, Div, FontWeight, Pixels, Stateful, div, px};
-use ui::{Icon, Scrollbar, icon, theme, tooltip};
+use ui::{Icon, LINE, Scrollbar, icon, shown_with_line, theme, tooltip};
 
 use super::{Line, TableEvent, TableView, assessment_mark};
 use crate::evaluation_parts::{level_cell, tag};
 use crate::reading_panel::{Read, Reading};
 
-const LINE: Pixels = px(36.);
+const HEIGHT: Pixels = px(36.);
 pub(super) const HEADER: Pixels = px(32.);
 /// Room for the scrollbar.
 pub(super) const BAR: Pixels = px(12.);
 const NAME: f32 = 260.;
 const HIDE: f32 = 44.;
-/// On both sides of a line.
-pub(super) const SIDE: f32 = 24.;
+pub(super) use crate::evaluation_parts::SIDE;
 
 /// What the column needs; a column with longer texts also grows along with the window.
 fn width(column: Column, table: StudentTable) -> (f32, bool) {
@@ -54,6 +53,12 @@ pub(super) fn skill_cell(width: f32) -> Div {
     div().w(px(width)).flex_none().flex().justify_center()
 }
 
+/// What a table needs, without the cells of the levels.
+pub fn columns_width(columns: &[Column], table: StudentTable) -> f32 {
+    let columns = columns.iter().map(|column| width(*column, table).0);
+    2. * SIDE + NAME + columns.sum::<f32>()
+}
+
 pub fn column_cell(column: Column, table: StudentTable) -> Div {
     let (width, grows) = width(column, table);
     let cell = div()
@@ -68,7 +73,7 @@ pub fn column_cell(column: Column, table: StudentTable) -> Div {
 pub(super) fn line() -> Div {
     div()
         .w_full()
-        .h(LINE)
+        .h(HEIGHT)
         .flex_none()
         .px(px(SIDE))
         .flex()
@@ -120,15 +125,12 @@ impl TableView {
     }
 
     /// Without the buttons to hide.
-    pub(super) fn needed_width(&self) -> f32 {
-        let columns = self.columns.iter();
-        let columns = columns.map(|column| width(*column, self.table).0);
+    pub fn needed_width(&self) -> f32 {
         let skills = match self.table {
             StudentTable::Overview | StudentTable::Evaluations => LEF.len(),
             StudentTable::List => 0,
         };
-        let skills = self.colours.cell_width() * skills as f32;
-        2. * SIDE + NAME + skills + columns.sum::<f32>()
+        columns_width(&self.columns, self.table) + self.colours.cell_width() * skills as f32
     }
 
     fn empty_table(&self, overview: &Overview, cx: &mut Context<Self>) -> Div {
@@ -318,7 +320,7 @@ impl TableView {
             if *column == Column::Guild && !row.guilds.is_empty() {
                 return vec![cell.child(guild_dots(row))];
             }
-            let text = row.text(*column).unwrap_or_else(|| "–".into());
+            let text = row.text(*column).unwrap_or_default();
             if *column == Column::Role {
                 return vec![cell.child(role_text(place, text, row))];
             }
@@ -326,7 +328,14 @@ impl TableView {
         });
         let columns: Vec<Div> = columns.collect();
         let selector = format!("student {}", row.name);
+        // Only the groups are separated: with the colours, more lines would make a grid.
+        let is_first = place
+            .checked_sub(1)
+            .is_none_or(|above| matches!(self.lines.get(above), Some(Line::Group { .. })));
         line()
+            .when(!is_first, |line| line.border_color(theme::card()))
+            .group(LINE)
+            .hover(|line| line.bg(theme::page()))
             .debug_selector(|| selector)
             .when(!row.has_access, |line| {
                 line.bg(theme::group_header())
@@ -465,6 +474,13 @@ fn hide_button(place: usize, row: &StudentRow, cx: &mut Context<TableView>) -> D
         .child(icon(drawing, px(18.)).text_color(theme::text_muted()))
         .tooltip(tooltip([hint]))
         .on_click(cx.listener(move |this, _, _, cx| this.set_hidden(id, !is_hidden, cx)));
+    let button = div().child(button);
+    // Who is hidden keeps the button: that is how the user sees it.
+    let button = if is_hidden {
+        button
+    } else {
+        shown_with_line(button)
+    };
     div()
         .w(px(HIDE))
         .flex_none()

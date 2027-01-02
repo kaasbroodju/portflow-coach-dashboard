@@ -16,7 +16,7 @@ use ui::{Emphasis, Select, TextField, button, rich_text, theme};
 
 use crate::ai_parts::{AiParts, OpenAiSetup, check_line, fold, progress_bar};
 use crate::evaluation_parts::skill_code;
-use crate::parts::{counted, heading, muted, problem_line};
+use crate::parts::{counted, heading, muted, problem_line, subheading};
 use crate::student_table::current_period;
 
 const LOCAL: &str = "Lokaal model (Ollama)";
@@ -480,7 +480,7 @@ impl AiCard {
             .flex()
             .flex_col()
             .gap(px(10.))
-            .child(heading("Vragen over dit overzicht"))
+            .child(subheading("Vragen over dit overzicht"))
             .children(turns);
         let is_busy = match state {
             Some(AiState::Working {

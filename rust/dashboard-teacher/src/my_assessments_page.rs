@@ -17,7 +17,7 @@ use ui::theme;
 
 use crate::evaluation_parts::skill_code;
 use crate::overview_page::chart_width;
-use crate::parts::{Loading, muted, problem_line};
+use crate::parts::{Loading, READING_WIDTH, muted, page_content, problem_line};
 use crate::student_table::{SettingsPlace, chart_card, current_period};
 
 pub struct ChangePeriod(pub SettingsPlace);
@@ -326,7 +326,7 @@ fn deviations(counts: &AnswerCounts) -> Div {
 
 impl Render for MyAssessmentsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let width = chart_width(window, cx);
+        let width = chart_width(window, cx).min(READING_WIDTH - 72.);
         let content = self.shown.as_ref().map(|shown| {
             let Some(sankey) = &shown.sankey else {
                 let when = if self.shows_all {
@@ -366,10 +366,12 @@ impl Render for MyAssessmentsPage {
             .py(px(24.))
             .flex()
             .flex_col()
-            .gap(px(16.))
-            .children(self.problem.clone().map(problem_line))
-            .child(self.bar(cx))
-            .children(content.into_iter().flatten())
-            .children(unknown)
+            .child(
+                page_content(None)
+                    .children(self.problem.clone().map(problem_line))
+                    .child(self.bar(cx))
+                    .children(content.into_iter().flatten())
+                    .children(unknown),
+            )
     }
 }

@@ -9,6 +9,8 @@ pub enum Emphasis {
     /// The step that makes most sense now.
     Primary,
     Plain,
+    /// For what is on every card or line.
+    Quiet,
     /// A step that cannot be undone.
     Caution,
 }
@@ -37,6 +39,13 @@ pub fn button(label: impl Into<SharedString>, emphasis: Emphasis) -> Stateful<Di
             .border_color(theme::border())
             .text_color(theme::text())
             .hover(|style| style.bg(theme::page())),
+        Emphasis::Quiet => shape
+            .px(px(8.))
+            .py(px(4.))
+            .border_color(gpui::transparent_black())
+            .text_size(px(13.))
+            .text_color(theme::text_muted())
+            .hover(|style| style.bg(theme::page()).text_color(theme::text())),
         Emphasis::Caution => shape
             .bg(theme::card())
             .border_color(theme::accent())

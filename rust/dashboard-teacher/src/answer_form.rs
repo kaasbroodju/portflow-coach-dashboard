@@ -13,7 +13,7 @@ use gpui::{
 };
 use login::Connection;
 use sync::FeedbackDesk;
-use ui::{Emphasis, TextField, button, rich_text, theme, tooltip};
+use ui::{Emphasis, TextField, button, fold_arrow, rich_text, theme, tooltip};
 
 use crate::evaluation_parts::skill_code;
 use crate::parts::{copy_line, heading, muted, problem_line, question_window, text_link};
@@ -249,7 +249,6 @@ impl AnswerForm {
         let label = goal.skill.map_or(&*goal.name, |skill| skill.code);
         let levels = goal.skill.map(|skill| {
             let is_open = self.unfolded.contains(&id);
-            let arrow = if is_open { "▾" } else { "▸" };
             let selector = format!("LEF-niveaus {}", skill.code);
             let title = div()
                 .id("levels")
@@ -257,7 +256,11 @@ impl AnswerForm {
                 .cursor_pointer()
                 .text_size(px(13.))
                 .text_color(theme::primary())
-                .child(format!("{arrow} LEF-niveaus van {}", goal.name))
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .child(fold_arrow(is_open))
+                .child(format!("LEF-niveaus van {}", goal.name))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if !this.unfolded.remove(&id) {
                         this.unfolded.insert(id);

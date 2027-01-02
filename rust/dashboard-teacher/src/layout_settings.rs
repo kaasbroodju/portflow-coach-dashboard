@@ -12,7 +12,7 @@ use gpui::prelude::*;
 use gpui::{App, Context, Div, Entity, Stateful, Window, div, px};
 use ui::{checkbox, theme};
 
-use crate::parts::{heading, move_button, muted, problem_line};
+use crate::parts::{move_button, muted, problem_line, subheading};
 use crate::student_table::current_period;
 
 const TABLE: StudentTable = StudentTable::Overview;
@@ -182,7 +182,7 @@ impl LayoutSettings {
             ))
             .child(div().id("parts").children(lines))
             .children(swarm)
-            .child(heading("Kolommen van de voortgangstabellen").text_size(px(15.)))
+            .child(subheading("Kolommen van de voortgangstabellen"))
             .child(muted(
                 "Voor de compacte en de gedetailleerde tabel, op Overzicht, Evaluaties en de \
                  pagina van een student. Student staat altijd vooraan.",

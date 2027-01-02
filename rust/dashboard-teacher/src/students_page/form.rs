@@ -10,7 +10,7 @@ use gpui::{App, Context, Div, Entity, SharedString, div, px};
 use ui::{Emphasis, Select, TextField, button, checkbox, theme};
 
 use super::{Shared, StudentsPage, View};
-use crate::parts::{card, heading, labelled, muted};
+use crate::parts::{card, labelled, muted, subheading};
 
 /// What is known about a student who is already there.
 struct Existing {
@@ -529,7 +529,7 @@ impl Form {
                 .flex()
                 .flex_col()
                 .gap(px(14.))
-                .child(heading("Eigen kolommen"))
+                .child(subheading("Eigen kolommen"))
                 .children(fields)
         })
     }

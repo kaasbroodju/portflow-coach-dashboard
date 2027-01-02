@@ -26,9 +26,9 @@ use crate::evaluation_parts::{
 };
 use crate::evidence_timeline::{ShownEvidence, evidence_block};
 use crate::level_colours::LevelColours;
-use crate::parts::{Loading, card, heading, muted, problem_line};
+use crate::parts::{Loading, card, heading, muted, page_content, problem_line, subheading};
 use crate::reading_panel::{Read, Reading};
-use crate::student_table::{column_cell, column_hint, column_value, current_period};
+use crate::student_table::{column_cell, column_hint, column_value, columns_width, current_period};
 
 /// The name in front of the skills.
 const NAME: f32 = 220.;
@@ -302,16 +302,17 @@ impl StudentPage {
             .child(self.assessment_line(id, assessment, cx));
         card()
             .flex_none()
-            .p(px(24.))
+            .px(px(32.))
+            .py(px(28.))
             .flex()
             .flex_col()
             .gap(px(14.))
             .child(head)
             .child(muted(facts(row)))
             .child(table)
-            .child(heading("Evaluaties per week"))
+            .child(subheading("Evaluaties per week").mt(px(18.)))
             .child(self.week_chart(id, &weeks, cx))
-            .child(evidence_block(id, evidence, &weeks, message, cx))
+            .child(evidence_block(id, evidence, &weeks, message, cx).mt(px(18.)))
     }
 }
 
@@ -698,6 +699,8 @@ impl Render for StudentPage {
                 parts
             }
         };
+        let levels = self.colours.cell_width() * LEF.len() as f32;
+        let table = columns_width(&self.columns, StudentTable::Overview) + levels;
         div()
             .id("student-page")
             .size_full()
@@ -707,8 +710,10 @@ impl Render for StudentPage {
             .py(px(24.))
             .flex()
             .flex_col()
-            .gap(px(16.))
-            .children(self.problem.clone().map(problem_line))
-            .children(content)
+            .child(
+                page_content(Some(table))
+                    .children(self.problem.clone().map(problem_line))
+                    .children(content),
+            )
     }
 }

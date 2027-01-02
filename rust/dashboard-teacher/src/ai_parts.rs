@@ -9,7 +9,7 @@ use gpui::{
 };
 use jiff::tz::TimeZone;
 use ollama_agent::{Agent, Download, system_name};
-use ui::{Emphasis, button, theme};
+use ui::{Emphasis, button, fold_arrow, theme};
 
 use crate::parts::{counted, muted};
 
@@ -34,7 +34,8 @@ pub fn fold(title: impl Into<SharedString>, is_open: bool) -> Stateful<Div> {
         .gap(px(8.))
         .cursor_pointer()
         .font_weight(FontWeight::SEMIBOLD)
-        .child(if is_open { "▾" } else { "▸" })
+        .items_center()
+        .child(fold_arrow(is_open))
         .child(title)
 }
 

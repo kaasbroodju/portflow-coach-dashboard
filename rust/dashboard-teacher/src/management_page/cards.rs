@@ -8,7 +8,7 @@ use ui::{Emphasis, button, theme, tooltip};
 
 use super::{ManagementPage, View};
 use crate::parts::{
-    avatars, block, card, confirmation, counted, heading, item_card, muted, students_text,
+    avatars, block, card, confirmation, counted, item_card, muted, small_heading, students_text,
 };
 
 impl ManagementPage {
@@ -42,8 +42,8 @@ impl ManagementPage {
                 .justify_center()
                 .cursor_pointer()
                 .hover(|style| style.bg(theme::page()))
-                .child(heading("+"))
-                .child(heading("Project toevoegen"))
+                .child(small_heading("+"))
+                .child(small_heading("Project toevoegen"))
                 .on_click(cx.listener(|this, _, _, cx| this.show(View::Adding, cx)))
         });
         let without_squad = (self.kind == ListKind::Squads).then(|| self.without_squad());
@@ -87,7 +87,7 @@ impl ManagementPage {
         });
         let texts = div()
             .child(muted(semester.phase().name()).text_size(px(12.)))
-            .child(heading(title.clone()));
+            .child(small_heading(title.clone()));
         item_card(block(semester.number.to_string(), label), texts)
             .child(muted(students_text(students.len())))
             .children(fields)
@@ -116,7 +116,7 @@ impl ManagementPage {
             .when(!description.is_empty(), |role| {
                 role.tooltip(tooltip([description]))
             });
-        let texts = div().child(heading(guild.name.clone())).child(role);
+        let texts = div().child(small_heading(guild.name.clone())).child(role);
         item_card(block(guild.code.clone(), label), texts)
             .child(muted(counts))
             .children(avatars(&masters))
@@ -129,7 +129,7 @@ impl ManagementPage {
         let students = self.lists.in_squad(Some(stored.id));
         item_card(
             block(squad.initials(), theme::initials()),
-            heading(squad.display_name.clone()),
+            small_heading(squad.display_name.clone()),
         )
         .child(muted(students_text(students.len())))
         .children(avatars(&names(&students)))
@@ -146,7 +146,7 @@ impl ManagementPage {
             .items_center()
             .gap(px(14.))
             .child(block("–", theme::initials()))
-            .child(heading("Zonder project"))
+            .child(small_heading("Zonder project"))
             .children(avatars(&names(&students)))
             .child(div().flex_1())
             .child(
@@ -159,11 +159,11 @@ impl ManagementPage {
     fn actions(&self, id: i64, name: &str, cx: &mut Context<Self>) -> Div {
         let (edit, delete) = (format!("Bewerken {name}"), format!("Verwijderen {name}"));
         let edit = div().debug_selector(move || edit).child(
-            button("Bewerken", Emphasis::Plain)
+            button("Bewerken", Emphasis::Quiet)
                 .on_click(cx.listener(move |this, _, _, cx| this.open_form(Some(id), cx))),
         );
         let delete = div().debug_selector(move || delete).child(
-            button("Verwijderen", Emphasis::Plain).on_click(cx.listener(move |this, _, _, cx| {
+            button("Verwijderen", Emphasis::Quiet).on_click(cx.listener(move |this, _, _, cx| {
                 this.show(View::Cards, cx);
                 this.deleting = Some(id);
             })),
@@ -172,6 +172,8 @@ impl ManagementPage {
         div().flex_1().flex().items_end().child(
             div()
                 .id(("actions", id as usize))
+                // The texts of the buttons line up with the card.
+                .ml(px(-9.))
                 .flex()
                 .gap(px(8.))
                 .child(edit)

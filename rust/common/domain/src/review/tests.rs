@@ -180,10 +180,10 @@ fn the_summary_warns_and_shows_what_is_there() {
     // BD has a level in Portflow that sending does not take away.
     let summary = old.summary(&LEF, &asked, &draft("", &[("BD", None, "Zonder niveau")]));
     assert!(summary.can_send);
-    // Only PL has nothing at all: a text without a level is no mistake.
+    // It may be on purpose, but also a mistake.
     assert_eq!(
         summary.missing()[0],
-        "Bij 1 vaardigheid ontbreekt een niveau."
+        "Bij 2 vaardigheden ontbreekt een niveau."
     );
     let kept = "Je geeft geen niveau bij BD, maar in Portflow staat al niveau 0.";
     assert!(

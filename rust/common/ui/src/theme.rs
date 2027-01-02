@@ -261,11 +261,11 @@ fn label(background: u32, text: u32) -> Label {
 
 /// Without an evaluation, in a semester in which there should be one.
 pub fn no_evaluation() -> Label {
-    label(0xebd5cb, 0x8e5a49)
+    label(0xf8f1ed, 0x8e5a49)
 }
 
 pub fn one_evaluation() -> Label {
-    label(0xf2eac1, 0x837031)
+    label(0xf6f0d3, 0x75632a)
 }
 
 pub fn two_evaluations() -> Label {

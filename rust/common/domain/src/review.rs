@@ -287,14 +287,10 @@ pub struct SendSummary {
 }
 
 impl SendSummary {
-    /// What may have been forgotten. The general comment may be missing, and so may the level of a
-    /// skill with a text (spec 087, R7).
+    /// What may have been forgotten, also the level of a skill with a text: that is allowed, but it
+    /// can be a mistake (spec 087, R7). The general comment may be missing.
     pub fn missing(&self) -> Vec<String> {
-        let without_level = self
-            .rows
-            .iter()
-            .filter(|row| row.level.is_none() && !row.has_text);
-        let without_level = without_level.count();
+        let without_level = self.rows.iter().filter(|row| row.level.is_none()).count();
         let without_text = self.rows.iter().filter(|row| !row.has_text).count();
         let missing = [
             (without_level, "een niveau"),
