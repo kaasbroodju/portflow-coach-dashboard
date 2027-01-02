@@ -18,13 +18,15 @@ use crate::charts::{self, workload_chart};
 use crate::evaluation_page::OpenEvaluation;
 use crate::evaluation_parts::{list_card, request_line, today};
 use crate::overview_page::all_off;
-use crate::parts::{Loading, OpenStudent, page_content, problem_line};
-use crate::student_table::{SettingsPlace, TableView, chart_card, current_period};
+use crate::parts::{Loading, OpenStudent, muted, page_content, problem_line, text_link};
+use crate::student_table::{SettingsPlace, TableEvent, TableView, chart_card, current_period};
 
 /// About the requests to the user, whatever the choice "wie".
 struct Loaded {
     to_me: Vec<RequestLine>,
     were_fetched: bool,
+    /// Hidden until the student handed in the self-evaluation.
+    unready: usize,
     work: Workload,
 }
 
@@ -54,6 +56,7 @@ fn load(store: &dyn EvaluationStore) -> Result<Loaded, StoreError> {
     Ok(Loaded {
         to_me: requests.lines(&LEF, &zone),
         were_fetched: requests.were_fetched,
+        unready: requests.unready,
         work: Workload::new(&items, current_period(store), today()),
     })
 }
@@ -154,10 +157,14 @@ impl EvaluationsPage {
                      \"Verversen\"."
                 };
                 let lines = lines(&loaded.to_me, cx);
-                Some(list(
-                    "to-me",
-                    list_card("Te beoordelen door mij", lines, nothing),
-                ))
+                let card = list_card("Te beoordelen door mij", lines, nothing);
+                Some(
+                    list("to-me", card)
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.))
+                        .children(unready_line(loaded.unready, cx)),
+                )
             }
             PagePart::WithColleague => {
                 let nothing = if loaded.were_fetched {
@@ -194,6 +201,29 @@ impl EvaluationsPage {
             .child(period)
             .children(who.filter(|_| uses_who))
     }
+}
+
+/// Nothing disappears without a word (spec 091, F3).
+fn unready_line(count: usize, cx: &Context<EvaluationsPage>) -> Option<Div> {
+    let text = match count {
+        0 => return None,
+        1 => "1 verzoek wacht nog op de zelfevaluatie van de student.".into(),
+        count => format!("{count} verzoeken wachten nog op de zelfevaluatie van de student."),
+    };
+    let link = text_link("Instellen").underline();
+    let link = link.on_click(cx.listener(|this, _, _, cx| {
+        this.table.update(cx, |_, cx| {
+            cx.emit(TableEvent::Settings(SettingsPlace::Evaluations));
+        });
+    }));
+    let selector = text.clone();
+    let line = div()
+        .px(px(32.))
+        .flex()
+        .gap(px(8.))
+        .child(muted(text).text_size(px(13.)))
+        .child(link);
+    Some(line.debug_selector(|| selector))
 }
 
 /// Spec 057, F1, F5.

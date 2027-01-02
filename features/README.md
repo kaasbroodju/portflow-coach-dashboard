@@ -160,6 +160,7 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 088 | [Vragen stellen aan je gegevens (AI-chat)](088-vragen-aan-je-gegevens/spec.md) | `in bouw` (Python-versie op `feature/agentic`; in Rust gebouwd; nog te proberen met de echte modellen) |
 | 089 | [Thema's: signaleren wat ontbreekt](089-themas-met-criterium/spec.md) | `in bouw` (Python-versie op `feature/agentic`; in Rust gebouwd; F2 nog te proberen met het echte model) |
 | 090 | [Vooruit werken](090-vooruit-werken/spec.md) | `in bouw` (Python-versie op `feature/agentic`; in Rust gebouwd; F6 nog te proberen op Windows en macOS) |
+| 091 | [Verzoeken zonder zelfevaluatie verbergen](091-wachten-op-zelfevaluatie/spec.md) | `klaar` (alleen in Rust) |
 
 ## Kandidaten
 

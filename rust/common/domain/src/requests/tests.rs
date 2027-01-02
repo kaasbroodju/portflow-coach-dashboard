@@ -28,6 +28,7 @@ fn request(id: i64, created_at: &str, skills: &[&str]) -> OpenRequest {
 fn lines(requests: Vec<OpenRequest>) -> Vec<RequestLine> {
     let requests = RequestsToMe {
         were_fetched: true,
+        unready: 0,
         requests,
     };
     requests.lines(&LEF, &TimeZone::UTC)
@@ -53,6 +54,7 @@ fn a_request_to_the_user() {
 fn the_day_is_that_of_the_user() {
     let requests = RequestsToMe {
         were_fetched: true,
+        unready: 0,
         requests: vec![request(1, "2026-10-06T23:30:00Z", &[])],
     };
     let zone = TimeZone::fixed(jiff::tz::offset(2));

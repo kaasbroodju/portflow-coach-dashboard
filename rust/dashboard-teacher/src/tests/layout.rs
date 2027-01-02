@@ -494,3 +494,19 @@ fn lists_are_not_wider_than_needed(cx: &mut TestAppContext) {
     assert!(line <= px(1120.), "{line}");
     assert!(line > px(1000.), "{line}");
 }
+
+/// Spec 047, F7.
+#[gpui::test]
+fn the_arrow_turns_as_long_as_a_round_runs(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (database, ..) = with_requests(data.path());
+    let token = "e30.eyJleHAiOjQxMDI0NDQ4MDB9.x";
+    database.set_setting("portflow_token", token).unwrap();
+    let (held, cx) = super::ai::open_ai(data.path(), super::ai::with_models(&[]), cx);
+    assert!(!is_there(cx, "pijl draait"));
+    held.hold();
+    click(cx, "Verversen");
+    assert!(is_there(cx, "pijl draait"));
+    held.do_it(cx);
+    assert!(!is_there(cx, "pijl draait"));
+}

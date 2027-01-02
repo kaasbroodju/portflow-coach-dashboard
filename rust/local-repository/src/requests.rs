@@ -1,11 +1,12 @@
 //! The open review requests, and the page of one student (specs 030, 032, 041 F10, 059).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use domain::{
     AssessedStudent, AssessmentHistory, Conversation, Denial, EvaluationStore, GeneralComment,
     OpenRequest, Period, RequestHistory, Requester, RequestsToMe, Selection, SentRequest, Settings,
-    Skill, StoreError, StoredTexts, Student, StudentPage, WrittenEvaluation, is_behind,
+    Skill, StoreError, StoredTexts, Student, StudentPage, WrittenEvaluation,
+    hides_unready_requests, is_behind,
 };
 use rusqlite::{Connection, OptionalExtension, Params, params};
 
@@ -14,8 +15,43 @@ use crate::database::all;
 use crate::evidence::staff_roles;
 use crate::overview::{EVALUATIONS, RulesInput, USER_NAME, evaluation, per_student, students};
 
+/// The open requests to the user of which the student did not hand in the self-evaluation (spec
+/// 091, F2). Not those of which that is not known: the student is not in the dashboard, or was
+/// not fetched since.
+pub(crate) fn without_self_evaluation(db: &Connection) -> rusqlite::Result<Vec<(i64, i64)>> {
+    let found: Vec<(i64, i64, String, Option<String>)> = all(
+        db,
+        "SELECT r.review_request_id, s.id, r.created_at, s.fetched_at
+         FROM received_requests r JOIN students s
+         ON s.id = (SELECT MIN(id) FROM students WHERE portflow_user_id = r.student_portflow_id)
+         WHERE r.status IN ('not_started', 'in_progress')
+             AND NOT EXISTS (SELECT 1 FROM evaluations e
+                 WHERE e.review_request_id = r.review_request_id AND e.kind = 'self')
+             AND NOT EXISTS (SELECT 1 FROM review_comments c
+                 WHERE c.review_request_id = r.review_request_id AND c.role = 'self')
+         ORDER BY r.created_at, r.review_request_id",
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+    )?;
+    let known = found
+        .into_iter()
+        .filter(|(_, _, created_at, fetched_at)| !is_behind(created_at, fetched_at.as_deref()));
+    Ok(known
+        .map(|(request, student, ..)| (request, student))
+        .collect())
+}
+
+/// The requests that stay out of sight; none when the user wants to see everything.
+pub(crate) fn unready(db: &Connection, hides: bool) -> rusqlite::Result<HashSet<i64>> {
+    if !hides {
+        return Ok(HashSet::new());
+    }
+    let requests = without_self_evaluation(db)?.into_iter();
+    Ok(requests.map(|(request, _)| request).collect())
+}
+
 impl EvaluationStore for Database {
     fn requests_to_me(&self) -> Result<RequestsToMe, StoreError> {
+        let hides = hides_unready_requests(self);
         let were_fetched = self.setting("requests_last_fetched").is_some();
         let mut connection = self.shown_connection();
         let db = connection.transaction()?;
@@ -30,7 +66,8 @@ impl EvaluationStore for Database {
         for (request, skill) in handed_in {
             skills.entry(request).or_default().insert(skill);
         }
-        let requests = all(
+        let unready = unready(&db, hides)?;
+        let mut requests = all(
             &db,
             "SELECT r.review_request_id, r.title, r.student_name, r.created_at,
                     s.id, s.name, s.fetched_at
@@ -59,13 +96,16 @@ impl EvaluationStore for Database {
                 })
             },
         )?;
+        requests.retain(|request: &OpenRequest| !unready.contains(&request.request_id));
         Ok(RequestsToMe {
             were_fetched,
+            unready: unready.len(),
             requests,
         })
     }
 
     fn request_histories(&self) -> Result<Vec<RequestHistory>, StoreError> {
+        let hides = hides_unready_requests(self);
         let mut connection = self.shown_connection();
         let db = connection.transaction()?;
         let texts = |sql: &str| -> rusqlite::Result<HashMap<i64, Vec<(String, String)>>> {
@@ -86,19 +126,34 @@ impl EvaluationStore for Database {
         let mut comments = texts(
             "SELECT review_request_id, date, author FROM review_comments WHERE role != 'self'",
         )?;
-        Ok(all(
+        let unready = unready(&db, hides)?;
+        let mut handed_in: HashMap<i64, String> = HashMap::new();
+        if hides {
+            let days = "SELECT review_request_id, MIN(date) FROM evaluations
+                        WHERE kind = 'self' AND date != '' AND review_request_id IS NOT NULL
+                        GROUP BY review_request_id";
+            let days: Vec<_> = all(&db, days, |row| Ok((row.get(0)?, row.get(1)?)))?;
+            handed_in.extend(days);
+        }
+        let requests: Vec<(i64, RequestHistory)> = all(
             &db,
             "SELECT review_request_id, status, created_at FROM received_requests",
             |row| {
                 let request = row.get(0)?;
-                Ok(RequestHistory {
+                let history = RequestHistory {
                     status: row.get(1)?,
                     created_at: row.get(2)?,
+                    handed_in: handed_in.remove(&request),
                     assessments: assessments.remove(&request).unwrap_or_default(),
                     comments: comments.remove(&request).unwrap_or_default(),
-                })
+                };
+                Ok((request, history))
             },
-        )?)
+        )?;
+        let ready = requests
+            .into_iter()
+            .filter(|(request, _)| !unready.contains(request));
+        Ok(ready.map(|(_, history)| history).collect())
     }
 
     fn assessment_history(&self) -> Result<AssessmentHistory, StoreError> {

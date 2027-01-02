@@ -6,8 +6,9 @@ use std::time::Duration;
 use domain::{ChoiceListKind, Column, ListKind, Role, ShownNames};
 use gpui::prelude::*;
 use gpui::{
-    App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, Image, ImageFormat, KeyBinding,
-    KeyDownEvent, SharedString, Stateful, Window, actions, div, px,
+    Animation, AnimationExt, AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle,
+    FontWeight, Image, ImageFormat, KeyBinding, KeyDownEvent, Rgba, SharedString, Stateful,
+    Transformation, Window, actions, div, percentage, px,
 };
 use local_repository::Database;
 use login::{Connection, State};
@@ -927,7 +928,7 @@ impl Shell {
             theme::text_muted()
         };
         top_button("Verversen")
-            .child(icon(Icon::Refresh, px(18.)).text_color(colour))
+            .child(refresh_icon(status.running, colour))
             .child(one_line(title, sub, status.can_start))
             .when(has_failed, |button| {
                 button.child(div().debug_selector(|| "failed".into()))
@@ -939,6 +940,22 @@ impl Shell {
                 }))
             })
     }
+}
+
+/// The arrow turns as long as a round runs (spec 047, F7), the way it points.
+fn refresh_icon(is_turning: bool, colour: Rgba) -> AnyElement {
+    let arrow = icon(Icon::Refresh, px(18.)).text_color(colour);
+    if !is_turning {
+        return arrow.into_any_element();
+    }
+    let turn = Animation::new(Duration::from_secs(1)).repeat();
+    let arrow = arrow.with_animation("refresh", turn, |arrow, part| {
+        arrow.with_transformation(Transformation::rotate(percentage(1. - part)))
+    });
+    div()
+        .debug_selector(|| "pijl draait".into())
+        .child(arrow)
+        .into_any_element()
 }
 
 fn top_button(name: &'static str) -> Stateful<Div> {

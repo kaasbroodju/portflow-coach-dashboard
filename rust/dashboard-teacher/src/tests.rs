@@ -1523,6 +1523,30 @@ fn shows_what_there_is_to_review(cx: &mut TestAppContext) {
     assert!(is_there(cx, "Te beoordelen door mij · 2"));
 }
 
+/// Spec 091.
+#[gpui::test]
+fn hides_what_waits_for_the_self_evaluation(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    let (database, ..) = with_requests(data.path());
+    show_parts(&database, "evaluations_parts", &LISTS);
+    database.run(
+        "INSERT INTO received_requests (review_request_id, title, student_portflow_id, status,
+             created_at) VALUES (20, 'Te vroeg', 12, 'not_started', '2026-10-09T10:00:00Z')",
+    );
+    let (_, cx) = open(data.path(), false, cx);
+    heighten(cx);
+    assert!(is_there(cx, "2 te beoordelen"));
+    click(cx, "Evaluaties");
+    assert!(!is_there(cx, "verzoek Te vroeg"));
+    let line = "1 verzoek wacht nog op de zelfevaluatie van de student.";
+    assert!(is_there(cx, line));
+    click(cx, "Instellen");
+    click(cx, "Verzoeken zonder zelfevaluatie verbergen");
+    assert!(is_there(cx, "3 te beoordelen"));
+    click(cx, "Evaluaties");
+    assert!(is_there(cx, "verzoek Te vroeg") && !is_there(cx, line));
+}
+
 #[gpui::test]
 fn who_decides_about_the_requests_to_a_colleague(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
@@ -1874,6 +1898,8 @@ fn mentioning_requests() -> Vec<ReceivedRequest> {
 /// The student names evidence 501 in the request to the user, and 502 in the note with it.
 fn with_mentions(data: &Path) -> Database {
     let (database, lotte, _) = with_requests(data);
+    // The fetch of a test takes the self-evaluation away for a moment (spec 091).
+    domain::hide_unready_requests(&database, false).unwrap();
     let bd = NewEvaluation {
         text: Some(mention(501, "Retro")),
         ..evaluation("BD", "2026-10-07", 7, "BD voor mij", None)

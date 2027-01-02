@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Portflow coach dashboard
+Comment=Voortgang van studenten op de LEF-vaardigheden
+Exec="@PROGRAM@"
+Icon=portflow-coach-dashboard
+StartupWMClass=portflow-coach-dashboard
+Categories=Education;
+Terminal=false

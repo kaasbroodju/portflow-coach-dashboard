@@ -12,6 +12,7 @@ use rusqlite::{Connection, Transaction, params};
 
 use crate::Database;
 use crate::database::all;
+use crate::requests::without_self_evaluation;
 
 impl StudentStore for Database {
     fn link_shared(&self, shared: &[SharedStudent]) -> Result<Vec<i64>, StoreError> {
@@ -124,6 +125,12 @@ impl StudentStore for Database {
             let created_at: String = row.get(2)?;
             if !behind.contains(&id) && is_behind(&created_at, fetched_at.as_deref()) {
                 behind.push(id);
+            }
+        }
+        // As long as the self-evaluation is not there, each round looks for it (spec 091, F4).
+        for (_, student) in without_self_evaluation(&connection)? {
+            if !behind.contains(&student) {
+                behind.push(student);
             }
         }
         Ok(behind)

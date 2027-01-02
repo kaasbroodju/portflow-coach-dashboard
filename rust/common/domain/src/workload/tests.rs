@@ -93,3 +93,20 @@ fn a_general_comment_tells_when_there_is_no_assessment() {
     };
     assert_eq!(workload(&[commented]).weeks[2].assessed, 1);
 }
+
+/// Spec 091, F5.
+#[test]
+fn a_request_counts_from_the_day_of_the_self_evaluation() {
+    let submitted = |handed_in: &str, request: RequestHistory| {
+        let request = RequestHistory {
+            handed_in: Some(handed_in.into()),
+            ..request
+        };
+        request.work(None, &TimeZone::UTC).unwrap().submitted
+    };
+    let open = || request("2026-09-22", "not_started");
+    assert_eq!(submitted("2026-09-30", open()), date(2026, 9, 30));
+    assert_eq!(submitted("2026-09-01", open()), date(2026, 9, 22));
+    let assessed = assessed("2026-09-22", &[("2026-09-29", "Joost Visser")]);
+    assert_eq!(submitted("2026-10-05", assessed), date(2026, 9, 29));
+}

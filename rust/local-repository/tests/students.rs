@@ -241,7 +241,8 @@ fn students_with_a_request_after_their_last_fetch() {
     case.database.save_received_requests(&requests).unwrap();
     assert_eq!(
         case.database.students_behind().unwrap(),
-        [added[3], added[0]]
+        [added[3], added[0], added[2]],
+        "the last one waits for the self-evaluation (spec 091, F4)"
     );
     case.database
         .save_received_requests(&requests[1..2])

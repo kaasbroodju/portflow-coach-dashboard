@@ -24,7 +24,7 @@ flate2 = "1"
 gpui = "0.3"
 gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
 hayro = "0.10"
-image = { version = "0.25", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
 jiff = "1"
 reqwest = { version = "0.13", features = ["blocking"] }
 roxmltree = "0.21"

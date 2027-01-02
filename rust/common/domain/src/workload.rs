@@ -17,6 +17,8 @@ use crate::{Period, local_day, normalize_name};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RequestHistory {
     pub created_at: String,
+    /// The day of the self-evaluation: before that, it could not be assessed (spec 091, F5).
+    pub handed_in: Option<String>,
     /// As Portflow gives it, such as "not_started" or "denied".
     pub status: String,
     /// The date and the assessor of every assessment.
@@ -43,8 +45,11 @@ impl RequestHistory {
             "denied" => return None,
             _ => Some(self.assessed_on(user, zone)?),
         };
+        // The student can change it later.
+        let handed_in = self.handed_in.as_deref().and_then(day);
+        let ready = handed_in.map_or(submitted, |handed_in| handed_in.max(submitted));
         Some(WorkItem {
-            submitted,
+            submitted: assessed.map_or(ready, |assessed| ready.min(assessed).max(submitted)),
             assessed,
         })
     }

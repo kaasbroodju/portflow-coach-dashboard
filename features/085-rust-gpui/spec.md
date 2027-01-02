@@ -282,3 +282,4 @@ Beantwoord op 2026-12-31: vaste tien vaardigheden, eerst samenvoegen met upstrea
 - 2027-01-02 – na feedback van de gebruiker: door een pdf scrol je; alle pagina's staan onder elkaar (038). Alleen de pagina's rond wat in beeld is, worden getekend, omdat een afbeelding veel geheugen kost. *Groot bekijken* begint bij de pagina die je las
 - 2027-01-02 – Claude vervalt in de Rust-versie (open vraag 4); een overzicht dat Claude eerder maakte, blijft leesbaar. Fase 4 is hiermee klaar
 - 2027-01-02 – eerste ronde van de UX-review gebouwd; de Rust-versie wijkt daarmee bewust af van de Python-app ([spec 087](../087-ux-review/spec.md), R1–R6)
+- 2027-01-02 – het venster heeft het logo van het dashboard: op Linux met X11 vanzelf, op Wayland na `make shortcut` (zet het dashboard met logo in het menu van de gebruiker). Op Windows en macOS komt het logo met de installatie (020, fase 6). De pijl bij Verversen draait weer tijdens een ronde (047, F7)

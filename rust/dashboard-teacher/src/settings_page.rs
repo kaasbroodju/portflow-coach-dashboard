@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use domain::{
-    LaidOutPage, OverviewStore, Period, SettingsItem, StoreError, date_text, use_feedback_requests,
-    uses_feedback_requests,
+    LaidOutPage, OverviewStore, Period, SettingsItem, StoreError, date_text, hide_unready_requests,
+    hides_unready_requests, use_feedback_requests, uses_feedback_requests,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -31,6 +31,7 @@ use crate::theme_settings::ThemeSettings;
 const WIDTH: Pixels = px(860.);
 const KEEP_OPEN: &str = "Inlogbrowser openhouden om evaluaties direct in Portflow te openen";
 const FEEDBACK: &str = "Feedbackverzoeken gebruiken";
+const HIDE_UNREADY: &str = "Verzoeken zonder zelfevaluatie verbergen";
 const AUTO_REFRESH: &str = "Evaluaties automatisch verversen zolang het dashboard open is";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -335,6 +336,7 @@ impl SettingsPage {
             Section::Overview => LayoutSettings::section(&self.layout, LaidOutPage::Overview, cx),
             Section::Evaluations => {
                 LayoutSettings::section(&self.layout, LaidOutPage::Evaluations, cx)
+                    .child(self.unready(cx))
             }
             Section::Menu => self.menu(cx),
             Section::Ai => div().child(self.ai.clone()),
@@ -497,6 +499,19 @@ impl SettingsPage {
                         .pl(px(28.)),
                 )
             })
+    }
+
+    /// Spec 091, F6.
+    fn unready(&self, cx: &mut Context<Self>) -> Div {
+        let is_on = hides_unready_requests(&*self.store);
+        let choice = checkbox(HIDE_UNREADY, is_on).on_click(cx.listener(move |this, _, _, cx| {
+            let result = hide_unready_requests(&*this.store, !is_on);
+            this.saved(result, cx);
+            cx.emit(PeriodChanged);
+        }));
+        let hint = "Zo'n verzoek kun je nog niet nakijken. Het telt dan ook niet mee in het menu \
+                    en in je werkvoorraad.";
+        content().child(choice).child(muted(hint).pl(px(28.)))
     }
 
     /// Spec 080, F1.

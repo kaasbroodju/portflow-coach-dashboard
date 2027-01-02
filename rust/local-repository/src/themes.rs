@@ -2,7 +2,7 @@
 
 use domain::{
     Skill, StoreError, Theme, ThemeDraft, ThemeOutcome, ThemeProposal, ThemeResult, ThemeStore,
-    WaitingRequest,
+    WaitingRequest, hides_unready_requests,
 };
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::Database;
 use crate::database::all;
+use crate::requests::unready;
 
 const THEMES: &str = "SELECT id, title, description, skills, active, updated_at FROM themes";
 
@@ -183,6 +184,7 @@ impl ThemeStore for Database {
     }
 
     fn waiting_requests(&self) -> Result<Vec<WaitingRequest>, StoreError> {
+        let hides = hides_unready_requests(self);
         let sql = "SELECT review_request_id, title,
                        EXISTS (SELECT 1 FROM ai_advice a
                                WHERE a.review_request_id = r.review_request_id)
@@ -191,13 +193,17 @@ impl ThemeStore for Database {
                        AND EXISTS (SELECT 1 FROM evaluations e
                                    WHERE e.review_request_id = r.review_request_id)
                    ORDER BY created_at, review_request_id";
-        Ok(all(&self.shown_connection(), sql, |row| {
+        let db = self.shown_connection();
+        let unready = unready(&db, hides)?;
+        let mut waiting = all(&db, sql, |row| {
             Ok(WaitingRequest {
                 id: row.get(0)?,
                 title: row.get(1)?,
                 has_overview: row.get(2)?,
             })
-        })?)
+        })?;
+        waiting.retain(|request| !unready.contains(&request.id));
+        Ok(waiting)
     }
 }
 

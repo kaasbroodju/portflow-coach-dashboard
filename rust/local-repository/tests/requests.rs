@@ -3,7 +3,7 @@
 
 use domain::{
     EvaluationStore, LEF, NoSkills, Period, RequestLine, Review, ReviewRequest, Selection,
-    StudentPage, StudentStore, TextBlock,
+    StudentPage, StudentStore, TextBlock, hide_unready_requests,
 };
 use jiff::civil::date;
 use jiff::tz::TimeZone;
@@ -93,6 +93,7 @@ fn only_open_requests() {
 fn who_sent_it_and_about_what() {
     let case = Case::new();
     assert!(!case.database.requests_to_me().unwrap().were_fetched);
+    hide_unready_requests(&case.database, false).unwrap();
     case.request(7, 11, "not_started");
     case.request(8, 11, "not_started");
     case.request(9, 12, "not_started");
@@ -113,6 +114,40 @@ fn who_sent_it_and_about_what() {
     );
     let codes: Vec<_> = lines[0].skills.iter().map(|skill| skill.code).collect();
     assert_eq!(codes, ["OC", "KO"]);
+}
+
+/// Spec 091. Request 8 waits for the student; of 9 and 10 that is not known.
+#[test]
+fn a_request_without_self_evaluation_waits_for_the_student() {
+    let case = Case::new();
+    case.request(7, 11, "not_started");
+    case.request(8, 11, "not_started");
+    case.request(9, 12, "not_started");
+    case.request(10, 99, "not_started");
+    let ids = || -> Vec<_> {
+        let lines = case.lines().into_iter();
+        lines.filter_map(|line| line.request_id).collect()
+    };
+    let histories = || case.database.request_histories().unwrap();
+    assert_eq!(ids(), [7, 9, 10]);
+    assert_eq!(case.database.requests_to_me().unwrap().unready, 1);
+    assert_eq!(histories().len(), 3);
+    assert_eq!(histories()[0].handed_in.as_deref(), Some("2026-11-12"));
+    let round = case.database.students_behind().unwrap();
+    assert_eq!(round, [2, 1], "each round looks for it");
+
+    hide_unready_requests(&case.database, false).unwrap();
+    assert_eq!((ids().len(), histories().len()), (4, 4));
+    assert_eq!(case.database.requests_to_me().unwrap().unready, 0);
+
+    hide_unready_requests(&case.database, true).unwrap();
+    case.sql
+        .execute_batch(
+            "INSERT INTO review_comments (review_id, student_id, portfolio_id, review_request_id,
+                 role, text) VALUES (1, 1, 1, 8, 'self', '<p>Mijn toelichting</p>')",
+        )
+        .unwrap();
+    assert_eq!(ids(), [7, 8, 9, 10], "only a general explanation");
 }
 
 #[test]
