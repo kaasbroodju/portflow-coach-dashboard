@@ -14,10 +14,11 @@ use crate::own_columns::{LISTS, add_item, adopt_tribe_column};
 
 const SCHEMA: &str = include_str!("schema.sql");
 /// Only for this app.
-const OWN: [&str; 3] = [
+const OWN: [&str; 4] = [
     include_str!("asking.sql"),
     include_str!("search_index.sql"),
     include_str!("themes.sql"),
+    include_str!("unfinished.sql"),
 ];
 
 /// Columns that came after their table was first released.
@@ -85,6 +86,7 @@ pub fn run(connection: &mut Connection) -> Result<(), StoreError> {
     // The order matters: the first can take away what the second looks for.
     once(&db, "ai_prompt_replaced", replace_instruction)?;
     once(&db, "ai_prompt_extended_075", extend_instruction)?;
+    once(&db, "unfinished_requests_known", fetch_everyone)?;
     merge_compact_columns(&db)?;
     Ok(db.commit()?)
 }
@@ -107,6 +109,12 @@ fn once(
         "INSERT INTO settings (key, value) VALUES (?1, '1')",
         params![setting],
     )?;
+    Ok(())
+}
+
+/// Spec 091: without a fingerprint, the next round fetches a student fully.
+fn fetch_everyone(db: &Transaction) -> rusqlite::Result<()> {
+    db.execute("UPDATE student_portfolios SET signature = NULL", [])?;
     Ok(())
 }
 

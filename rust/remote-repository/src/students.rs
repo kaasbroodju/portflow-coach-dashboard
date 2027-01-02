@@ -265,11 +265,11 @@ fn request_results(results: &Value) -> RequestResults {
         criterion["excluded"] != true
             && (criterion["type"].is_null() || criterion["type"] == "goal")
     };
+    let is_open = |status: &Value| *status == "not_started" || *status == "in_progress";
     let mut open_reviewers: Vec<String> = Vec::new();
     for entry in list(&results["reviewers"]) {
         let reviewer = &entry["reviewer"];
-        let is_open = entry["status"] == "not_started" || entry["status"] == "in_progress";
-        if is_open
+        if is_open(&entry["status"])
             && reviewer["id"] != results["requester"]["id"]
             && let Some(name) = name(&reviewer["name"])
             && !open_reviewers.contains(&name)
@@ -280,7 +280,12 @@ fn request_results(results: &Value) -> RequestResults {
     let denied_by = list(&results["reviewers"])
         .filter(|entry| entry["status"] == "denied")
         .filter_map(|entry| name(&entry["reviewer"]["name"]));
+    let student = list(&results["reviewers"]).find(|entry| {
+        let id = &entry["reviewer"]["id"];
+        !id.is_null() && *id == results["requester"]["id"]
+    });
     RequestResults {
+        is_unfinished: student.is_some_and(|student| is_open(&student["status"])),
         denied_by: denied_by.collect(),
         title: results["title"].as_str().map(String::from),
         created: results["created_at"]

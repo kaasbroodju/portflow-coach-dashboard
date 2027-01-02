@@ -94,6 +94,7 @@ fn fetched(evaluations: Vec<NewEvaluation>, signature: &str) -> Outcome {
     Outcome::Fetched {
         evaluations,
         signatures: HashMap::from([(101, Some(signature.into()))]),
+        unfinished: Vec::new(),
     }
 }
 
@@ -241,8 +242,7 @@ fn students_with_a_request_after_their_last_fetch() {
     case.database.save_received_requests(&requests).unwrap();
     assert_eq!(
         case.database.students_behind().unwrap(),
-        [added[3], added[0], added[2]],
-        "the last one waits for the self-evaluation (spec 091, F4)"
+        [added[3], added[0]]
     );
     case.database
         .save_received_requests(&requests[1..2])

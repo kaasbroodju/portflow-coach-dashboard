@@ -212,6 +212,7 @@ fn a_fetch_round_can_be_stored_and_shown() {
         let outcome = Outcome::Fetched {
             evaluations: vec![evaluation],
             signatures: HashMap::from([(777, Some("vingerafdruk".into()))]),
+            unfinished: Vec::new(),
         };
         let now = "2026-11-09T13:32:00Z".parse().unwrap();
         database.save_outcome(added[0], &outcome, now).unwrap();

@@ -93,7 +93,6 @@ fn only_open_requests() {
 fn who_sent_it_and_about_what() {
     let case = Case::new();
     assert!(!case.database.requests_to_me().unwrap().were_fetched);
-    hide_unready_requests(&case.database, false).unwrap();
     case.request(7, 11, "not_started");
     case.request(8, 11, "not_started");
     case.request(9, 12, "not_started");
@@ -116,38 +115,37 @@ fn who_sent_it_and_about_what() {
     assert_eq!(codes, ["OC", "KO"]);
 }
 
-/// Spec 091. Request 8 waits for the student; of 9 and 10 that is not known.
+/// Spec 091. The student did not submit the self-evaluation of request 7, and still it has rows
+/// with the skills (spec 046, F12).
 #[test]
 fn a_request_without_self_evaluation_waits_for_the_student() {
     let case = Case::new();
     case.request(7, 11, "not_started");
     case.request(8, 11, "not_started");
-    case.request(9, 12, "not_started");
     case.request(10, 99, "not_started");
     let ids = || -> Vec<_> {
         let lines = case.lines().into_iter();
         lines.filter_map(|line| line.request_id).collect()
     };
     let histories = || case.database.request_histories().unwrap();
-    assert_eq!(ids(), [7, 9, 10]);
+    let is_pending = || {
+        let page = case.page(1).unwrap();
+        page.row.progress.cell("OC").unwrap().pending.is_some()
+    };
+    assert_eq!(ids(), [7, 8, 10], "not known");
+    let sql = "INSERT INTO unfinished_requests VALUES (7, 1)";
+    case.sql.execute_batch(sql).unwrap();
+    assert_eq!(ids(), [8, 10]);
     assert_eq!(case.database.requests_to_me().unwrap().unready, 1);
-    assert_eq!(histories().len(), 3);
-    assert_eq!(histories()[0].handed_in.as_deref(), Some("2026-11-12"));
+    assert_eq!(histories().len(), 2);
+    assert!(!is_pending(), "not in the tables and the charts either");
     let round = case.database.students_behind().unwrap();
-    assert_eq!(round, [2, 1], "each round looks for it");
+    assert_eq!(round, [1], "each round looks for it");
 
     hide_unready_requests(&case.database, false).unwrap();
-    assert_eq!((ids().len(), histories().len()), (4, 4));
+    assert_eq!((ids().len(), histories().len()), (3, 3));
     assert_eq!(case.database.requests_to_me().unwrap().unready, 0);
-
-    hide_unready_requests(&case.database, true).unwrap();
-    case.sql
-        .execute_batch(
-            "INSERT INTO review_comments (review_id, student_id, portfolio_id, review_request_id,
-                 role, text) VALUES (1, 1, 1, 8, 'self', '<p>Mijn toelichting</p>')",
-        )
-        .unwrap();
-    assert_eq!(ids(), [7, 8, 9, 10], "only a general explanation");
+    assert!(is_pending());
 }
 
 #[test]

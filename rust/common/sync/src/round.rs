@@ -260,14 +260,16 @@ impl Round<'_> {
         checked: &mut HashMap<i64, Checked>,
     ) -> Result<Outcome, Stop> {
         let (mut evaluations, mut signatures) = (Vec::new(), HashMap::new());
+        let mut unfinished = Vec::new();
         let (mut has_access, mut has_failed) = (false, false);
         for (portfolio, _) in &student.portfolios {
             let checked = checked.remove(portfolio).unwrap_or_default();
             signatures.insert(*portfolio, checked.signature);
             match self.fetch_portfolio(*portfolio, statuses, checked.requests)? {
-                Ok(found) => {
+                Ok((found, open)) => {
                     has_access = true;
                     evaluations.extend(found);
+                    unfinished.extend(open);
                 }
                 Err(FetchError::NotFound) => {}
                 Err(_) => has_failed = true,
@@ -279,6 +281,7 @@ impl Round<'_> {
             Outcome::Fetched {
                 evaluations,
                 signatures,
+                unfinished,
             }
         } else {
             Outcome::NoAccess
@@ -290,7 +293,7 @@ impl Round<'_> {
         portfolio: i64,
         statuses: &Statuses,
         requests: Option<Vec<ReviewRequest>>,
-    ) -> Result<Fetched<Vec<NewEvaluation>>, Stop> {
+    ) -> Result<Fetched<FromPortfolio>, Stop> {
         let (portflow, token) = (&self.parts.portflow, self.token);
         let goals = match unless_unauthorized(portflow.goals(token, portfolio))? {
             Ok(goals) => goals,
@@ -350,7 +353,8 @@ impl Round<'_> {
         for (id, results) in &results {
             self.add_missing(*id, results, statuses.get(id), &mut evaluations);
         }
-        Ok(Ok(evaluations))
+        let unfinished = results.iter().filter(|(_, results)| results.is_unfinished);
+        Ok(Ok((evaluations, unfinished.map(|(id, _)| *id).collect())))
     }
 
     fn skill(&self, goal: &str) -> Option<&'static str> {
@@ -389,6 +393,9 @@ impl Round<'_> {
         }
     }
 }
+
+/// The evaluations, and the requests of which the self-evaluation is not submitted.
+type FromPortfolio = (Vec<NewEvaluation>, Vec<i64>);
 
 fn evaluation(
     item: FeedbackItem,

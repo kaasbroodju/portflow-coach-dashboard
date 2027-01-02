@@ -95,6 +95,7 @@ struct FakeStore {
     settings: Mutex<HashMap<String, String>>,
     students: Mutex<Vec<TrackedStudent>>,
     evaluations: Mutex<HashMap<i64, Vec<NewEvaluation>>>,
+    unfinished: Mutex<Vec<i64>>,
     no_access: Mutex<Vec<i64>>,
     checked: Mutex<Vec<i64>>,
     behind: Mutex<Vec<i64>>,
@@ -163,7 +164,9 @@ impl StudentStore for FakeStore {
             Outcome::Fetched {
                 evaluations,
                 signatures,
+                unfinished,
             } => {
+                self.unfinished.lock().unwrap().extend(unfinished);
                 student.was_fetched = true;
                 for (portfolio, signature) in &mut student.portfolios {
                     *signature = signatures[portfolio].clone();
@@ -473,6 +476,7 @@ fn results(goals: &[&str], open_reviewers: &[&str]) -> RequestResults {
         goals: goals.iter().map(|goal| goal.to_string()).collect(),
         open_reviewers: open_reviewers.iter().map(|name| name.to_string()).collect(),
         denied_by: Vec::new(),
+        is_unfinished: false,
     }
 }
 
@@ -906,6 +910,25 @@ fn a_skill_without_a_self_evaluation_waits_too() {
     assert_eq!(missing.request_status.as_deref(), Some("in_progress"));
     assert_eq!(missing.request_title.as_deref(), Some("SW en OC evaluatie"));
     assert_eq!(missing.open_reviewers, ["Ruben de Haan"]);
+}
+
+/// Spec 091: the rows with the skills are there, so this tells it.
+#[test]
+fn tells_which_self_evaluations_are_not_submitted() {
+    let case = Case::new();
+    let requests = vec![request(7, 1, 1, 0), request(8, 1, 0, 0)];
+    set(&case.portflow.requests, 101, Ok(requests));
+    let unfinished = RequestResults {
+        is_unfinished: true,
+        ..results(&["Samenwerken"], &["Ruben de Haan"])
+    };
+    set(&case.portflow.results, 7, Ok(unfinished));
+    let submitted = results(&["Samenwerken"], &["Ruben de Haan"]);
+    set(&case.portflow.results, 8, Ok(submitted));
+    case.add(tracked(1, "Sem Bakker", 101));
+    case.refresh(false);
+    assert_eq!(case.stored(1).len(), 2);
+    assert_eq!(*case.store.unfinished.lock().unwrap(), [7]);
 }
 
 #[test]

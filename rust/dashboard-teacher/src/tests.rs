@@ -1488,6 +1488,7 @@ fn fetched(database: &Database, student: i64, evaluations: Vec<NewEvaluation>) {
     let outcome = Outcome::Fetched {
         evaluations,
         signatures: HashMap::new(),
+        unfinished: Vec::new(),
     };
     database
         .save_outcome(student, &outcome, Timestamp::now())
@@ -1530,7 +1531,12 @@ fn hides_what_waits_for_the_self_evaluation(cx: &mut TestAppContext) {
     show_parts(&database, "evaluations_parts", &LISTS);
     database.run(
         "INSERT INTO received_requests (review_request_id, title, student_portflow_id, status,
-             created_at) VALUES (20, 'Te vroeg', 12, 'not_started', '2026-10-09T10:00:00Z')",
+             created_at) VALUES (20, 'Te vroeg', 12, 'not_started', '2026-10-09T10:00:00Z');
+         INSERT INTO unfinished_requests SELECT 20, id FROM students WHERE portflow_user_id = 12;
+         INSERT INTO evaluations (student_id, skill, kind, date, review_request_id,
+             review_request_title, review_request_status)
+             SELECT id, 'KO', 'self', '2026-10-09', 20, 'Te vroeg', 'not_started'
+             FROM students WHERE portflow_user_id = 12",
     );
     let (_, cx) = open(data.path(), false, cx);
     heighten(cx);
@@ -1897,8 +1903,6 @@ fn mentioning_requests() -> Vec<ReceivedRequest> {
 /// The student names evidence 501 in the request to the user, and 502 in the note with it.
 fn with_mentions(data: &Path) -> Database {
     let (database, lotte, _) = with_requests(data);
-    // The fetch of a test takes the self-evaluation away for a moment (spec 091).
-    domain::hide_unready_requests(&database, false).unwrap();
     let bd = NewEvaluation {
         text: Some(mention(501, "Retro")),
         ..evaluation("BD", "2026-10-07", 7, "BD voor mij", None)

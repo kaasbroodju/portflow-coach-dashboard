@@ -12,7 +12,6 @@ use rusqlite::{Connection, Transaction, params};
 
 use crate::Database;
 use crate::database::all;
-use crate::requests::without_self_evaluation;
 
 impl StudentStore for Database {
     fn link_shared(&self, shared: &[SharedStudent]) -> Result<Vec<i64>, StoreError> {
@@ -128,7 +127,14 @@ impl StudentStore for Database {
             }
         }
         // As long as the self-evaluation is not there, each round looks for it (spec 091, F4).
-        for (_, student) in without_self_evaluation(&connection)? {
+        let waiting: Vec<i64> = all(
+            &connection,
+            "SELECT DISTINCT u.student_id FROM unfinished_requests u
+             JOIN received_requests r USING (review_request_id)
+             WHERE r.status IN ('not_started', 'in_progress') ORDER BY 1",
+            |row| row.get(0),
+        )?;
+        for student in waiting {
             if !behind.contains(&student) {
                 behind.push(student);
             }
@@ -156,7 +162,16 @@ impl StudentStore for Database {
             Outcome::Fetched {
                 evaluations,
                 signatures,
+                unfinished,
             } => {
+                let sql = "DELETE FROM unfinished_requests WHERE student_id = ?1";
+                db.execute(sql, params![student])?;
+                for request in unfinished {
+                    db.execute(
+                        "INSERT OR REPLACE INTO unfinished_requests VALUES (?1, ?2)",
+                        params![request, student],
+                    )?;
+                }
                 for (portfolio, signature) in signatures {
                     db.execute(
                         "UPDATE student_portfolios SET signature = ?1

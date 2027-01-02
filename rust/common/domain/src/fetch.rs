@@ -116,6 +116,9 @@ pub struct RequestResults {
     /// Who did not submit yet, without the student (spec 046, F11).
     pub open_reviewers: Vec<String>,
     pub denied_by: Vec<String>,
+    /// The student did not submit the self-evaluation (spec 091). False when Portflow does not
+    /// tell: the student is not always among the reviewers.
+    pub is_unfinished: bool,
 }
 
 /// A review request that was sent to the user (spec 030).
@@ -191,6 +194,8 @@ pub enum Outcome {
         evaluations: Vec<NewEvaluation>,
         /// Per portfolio.
         signatures: HashMap<i64, Option<String>>,
+        /// The open requests of which the student did not submit the self-evaluation (spec 091).
+        unfinished: Vec<i64>,
     },
     /// None of the portfolios is shared any more.
     NoAccess,

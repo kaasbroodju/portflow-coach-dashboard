@@ -216,6 +216,25 @@ fn only_open_reviewers_without_the_student() {
     }));
     assert_eq!(results.open_reviewers, ["Ruben de Haan", "Joost Visser"]);
     assert_eq!(results.denied_by, ["Noor Smit"]);
+    assert!(results.is_unfinished, "the student did not submit");
+    let of_student = |reviewers: Value| {
+        let results = json!({"requester": {"id": 11}, "reviewers": reviewers});
+        request_results(&results).is_unfinished
+    };
+    assert!(of_student(json!([reviewer(
+        11,
+        "Sem Bakker",
+        "in_progress"
+    )])));
+    assert!(!of_student(json!([reviewer(
+        11,
+        "Sem Bakker",
+        "submitted"
+    )])));
+    assert!(
+        !of_student(json!([reviewer(30, "Ruben de Haan", "not_started")])),
+        "not known"
+    );
     assert_eq!(results.goals, ["Samenwerken", "Overzicht creëren"]);
     assert_eq!(results.created, "2026-11-20");
     assert_eq!(request_results(&Value::Null), RequestResults::default());

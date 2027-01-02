@@ -2,7 +2,7 @@
 
 use domain::{
     Skill, StoreError, Theme, ThemeDraft, ThemeOutcome, ThemeProposal, ThemeResult, ThemeStore,
-    WaitingRequest, hides_unready_requests,
+    WaitingRequest,
 };
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -184,7 +184,6 @@ impl ThemeStore for Database {
     }
 
     fn waiting_requests(&self) -> Result<Vec<WaitingRequest>, StoreError> {
-        let hides = hides_unready_requests(self);
         let sql = "SELECT review_request_id, title,
                        EXISTS (SELECT 1 FROM ai_advice a
                                WHERE a.review_request_id = r.review_request_id)
@@ -194,7 +193,7 @@ impl ThemeStore for Database {
                                    WHERE e.review_request_id = r.review_request_id)
                    ORDER BY created_at, review_request_id";
         let db = self.shown_connection();
-        let unready = unready(&db, hides)?;
+        let unready = unready(&db)?;
         let mut waiting = all(&db, sql, |row| {
             Ok(WaitingRequest {
                 id: row.get(0)?,
