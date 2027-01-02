@@ -13,7 +13,7 @@ use std::time::Instant;
 use domain::{
     AiMessage, AiStore, AskedQuestion, AskingStore, EvidenceContents, Fit, FoundResult,
     LaptopLimits, LogLine, LogTopic, QuestionEnd, QuestionState, SearchStep, SearchStore, Skill,
-    StoreError, busy_text, default_model, ollama_url,
+    StoreError, busy_text, default_model, index_model, ollama_url,
 };
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -48,6 +48,8 @@ pub struct Asking {
     pub pace: f64,
     /// So many texts to read: it waits for the choice of the user (F7).
     pub confirm: Option<usize>,
+    /// Whether the texts that fit best are read first. Otherwise those are the newest.
+    pub best_first: bool,
     /// Goes up with everything that is saved.
     pub saved: usize,
 }
@@ -148,6 +150,7 @@ impl Asker {
                     total: 0,
                     pace: self.paces().get(&model).copied().unwrap_or(DEFAULT_PACE),
                     confirm: None,
+                    best_first: false,
                     saved: 0,
                 },
                 stop: stop.clone(),
@@ -414,9 +417,12 @@ impl Helper for Run<'_> {
         evidence_text(&*self.asker.parts.contents, student, evidence)
     }
 
-    fn how_many(&self, texts: usize) -> Result<usize, OllamaError> {
+    fn how_many(&self, texts: usize, best_first: bool) -> Result<usize, OllamaError> {
         if !self.stop.is_stopped() {
-            self.asker.update(|shown| shown.confirm = Some(texts));
+            self.asker.update(|shown| {
+                shown.confirm = Some(texts);
+                shown.best_first = best_first;
+            });
         }
         let waits = |job: &mut Option<Job>| {
             let job = job.as_ref();
@@ -428,6 +434,20 @@ impl Helper for Run<'_> {
             return Err(OllamaError::stopped());
         }
         Ok(job.as_ref().map_or(texts, |job| job.limit))
+    }
+
+    fn query_vector(&self, query: &str) -> Option<(String, Vec<f32>)> {
+        let parts = &self.asker.parts;
+        let model = index_model(&*parts.store);
+        // Without an index or its model the words still count.
+        if !parts.search.has_vectors(&model).ok()? {
+            return None;
+        }
+        let (threads, query) = (self.limits.threads, [query.to_string()]);
+        let vectors = parts
+            .models
+            .embed(&self.url, &model, &query, threads, &self.stop);
+        Some((model, vectors.ok()?.pop()?))
     }
 
     fn is_stopped(&self) -> bool {

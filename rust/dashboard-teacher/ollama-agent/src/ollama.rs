@@ -22,6 +22,8 @@ use tokio::runtime::{Builder, Runtime};
 const WAIT: Duration = Duration::from_secs(5);
 /// Ollama can be silent for long while it puts a downloaded model together.
 const PULL_WAIT: Duration = Duration::from_secs(600);
+/// The model may have to come from the disk first.
+const EMBED_WAIT: Duration = Duration::from_secs(600);
 /// How soon it notices that the user stopped.
 const TICK: Duration = Duration::from_millis(200);
 
@@ -222,6 +224,15 @@ pub trait LanguageModels: Send + Sync {
         stop: &Stop,
         wrote: &mut dyn FnMut(&str),
     ) -> Result<Value, OllamaError>;
+    /// A vector for each text, from a model that only does that.
+    fn embed(
+        &self,
+        url: &str,
+        model: &str,
+        texts: &[String],
+        threads: usize,
+        stop: &Stop,
+    ) -> Result<Vec<Vec<f32>>, OllamaError>;
     /// Whether the model is answering something already. The next question waits for it.
     fn is_busy(&self) -> bool;
 }
@@ -331,9 +342,49 @@ impl LanguageModels for Ollama {
         Ok(message)
     }
 
+    fn embed(
+        &self,
+        url: &str,
+        model: &str,
+        texts: &[String],
+        threads: usize,
+        stop: &Stop,
+    ) -> Result<Vec<Vec<f32>>, OllamaError> {
+        let body = json!({
+            "model": model,
+            "input": texts,
+            "truncate": true,
+            "options": {"num_thread": threads},
+        });
+        let _turn = my_turn(stop)?;
+        let mut vectors = Vec::new();
+        // The answer is one line.
+        let is_done = stream(url, "/api/embed", body, EMBED_WAIT, stop, |part| {
+            let found = part["embeddings"].as_array().into_iter().flatten();
+            vectors = found.map(vector).collect();
+            Ok(true)
+        });
+        match is_done {
+            Ok(_) if vectors.len() == texts.len() && vectors.iter().all(|one| !one.is_empty()) => {
+                Ok(vectors)
+            }
+            Ok(_) => Err(OllamaError::new(
+                "Het embeddingmodel gaf een onverwacht antwoord.",
+            )),
+            Err(problem) => Err(problem.error(EMBED_WAIT, true)),
+        }
+    }
+
     fn is_busy(&self) -> bool {
         matches!(ONE_AT_A_TIME.try_lock(), Err(TryLockError::WouldBlock))
     }
+}
+
+fn vector(value: &Value) -> Vec<f32> {
+    let parts = value.as_array().into_iter().flatten();
+    parts
+        .filter_map(|part| Some(part.as_f64()? as f32))
+        .collect()
 }
 
 /// Two answers at once do not fit in the memory of a laptop.

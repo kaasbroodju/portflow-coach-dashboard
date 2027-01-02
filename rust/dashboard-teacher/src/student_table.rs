@@ -56,6 +56,7 @@ pub enum SettingsPlace {
     Overview,
     Evaluations,
     Ai,
+    Index,
 }
 
 /// What the table asks of the page around it.

@@ -195,6 +195,16 @@ impl LanguageModels for FakeModels {
         wrote(message["content"].as_str().unwrap());
         Ok(message)
     }
+    fn embed(
+        &self,
+        _: &str,
+        _: &str,
+        texts: &[String],
+        _: usize,
+        _: &Stop,
+    ) -> Result<Vec<Vec<f32>>, OllamaError> {
+        Ok(vec![vec![1.]; texts.len()])
+    }
     fn is_busy(&self) -> bool {
         false
     }

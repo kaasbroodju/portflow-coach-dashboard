@@ -21,6 +21,7 @@ use crate::ai_settings::AiSettings;
 use crate::colour_settings::ColourSettings;
 use crate::connection_panel::TASKBAR;
 use crate::evaluation_parts::tag;
+use crate::index_settings::{IndexParts, IndexSettings};
 use crate::layout_settings::LayoutSettings;
 use crate::parts::{card, radio_line};
 use crate::student_table::{SettingsPlace, current_period};
@@ -41,6 +42,8 @@ enum Section {
     Evaluations,
     Menu,
     Ai,
+    /// The search index of the page Vragen.
+    Index,
 }
 
 /// Every section, in groups (spec 053, F5).
@@ -59,7 +62,7 @@ const GROUPS: [(&str, &[Section]); 3] = [
             Section::Menu,
         ],
     ),
-    ("AI", &[Section::Ai]),
+    ("AI", &[Section::Ai, Section::Index]),
 ];
 
 impl Section {
@@ -74,6 +77,7 @@ impl Section {
             Self::Evaluations => "Evaluaties",
             Self::Menu => "Menu",
             Self::Ai => "AI-overzicht",
+            Self::Index => "Zoeken op betekenis",
         }
     }
 }
@@ -104,6 +108,7 @@ pub struct SettingsPage {
     auto_refresh: AutoRefresh,
     uses_feedback: bool,
     ai: Entity<AiSettings>,
+    index: Entity<IndexSettings>,
     layout: Entity<LayoutSettings>,
     colours: Entity<ColourSettings>,
     open: Vec<Section>,
@@ -125,6 +130,7 @@ impl SettingsPage {
         store: Arc<dyn OverviewStore>,
         connection: Connection,
         ai: AiParts,
+        index: IndexParts,
         cx: &mut Context<Self>,
     ) -> Self {
         let period = current_period(&*store);
@@ -151,6 +157,7 @@ impl SettingsPage {
             auto_refresh: AutoRefresh::load(&*store),
             uses_feedback: uses_feedback_requests(&*store),
             ai: cx.new(|cx| AiSettings::new(ai, cx)),
+            index: cx.new(|_| IndexSettings::new(index)),
             start: field(period.start, "begindatum", cx),
             end: field(period.end, "einddatum", cx),
             is_period_saved: Period::saved(&*store).is_some(),
@@ -163,6 +170,19 @@ impl SettingsPage {
 
     pub fn ai(&self) -> &Entity<AiSettings> {
         &self.ai
+    }
+
+    /// Asks Ollama what it has.
+    pub fn check_ai(&self, cx: &mut Context<Self>) {
+        self.ai.update(cx, AiSettings::check);
+        self.index.update(cx, IndexSettings::check);
+    }
+
+    pub fn ai_changed(&self, cx: &mut Context<Self>) {
+        self.ai.update(cx, AiSettings::changed);
+        self.index.update(cx, IndexSettings::changed);
+        // The lines below the titles.
+        cx.notify();
     }
 
     /// Everything is folded, except where something has to be done (spec 053, F2, F8).
@@ -182,6 +202,7 @@ impl SettingsPage {
             SettingsPlace::Overview => Section::Overview,
             SettingsPlace::Evaluations => Section::Evaluations,
             SettingsPlace::Ai => Section::Ai,
+            SettingsPlace::Index => Section::Index,
         };
         self.open.push(section);
         self.scroll.scroll_to_top_of_item(child_of(section));
@@ -229,6 +250,7 @@ impl SettingsPage {
                 format!("Instellingen {}", SettingsItem::load(&*self.store).label()).into()
             }
             Section::Ai => self.ai.read(cx).summary(),
+            Section::Index => self.index.read(cx).summary(),
         }
     }
 
@@ -295,6 +317,7 @@ impl SettingsPage {
             }
             Section::Menu => self.menu(cx),
             Section::Ai => div().child(self.ai.clone()),
+            Section::Index => div().child(self.index.clone()),
         });
         card()
             .flex_none()

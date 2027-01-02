@@ -147,6 +147,16 @@ impl LanguageModels for FakeModels {
     ) -> Result<Value, OllamaError> {
         unreachable!("no questions about the data here")
     }
+    fn embed(
+        &self,
+        _: &str,
+        _: &str,
+        _: &[String],
+        _: usize,
+        _: &Stop,
+    ) -> Result<Vec<Vec<f32>>, OllamaError> {
+        unreachable!()
+    }
     fn is_busy(&self) -> bool {
         false
     }

@@ -13,6 +13,7 @@ mod management;
 mod overview;
 mod own_columns;
 mod requests;
+mod search_index;
 mod searching;
 mod staff;
 mod student_details;

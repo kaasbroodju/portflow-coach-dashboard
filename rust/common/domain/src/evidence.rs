@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-pub(crate) use feedback::role_of;
 pub use feedback::{Feedback, FeedbackRole, FeedbackSummary, Talk, TalkMessage};
+pub(crate) use feedback::{REQUEST, role_of};
 pub use reading::{EvidenceDetail, EvidenceFile, EvidenceTalks, FileDisplay};
 pub use timeline::{EvidenceRow, EvidenceTimeline, Mark};
 

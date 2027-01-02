@@ -9,7 +9,7 @@ use super::timeline::{Mark, Marks, is_in};
 use super::{EvidenceComment, StudentEvidence, local_day};
 use crate::{Period, Roles, TextBlock, date_text, name_key, rich_text};
 
-const REQUEST: &str = "feedback_request";
+pub(crate) const REQUEST: &str = "feedback_request";
 const REMARK: &str = "comment";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

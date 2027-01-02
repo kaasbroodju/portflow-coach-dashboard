@@ -12,8 +12,8 @@ use std::time::Instant;
 use domain::{
     AiPhase, AiStore, AiWork, EvidenceContents, LaptopLimits, LogLine, LogTopic, NameReplacements,
     Period, SavedOverview, Skill, StoreError, Turn, additions, checked_answer, default_model,
-    instruction, is_model_name, ollama_url, replace_names, save_default_model, save_ollama_url,
-    trial_question,
+    instruction, is_index_model, is_model_name, ollama_url, replace_names, save_default_model,
+    save_ollama_url, trial_question,
 };
 use jiff::Timestamp;
 use jiff::civil::DateTime;
@@ -63,7 +63,10 @@ pub struct Readiness {
     /// The default one.
     pub model: String,
     pub version: Option<String>,
+    /// The ones that can write.
     pub models: Vec<InstalledModel>,
+    /// The ones that only make vectors, for the search index.
+    pub index_models: Vec<InstalledModel>,
     pub problem: Option<String>,
 }
 
@@ -169,6 +172,7 @@ impl Agent {
             model,
             version: None,
             models: Vec::new(),
+            index_models: Vec::new(),
             problem: None,
         };
         let (url, model) = (&ready.url, &ready.model);
@@ -190,7 +194,9 @@ impl Agent {
                     Err((text, String::new()))
                 };
                 ready.version = Some(version);
-                ready.models = models;
+                (ready.index_models, ready.models) = models
+                    .into_iter()
+                    .partition(|model| is_index_model(&model.name));
                 result
             }
             Err(error) => {

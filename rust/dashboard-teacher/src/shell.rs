@@ -16,7 +16,6 @@ use ui::{FONT, Icon, Popover, icon, monospace, theme, tooltip};
 
 use crate::Dashboard;
 use crate::ai_parts::OpenAiSetup;
-use crate::ai_settings::AiSettings;
 use crate::ai_setup_page::{AiSetupPage, OpenEvaluations};
 use crate::answer_form::DeskParts;
 use crate::choice_lists_page::ChoiceListsPage;
@@ -228,8 +227,15 @@ impl Shell {
             }
         })
         .detach();
-        let settings =
-            cx.new(|cx| SettingsPage::new(store.clone(), connection.clone(), ai.clone(), cx));
+        let settings = cx.new(|cx| {
+            SettingsPage::new(
+                store.clone(),
+                connection.clone(),
+                ai.clone(),
+                questions.index.clone(),
+                cx,
+            )
+        });
         let ai_settings = settings.read(cx).ai().clone();
         cx.subscribe(&ai_settings, |this, _, _: &OpenAiSetup, cx| {
             this.open_ai_setup(cx);
@@ -404,6 +410,7 @@ impl Shell {
                 FromQuestions::Student(student) => this.open_student(*student, cx),
                 FromQuestions::Read(asked) => this.read(asked, cx),
                 FromQuestions::Setup => this.open_ai_setup(cx),
+                FromQuestions::Index => this.open_settings(SettingsPlace::Index, cx),
             },
         )
         .detach();
@@ -540,10 +547,9 @@ impl Shell {
     fn ai_changed(&mut self, cx: &mut Context<Self>) {
         match self.page {
             Page::Evaluation => self.evaluation.update(cx, EvaluationPage::ai_changed),
-            Page::Settings => {
-                let settings = self.settings.read(cx).ai().clone();
-                settings.update(cx, AiSettings::changed);
-            }
+            Page::Settings => self
+                .settings
+                .update(cx, |settings, cx| settings.ai_changed(cx)),
             Page::AiSetup => self.ai_setup.update(cx, AiSetupPage::changed),
             Page::Questions => self.questions.update(cx, QuestionsPage::changed),
             _ => {}
@@ -619,8 +625,8 @@ impl Shell {
             Page::Evaluation | Page::Feedback | Page::FeedbackRequest => {}
             Page::Settings => {
                 self.settings.update(cx, SettingsPage::open);
-                let settings = self.settings.read(cx).ai().clone();
-                settings.update(cx, AiSettings::check);
+                self.settings
+                    .update(cx, |settings, cx| settings.check_ai(cx));
             }
             Page::AiSetup => self.ai_setup.update(cx, AiSetupPage::open),
         }

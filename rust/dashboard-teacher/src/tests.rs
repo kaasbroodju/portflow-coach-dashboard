@@ -1,6 +1,7 @@
 //! Uses the window as people do, with a real database but no real browser or Portflow.
 
 mod ai;
+mod indexing;
 mod layout;
 mod questions;
 

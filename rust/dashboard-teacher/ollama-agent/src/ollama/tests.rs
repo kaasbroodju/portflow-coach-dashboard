@@ -332,3 +332,26 @@ fn a_second_question_waits_and_can_be_stopped() {
     assert_eq!(second, Err(OllamaError::stopped()));
     assert_eq!(first.join().unwrap(), Ok("ja".into()));
 }
+
+#[test]
+fn a_vector_for_each_text() {
+    let answer = json!({"embeddings": [[1, 0.5], [0, 2]]});
+    let (url, asked) = server(200, vec![(0, answer)]);
+    let texts = ["een".to_string(), "twee".to_string()];
+    let vectors = Ollama.embed(&url, "bge-m3", &texts, 3, &Stop::default());
+    assert_eq!(vectors.unwrap(), [[1., 0.5], [0., 2.]]);
+    let (line, body) = asked.recv().unwrap();
+    assert_eq!(line, "POST /api/embed");
+    let options = json!({"num_thread": 3});
+    let expected = json!({"model": "bge-m3", "input": texts, "truncate": true, "options": options});
+    assert_eq!(body, expected);
+}
+
+#[test]
+fn a_vector_too_few_is_an_error() {
+    let (url, _asked) = server(200, vec![(0, json!({"embeddings": [[1]]}))]);
+    let texts = ["een".to_string(), "twee".to_string()];
+    let problem = Ollama.embed(&url, "m", &texts, 1, &Stop::default());
+    let problem = problem.unwrap_err().message;
+    assert_eq!(problem, "Het embeddingmodel gaf een onverwacht antwoord.");
+}

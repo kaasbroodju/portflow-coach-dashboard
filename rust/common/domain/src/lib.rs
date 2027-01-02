@@ -26,6 +26,7 @@ mod progress;
 mod requests;
 mod review;
 mod rich_text;
+mod search_index;
 mod searching;
 mod skills;
 mod staff;
@@ -121,6 +122,11 @@ pub use review::{
     PortflowReviews, ReviewError, SendSummary, SummaryRow, to_html,
 };
 pub use rich_text::{Span, TextBlock, has_text, mentions, plain_text, rich_text};
+pub use search_index::{
+    INDEX_MODEL, INDEX_MODELS, IndexCounts, IndexModel, IndexSource, IndexStore, IndexedStudent,
+    Piece, ReadEvidence, Source, index_model, index_updated, is_index_model, joined_order,
+    save_index_model, save_index_updated,
+};
 pub use searching::{
     SearchStore, SearchedComment, SearchedDraft, SearchedEvaluation, SearchedEvidence,
     SearchedNote, references, stem,

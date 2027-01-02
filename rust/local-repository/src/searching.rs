@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use domain::{
     GeneralComment, Overview, OverviewStore, Period, SearchStore, SearchedComment, SearchedDraft,
-    SearchedEvaluation, SearchedEvidence, SearchedNote, Settings, Skill, StoreError,
+    SearchedEvaluation, SearchedEvidence, SearchedNote, Settings, Skill, Source, StoreError,
     WrittenEvaluation,
 };
 use jiff::civil::Date;
@@ -20,6 +20,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, Row};
 use crate::Database;
 use crate::database::all;
 use crate::overview::evaluation;
+use crate::search_index::{has_vectors, ranked};
 
 const BLOCKED: [&str; 3] = ["settings", "meetings", "attendance"];
 
@@ -240,5 +241,18 @@ impl SearchStore for SearchDatabase {
             },
         )?;
         Ok(found)
+    }
+
+    fn has_vectors(&self, model: &str) -> Result<bool, StoreError> {
+        Ok(has_vectors(&self.guarded(), model)?)
+    }
+
+    fn ranked(
+        &self,
+        query: &str,
+        vector: Option<(&str, &[f32])>,
+        sources: &[Source],
+    ) -> Result<Vec<String>, StoreError> {
+        Ok(ranked(&self.guarded(), query, vector, sources)?)
     }
 }

@@ -114,8 +114,11 @@ pub trait Helper {
     fn judge(&self, criterion: &str, text: &str) -> Result<Judgment, OllamaError>;
     /// The text of a piece of evidence in Portflow.
     fn evidence_text(&self, student: i64, evidence: i64) -> Option<String>;
-    /// How many of these texts to read one by one: reading many takes long.
-    fn how_many(&self, texts: usize) -> Result<usize, OllamaError>;
+    /// How many of these texts to read one by one: reading many takes long. `best_first` is false
+    /// when nothing is known about their order.
+    fn how_many(&self, texts: usize, best_first: bool) -> Result<usize, OllamaError>;
+    /// The model and the vector of a query, when there is something to compare it with (F12).
+    fn query_vector(&self, query: &str) -> Option<(String, Vec<f32>)>;
     fn is_stopped(&self) -> bool;
     fn looks_up(&self, function: &str);
     fn looked_up(&self, step: SearchStep);

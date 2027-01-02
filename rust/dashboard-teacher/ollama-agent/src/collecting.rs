@@ -30,7 +30,16 @@ pub fn evidence_text(
     student: i64,
     evidence: i64,
 ) -> Option<String> {
-    let detail = contents.detail(student, evidence).ok()?;
+    read_evidence(contents, student, evidence).ok()?
+}
+
+/// The same, with an error when it cannot be opened now.
+pub fn read_evidence(
+    contents: &dyn EvidenceContents,
+    student: i64,
+    evidence: i64,
+) -> Result<Option<String>, String> {
+    let detail = contents.detail(student, evidence)?;
     let collecting = Collecting {
         contents,
         student,
@@ -46,7 +55,7 @@ pub fn evidence_text(
         .chain(files)
         .filter(|part| !part.trim().is_empty())
         .collect();
-    (!parts.is_empty()).then(|| parts.join("\n\n"))
+    Ok((!parts.is_empty()).then(|| parts.join("\n\n")))
 }
 
 impl Collecting<'_> {

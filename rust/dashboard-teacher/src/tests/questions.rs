@@ -234,7 +234,7 @@ fn asks_first_with_many_texts(cx: &mut TestAppContext) {
     click(cx, "Vragen");
     ask(cx, "FO?");
     until(cx, "waarschuwing");
-    click(cx, "alleen de nieuwste");
+    click(cx, "minder lezen");
     until(cx, "antwoord");
     assert!(is_there(cx, "kaart 20") && !is_there(cx, "kaart 21"));
     assert!(database.setting("ai_ask_seconds_per_text").is_some());

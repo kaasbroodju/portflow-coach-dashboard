@@ -57,7 +57,7 @@ pub fn cut(text: &str) -> String {
 
 /// The result as JSON of at most so many letters: the last items are left out first.
 pub fn short_enough(mut result: Value, most: usize) -> String {
-    const LISTS: [&str; 3] = ["mogelijk", "resultaten", "voldoet"];
+    const LISTS: [&str; 4] = ["verwant", "mogelijk", "resultaten", "voldoet"];
     let mut dropped = 0;
     loop {
         let text = result.to_string();

@@ -7,8 +7,8 @@ mod texts;
 use std::collections::{HashMap, HashSet};
 
 use domain::{
-    Kind, Overview, Period, SearchStore, SearchedEvaluation, Skill, Squad, StoreError, StudentRow,
-    level_text, mentions, name_key, plain_text, rich_text,
+    Kind, Overview, Period, SearchStore, SearchedEvaluation, Skill, Source, Squad, StoreError,
+    StudentRow, level_text, mentions, name_key, plain_text, rich_text,
 };
 use jiff::civil::Date;
 use serde_json::{Map, Value, json};
@@ -20,6 +20,8 @@ use texts::{cut, excerpt, first_letters, one_line};
 
 /// So many results in one answer; the total is always there.
 const PAGE: usize = 15;
+/// So many results that are alike, next to those with the words in them.
+const RELATED: usize = 5;
 const MOST_STUDENTS: usize = 60;
 /// With more texts to read one by one, the user is asked first (F7).
 pub const MANY_TEXTS: usize = 20;
@@ -343,6 +345,55 @@ impl<'a> Tools<'a> {
         result
     }
 
+    /// The place of every text in the index for this query, the best first (F13).
+    fn order(
+        &self,
+        query: &str,
+        vector: Option<&(String, Vec<f32>)>,
+        sources: &[Source],
+    ) -> Result<HashMap<String, usize>, Refused> {
+        let vector = vector.map(|(model, vector)| (&**model, &**vector));
+        let ranked = self.store.ranked(query, vector, sources)?;
+        Ok(ranked.into_iter().zip(0..).collect())
+    }
+
+    /// With few results that have the words in them: also the nearest others, marked as such.
+    fn add_related(
+        &mut self,
+        result: &mut Map<String, Value>,
+        values: &Values,
+        others: Vec<Value>,
+        sources: &[Source],
+    ) -> Result<(), Refused> {
+        let query = values.text("zoekwoorden").unwrap_or_default();
+        let total = result["totaal"].as_u64().unwrap_or_default();
+        let is_first_page = values.number("bladzijde").is_none_or(|page| page <= 1);
+        if query.is_empty() || total >= RELATED as u64 || !is_first_page {
+            return Ok(());
+        }
+        // Without vectors there is nothing that has other words.
+        let Some(vector) = self.helper.query_vector(query) else {
+            return Ok(());
+        };
+        let order = self.order(query, Some(&vector), sources)?;
+        let place = |row: &Value| order.get(row["nummer"].as_str()?).copied();
+        let mut related: Vec<(usize, Value)> = others
+            .into_iter()
+            .filter_map(|row| Some((place(&row)?, row)))
+            .collect();
+        related.sort_by_key(|(place, _)| *place);
+        let related = related.into_iter().take(RELATED).map(|(_, row)| row);
+        let related: Vec<Value> = related.collect();
+        if !related.is_empty() {
+            self.remember_rows(&related);
+            result.insert("verwant".into(), related.into());
+            let hint = "De zoekwoorden staan niet letterlijk in de teksten onder 'verwant'; die \
+                        lijken er qua betekenis op. Controleer of ze echt passen.";
+            result.insert("let_op".into(), hint.into());
+        }
+        Ok(())
+    }
+
     /// The newest first, with their whole texts.
     fn items(&self, values: &Values) -> Result<Vec<Item>, Refused> {
         let waits = values.text("status") == Some("wacht op mij");
@@ -396,7 +447,7 @@ impl<'a> Tools<'a> {
     fn evaluations(&mut self, values: &Values) -> Found {
         let words = values.words();
         let items = self.items(values)?;
-        let fits = items.iter().filter(|item| {
+        let (fits, others): (Vec<&Item>, Vec<&Item>) = items.iter().partition(|item| {
             let given = item.given.iter().map(|given| &*given.text);
             let texts: Vec<&str> = [&*item.text, &item.title]
                 .into_iter()
@@ -404,8 +455,13 @@ impl<'a> Tools<'a> {
                 .collect();
             has_words(&texts.join(" "), &words)
         });
-        let rows: Vec<Value> = fits.map(|item| self.short(item, &words)).collect();
-        Ok(self.listed(&rows, values.number("bladzijde")).into())
+        let rows = fits.iter().map(|item| self.short(item, &words));
+        let rows: Vec<Value> = rows.collect();
+        let others = others.iter().map(|item| self.short(item, &[])).collect();
+        let mut result = self.listed(&rows, values.number("bladzijde"));
+        let sources = [Source::SelfEvaluation, Source::Assessment];
+        self.add_related(&mut result, values, others, &sources)?;
+        Ok(result.into())
     }
 
     /// Every text apart (F7). A quote that is not in the text makes a "yes" a "maybe".
@@ -413,10 +469,15 @@ impl<'a> Tools<'a> {
         let criterion = values.text("criterium").unwrap_or_default();
         let items = self.items(values)?;
         let total = items.len();
-        let texts: Vec<&Item> = items.iter().filter(|item| !item.text.is_empty()).collect();
+        let mut texts: Vec<&Item> = items.iter().filter(|item| !item.text.is_empty()).collect();
+        let vector = self.helper.query_vector(criterion);
+        let order = self.order(criterion, vector.as_ref(), &[Source::SelfEvaluation])?;
+        // The others still get their turn: the index only knows an order.
+        texts.sort_by_key(|item| order.get(&item.number).copied().unwrap_or(usize::MAX));
+        let best_first = !order.is_empty();
         let all = texts.len();
         let chosen = if all > MANY_TEXTS {
-            self.helper.how_many(all)?.min(all)
+            self.helper.how_many(all, best_first)?.min(all)
         } else {
             all
         };
@@ -463,8 +524,12 @@ impl<'a> Tools<'a> {
         if read < chosen {
             result["let_op"] = format!("Gestopt na {read} van {chosen}.").into();
         } else if chosen < all {
-            let best =
-                format!("Alleen de {read} beste kandidaten van de {all} teksten zijn gelezen.");
+            let which = if best_first {
+                "beste kandidaten"
+            } else {
+                "nieuwste"
+            };
+            let best = format!("Alleen de {read} {which} van de {all} teksten zijn gelezen.");
             result["let_op"] = best.into();
         }
         Ok(result)
@@ -526,14 +591,13 @@ impl<'a> Tools<'a> {
     fn feedback(&mut self, values: &Values) -> Found {
         let students = self.wanted(values.text("student"))?;
         let (by, words) = (self.person(values.text("schrijver"))?, values.words());
-        let mut rows = Vec::new();
+        let (mut rows, mut others) = (Vec::new(), Vec::new());
         for comment in self.store.comments()? {
             let text = plain(&comment.text);
             let day = first_letters(&comment.date, 10);
             if !is_wanted(&students, comment.student)
                 || !by(&comment.author)
                 || values.is_outside(day)
-                || !has_words(&text, &words)
             {
                 continue;
             }
@@ -548,9 +612,14 @@ impl<'a> Tools<'a> {
             if let Some(question) = comment.question.filter(|question| !question.is_empty()) {
                 row["reactie_op"] = excerpt(&plain(&question), &[]).into();
             }
-            rows.push(row);
+            if has_words(&text, &words) {
+                rows.push(row);
+            } else {
+                others.push(row);
+            }
         }
         let mut result = self.listed(&rows, values.number("bladzijde"));
+        self.add_related(&mut result, values, others, &[Source::Feedback])?;
         if rows.is_empty() {
             add_hint(
                 &mut result,
@@ -615,20 +684,22 @@ impl<'a> Tools<'a> {
         let found = self.store.evidence()?.into_iter().filter(|found| {
             is_wanted(&students, found.student)
                 && skill.is_none_or(|skill| found.skills.split(',').any(|code| code == skill))
-                && has_words(&format!("{} {}", found.name, found.collections), &words)
         });
-        let rows = found.map(|found| {
-            json!({
+        let (mut rows, mut others) = (Vec::new(), Vec::new());
+        for found in found {
+            let fits = has_words(&format!("{} {}", found.name, found.collections), &words);
+            let row = json!({
                 "nummer": format!("B{}-{}", found.student, found.id),
                 "student": found.student_name,
                 "naam": found.name,
                 "soort": found.kind,
                 "vaardigheden": found.skills,
                 "toegevoegd": first_letters(&found.date, 10),
-            })
-        });
-        let rows: Vec<Value> = rows.collect();
+            });
+            if fits { &mut rows } else { &mut others }.push(row);
+        }
         let mut result = self.listed(&rows, values.number("bladzijde"));
+        self.add_related(&mut result, values, others, &[Source::Evidence])?;
         // The evidence of a student is only known after their page was opened once (F6).
         let known = self.store.with_evidence()?;
         let all = self.students.iter().map(|row| row.id);

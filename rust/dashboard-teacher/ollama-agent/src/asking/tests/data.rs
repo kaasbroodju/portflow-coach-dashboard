@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use domain::{
     Evaluation, GeneralComment, Kind, LEF, Overview, Period, Person, Rules, SearchStore,
     SearchedComment, SearchedDraft, SearchedEvaluation, SearchedEvidence, SearchedNote, Skill,
-    Squad, StoreError, Student, StudentRow, WrittenEvaluation,
+    Source, Squad, StoreError, Student, StudentRow, WrittenEvaluation,
 };
 use jiff::civil::{Date, date};
 
@@ -185,6 +185,8 @@ const COMMENTS: [Comment; 4] = [
 
 pub struct FakeStore {
     pub uses_notes: bool,
+    /// What the index knows, the best first.
+    pub order: Vec<&'static str>,
     evaluations: Vec<SearchedEvaluation>,
     notes: Vec<SearchedNote>,
 }
@@ -255,6 +257,7 @@ impl FakeStore {
         });
         Self {
             uses_notes: true,
+            order: Vec::new(),
             evaluations,
             notes: vec![
                 note(
@@ -410,6 +413,17 @@ impl SearchStore for FakeStore {
     }
     fn with_evidence(&self) -> Result<HashSet<i64>, StoreError> {
         Ok(HashSet::from([1, 2, 3]))
+    }
+    fn has_vectors(&self, _: &str) -> Result<bool, StoreError> {
+        Ok(!self.order.is_empty())
+    }
+    fn ranked(
+        &self,
+        _: &str,
+        _: Option<(&str, &[f32])>,
+        _: &[Source],
+    ) -> Result<Vec<String>, StoreError> {
+        Ok(self.order.iter().map(|number| (*number).into()).collect())
     }
     fn drafts(&self) -> Result<Vec<SearchedDraft>, StoreError> {
         Ok(vec![SearchedDraft {

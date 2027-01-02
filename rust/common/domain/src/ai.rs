@@ -128,6 +128,8 @@ pub enum LogTopic {
     Question,
     /// A question about the data (spec 088).
     Asking,
+    /// The search index.
+    Index,
     Settings,
 }
 
@@ -140,6 +142,7 @@ impl LogTopic {
             Self::Overview => "Overzicht",
             Self::Question => "Vervolgvraag",
             Self::Asking => "Vragen",
+            Self::Index => "Zoekindex",
             Self::Settings => "Instellingen",
         }
     }

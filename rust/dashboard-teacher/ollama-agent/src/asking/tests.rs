@@ -4,6 +4,7 @@
 pub(super) mod data;
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use domain::LEF;
 use serde_json::{Value, json};
@@ -20,6 +21,7 @@ struct FakeHelper {
     turns: RefCell<Vec<(Vec<Value>, usize)>>,
     judge: Box<Judge>,
     evidence: Option<&'static str>,
+    has_vectors: bool,
     most_texts: usize,
     stops_after: Option<usize>,
     read: Cell<usize>,
@@ -33,6 +35,7 @@ impl Default for FakeHelper {
             turns: RefCell::default(),
             judge: Box::new(|_, _| judgment(Verdict::No, "")),
             evidence: None,
+            has_vectors: false,
             most_texts: usize::MAX,
             stops_after: None,
             read: Cell::new(0),
@@ -62,7 +65,10 @@ impl Helper for FakeHelper {
         let text = self.evidence?;
         Some(format!("{text} {student}-{evidence}"))
     }
-    fn how_many(&self, texts: usize) -> Result<usize, OllamaError> {
+    fn query_vector(&self, _: &str) -> Option<(String, Vec<f32>)> {
+        self.has_vectors.then(|| ("m".into(), vec![1.]))
+    }
+    fn how_many(&self, texts: usize, _: bool) -> Result<usize, OllamaError> {
         Ok(texts.min(self.most_texts))
     }
     fn is_stopped(&self) -> bool {
@@ -349,17 +355,20 @@ fn stopping_keeps_what_was_read() {
 fn the_user_chooses_when_there_are_many_texts() {
     let mut store = FakeStore::new();
     store.add_evaluations(25);
-    let read = |most_texts| {
+    let read = |store: &FakeStore, most_texts| {
         let helper = FakeHelper {
             most_texts,
             ..FakeHelper::default()
         };
         let values = json!({"criterium": "x", "vaardigheid": "FO"});
-        call_with(&store, &helper, "beoordeel_teksten", &values)
+        call_with(store, &helper, "beoordeel_teksten", &values)
     };
-    assert_eq!(read(usize::MAX)["gelezen"], 25);
-    let best = read(MANY_TEXTS);
+    assert_eq!(read(&store, usize::MAX)["gelezen"], 25);
+    let best = read(&store, MANY_TEXTS);
     assert_eq!(best["gelezen"], 20);
+    contains(&best, "let_op", "20 nieuwste van de 25");
+    store.order = vec!["E101-RE"];
+    let best = read(&store, MANY_TEXTS);
     contains(&best, "let_op", "20 beste kandidaten van de 25");
 }
 
@@ -575,4 +584,52 @@ fn the_answer_about_one_text() {
     assert_eq!(yes, Ok(judgment(Verdict::Yes, "Mijn")));
     assert_eq!(read("{}"), Ok(judgment(Verdict::No, "")));
     assert!(read("geen json").is_err());
+}
+
+#[test]
+fn the_best_are_read_first_and_none_is_skipped() {
+    let mut store = FakeStore::new();
+    store.order = vec!["E103-RE", "E102-RE"];
+    let read = Rc::new(RefCell::new(Vec::new()));
+    let reading = read.clone();
+    let judge = move |_: &str, text: &str| {
+        reading.borrow_mut().push(text.to_string());
+        Judgment {
+            verdict: Verdict::No,
+            quote: String::new(),
+        }
+    };
+    let helper = FakeHelper {
+        judge: Box::new(judge),
+        ..FakeHelper::default()
+    };
+    let values = json!({"criterium": "STARR-methode", "vaardigheid": "RE"});
+    let result = call_with(&store, &helper, "beoordeel_teksten", &values);
+    assert_eq!(result["gelezen"], result["totaal"]);
+    assert!(read.borrow()[0].contains("STARR"));
+}
+
+#[test]
+fn related_results_are_marked_and_keep_to_the_filters() {
+    let mut store = FakeStore::new();
+    store.order = vec!["F303", "F302", "E101-RE"];
+    let helper = FakeHelper {
+        has_vectors: true,
+        ..FakeHelper::default()
+    };
+    let values = json!({"zoekwoorden": "foute gegevens", "schrijver": "ik"});
+    let result = call_with(&store, &helper, "zoek_feedback", &values);
+    assert_eq!(result["totaal"], 0);
+    // F303 is of a colleague.
+    assert_eq!(numbers_in(&result, "verwant"), ["F302"]);
+    contains(&result, "let_op", "niet letterlijk");
+}
+
+#[test]
+fn without_vectors_there_are_no_related_results() {
+    let mut store = FakeStore::new();
+    store.order = vec!["F302"];
+    let values = json!({"zoekwoorden": "bestaat niet"});
+    let result = call_with(&store, &FakeHelper::default(), "zoek_feedback", &values);
+    assert!(result.get("verwant").is_none());
 }

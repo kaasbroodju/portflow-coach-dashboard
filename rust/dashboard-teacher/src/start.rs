@@ -14,14 +14,16 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use local_repository::{Database, FileFolder};
 use login::{Connection, InstalledBrowsers, LoginBrowser, Parts, Work};
-use ollama_agent::{Agent, Asker, AskerParts, LanguageModels, Ollama};
+use ollama_agent::{Agent, Asker, AskerParts, Indexer, IndexerParts, LanguageModels, Ollama};
 use remote_repository::Portflow;
 use sync::{EvidenceReader, FeedbackDesk, Fetcher};
 use ui::open_main_window;
 
 use crate::ai_parts::AiParts;
+use crate::index_settings::IndexParts;
 use crate::questions_page::QuestionParts;
 use crate::shell::{self, Shell};
+use crate::student_table::current_period;
 
 const DATABASE: &str = "dashboard.sqlite3";
 /// The files of students that were opened.
@@ -152,6 +154,21 @@ impl Dashboard {
             spawn: Box::new(spawn.clone()),
             on_change: Box::new(on_ai_change.clone()),
         })?;
+        let (fetching, periods, session) = (reader.clone(), store.clone(), connection.clone());
+        let indexer = Indexer::new(IndexerParts {
+            store: store.clone(),
+            log: store.clone(),
+            fetch_evidence: Box::new(move |student| {
+                fetching.fetch(student, current_period(&*periods))
+            }),
+            is_connected: Box::new(move || session.token().is_some()),
+            contents: Arc::new(reader.clone()),
+            models: models.clone(),
+            skills: &LEF,
+            cores: ollama_agent::cores(),
+            spawn: Box::new(spawn.clone()),
+            on_change: Box::new(on_ai_change.clone()),
+        });
         let agent = Agent::new(ollama_agent::Parts {
             store: store.clone(),
             contents: Arc::new(reader.clone()),
@@ -171,6 +188,11 @@ impl Dashboard {
             asker: Arc::new(asker),
             agent: ai.agent.clone(),
             store: window.clone(),
+            index: IndexParts {
+                indexer: Arc::new(indexer),
+                agent: ai.agent.clone(),
+                store: window.clone(),
+            },
         };
         let first = fetcher.clone();
         connection.after_connect(move || {

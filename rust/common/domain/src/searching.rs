@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use jiff::civil::Date;
 
-use crate::{GeneralComment, Overview, Period, Skill, StoreError, WrittenEvaluation};
+use crate::{GeneralComment, Overview, Period, Skill, Source, StoreError, WrittenEvaluation};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SearchedEvaluation {
@@ -88,6 +88,16 @@ pub trait SearchStore: Send + Sync {
     /// The students whose evidence was ever fetched.
     fn with_evidence(&self) -> Result<HashSet<i64>, StoreError>;
     fn drafts(&self) -> Result<Vec<SearchedDraft>, StoreError>;
+    /// Whether the index has vectors of this model.
+    fn has_vectors(&self, model: &str) -> Result<bool, StoreError>;
+    /// The numbers of the texts in the index, the best first (F13). `vector` is the one of the
+    /// query, with its model; without it only the words count.
+    fn ranked(
+        &self,
+        query: &str,
+        vector: Option<(&str, &[f32])>,
+        sources: &[Source],
+    ) -> Result<Vec<String>, StoreError>;
 }
 
 /// Without its ending, so that "testen" also finds "test".

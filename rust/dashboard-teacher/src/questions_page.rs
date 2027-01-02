@@ -24,6 +24,7 @@ use ui::{
 
 use crate::ai_parts::{fold, progress_bar};
 use crate::evaluation_parts::{SIDE, today};
+use crate::index_settings::{IndexParts, indexing_text};
 use crate::parts::{
     Loading, READING_WIDTH, card, confirmation, muted, problem_line, subheading, text_link,
 };
@@ -49,6 +50,7 @@ pub struct QuestionParts {
     pub agent: Arc<Agent>,
     /// For the window: it can hide the names of students.
     pub store: Arc<Database>,
+    pub index: IndexParts,
 }
 
 /// What a click on the page opens.
@@ -57,6 +59,8 @@ pub enum FromQuestions {
     Student(i64),
     Read(Read),
     Setup,
+    /// Where the search index is made.
+    Index,
 }
 
 #[derive(Default)]
@@ -453,9 +457,10 @@ impl QuestionsPage {
         match live {
             Some(Asking {
                 confirm: Some(texts),
+                best_first,
                 pace,
                 ..
-            }) => parts.push(warning(*texts, *pace, cx).into_any_element()),
+            }) => parts.push(warning(*texts, *best_first, *pace, cx).into_any_element()),
             Some(live) => parts.push(self.busy(live, cx).into_any_element()),
             None if question.state == QuestionState::Failed => {
                 let problem = question.problem.clone();
@@ -617,6 +622,33 @@ impl QuestionsPage {
             .children(setup)
     }
 
+    /// F16: whether it can search on meaning, with the place to change that.
+    fn index_line(&self, cx: &Context<Self>) -> Option<Div> {
+        let is_ready = self.ready.as_ref().is_some_and(|ready| ready.has_model());
+        if !is_ready {
+            return None;
+        }
+        let state = self.parts.index.indexer.state();
+        let text = if state.is_running {
+            indexing_text(&state)
+        } else {
+            match self.parts.index.updated() {
+                Some(at) => format!("Zoeken op betekenis: bijgewerkt op {at}."),
+                None => {
+                    "Zoeken op betekenis staat nog niet klaar; zoeken op woorden werkt wel.".into()
+                }
+            }
+        };
+        let link = text_link("Instellen")
+            .underline()
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(FromQuestions::Index)));
+        let line = div().flex().gap(px(8.));
+        Some(
+            line.child(muted(text).text_size(px(13.)))
+                .child(link.text_size(px(13.))),
+        )
+    }
+
     fn composer(&self, is_busy: bool, cx: &Context<Self>) -> Div {
         // Asking while another question runs says what to do.
         let emphasis = if is_busy {
@@ -647,6 +679,7 @@ impl QuestionsPage {
                     .child(send),
             )
             .child(self.model_line(cx))
+            .children(self.index_line(cx))
     }
 }
 
@@ -685,7 +718,7 @@ fn step(step: &domain::SearchStep) -> Div {
 }
 
 /// F7: before many texts are read.
-fn warning(texts: usize, pace: f64, cx: &Context<QuestionsPage>) -> Div {
+fn warning(texts: usize, best_first: bool, pace: f64, cx: &Context<QuestionsPage>) -> Div {
     let time = |texts: usize| estimate(texts as f64 * pace);
     let about = format!(
         "Het model leest {texts} zelfevaluaties één voor één. Dat duurt op deze laptop naar \
@@ -700,8 +733,13 @@ fn warning(texts: usize, pace: f64, cx: &Context<QuestionsPage>) -> Div {
         )
     };
     let all = button(format!("Alle {texts} lezen"), Emphasis::Primary);
-    let best = format!("Alleen de {MANY_TEXTS} nieuwste ({})", time(MANY_TEXTS));
-    let best = button(best, Emphasis::Plain).debug_selector(|| "alleen de nieuwste".into());
+    let which = if best_first {
+        "beste kandidaten"
+    } else {
+        "nieuwste"
+    };
+    let best = format!("Alleen de {MANY_TEXTS} {which} ({})", time(MANY_TEXTS));
+    let best = button(best, Emphasis::Plain).debug_selector(|| "minder lezen".into());
     let cancel = button("Annuleren", Emphasis::Plain);
     let buttons = div()
         .flex()

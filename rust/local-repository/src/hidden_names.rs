@@ -60,8 +60,10 @@ impl Hiding {
 
 /// The views are temporary: they are only in this connection, and go before the tables.
 fn hide_in_tables(db: &Connection) -> rusqlite::Result<()> {
+    // The window shows nothing of the search index.
     let tables = "SELECT name FROM main.sqlite_master
-                  WHERE type = 'table' AND name NOT LIKE 'sqlite%' AND name != 'settings'";
+                  WHERE type = 'table' AND name NOT LIKE 'sqlite%' AND name NOT LIKE 'index%'
+                      AND name != 'settings'";
     for table in all(db, tables, |row| row.get::<_, String>(0))? {
         let columns = format!("SELECT name, type FROM pragma_table_info('{table}')");
         let columns = all(db, &columns, |row| {

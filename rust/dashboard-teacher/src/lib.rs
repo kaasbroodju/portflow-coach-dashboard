@@ -19,6 +19,7 @@ mod evidence_timeline;
 mod evidence_view;
 mod feedback_page;
 mod feedback_request_page;
+mod index_settings;
 mod layout_settings;
 mod level_colours;
 mod management_page;
