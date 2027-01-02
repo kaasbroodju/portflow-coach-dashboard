@@ -8,6 +8,7 @@ import threading
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 from dashboard import create_app, db, events, auto_refresh
 from dashboard.overview import auto_refresh_students
@@ -46,7 +47,7 @@ class AppTestCase(unittest.TestCase):
 class TestMessages(AppTestCase):
     def test_snapshot_has_every_kind(self):   # F2, F3, F6
         found = self.changes({})
-        self.assertEqual(set(found), {"portflow", "update", "release", "pull", "export"})
+        self.assertEqual(set(found), {"portflow", "update", "release", "pull", "export", "index", "themes", "ahead"})
         portflow = found["portflow"]
         self.assertIn('id="portflow-status"', portflow["status_html"])
         self.assertIn("refresh_html", portflow)
@@ -65,7 +66,7 @@ class TestMessages(AppTestCase):
 
     def test_a_new_connection_gets_everything_again(self):   # F6
         self.changes({})
-        self.assertEqual(len(self.changes({})), 5)
+        self.assertEqual(len(self.changes({})), 8)
 
     def test_advice_card_of_a_job(self):   # F3
         jobs = self.app.extensions["ai_jobs"]
@@ -96,11 +97,11 @@ class TestStream(AppTestCase):
             chunks = iter(response.response)
             self.assertEqual(next(chunks), b"retry: 2000\n\n")
             keys = set()
-            for _ in range(5):
+            for _ in range(8):
                 chunk = next(chunks).decode()
                 self.assertTrue(chunk.startswith("data: ") and chunk.endswith("\n\n"))
                 keys.add(json.loads(chunk[6:])["key"])
-            self.assertEqual(keys, {"portflow", "update", "release", "pull", "export"})
+            self.assertEqual(keys, {"portflow", "update", "release", "pull", "export", "index", "themes", "ahead"})
         finally:
             response.close()
 
@@ -112,6 +113,24 @@ class TestStream(AppTestCase):
         before = bus.version
         self.client.get("/")
         self.assertEqual(bus.version, before)   # a page view changes nothing
+
+    def test_a_task_that_ends_while_looking_is_seen_soon(self):   # F2
+        running, waits = [True], []
+
+        def look(sent):
+            running[0] = False   # ends just after its state was read
+            return []
+
+        def wait(seen, timeout):
+            waits.append(timeout)
+            return seen
+        with mock.patch.object(events, "_active", lambda: running[0]), mock.patch.object(events, "changes", look), \
+                mock.patch.object(self.app.extensions["events"], "wait", wait):
+            response = self.client.get("/events", buffered=False)
+            for _ in range(3):   # retry and two heartbeats
+                next(response.response)
+            response.close()
+        self.assertEqual(waits, [events.ACTIVE_SECONDS, events.IDLE_SECONDS])
 
     def test_wait_returns_when_notified(self):
         bus = events.Bus()

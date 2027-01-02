@@ -64,6 +64,19 @@
   </div>
   </details>
 
+  {# Spec 083, F16: the search index of Vragen #}
+  <details class="subsetting" id="ai-zoeken"{% if index.job.running or index.job.error or index_open %} open{% endif %}>
+  <summary><span class="sub-chevron" aria-hidden="true">›</span><h3>Zoeken op betekenis</h3></summary>
+  <div class="subsetting-body" data-index-status="{{ url_for('ai.index_status') }}">{% include "_ai_index.html" %}</div>
+  </details>
+
+  {# Spec 084 and 085 #}
+  <details class="subsetting" id="ai-vooruit"{% if ahead.running or ahead_open %} open{% endif %}>
+  <summary><span class="sub-chevron" aria-hidden="true">›</span><h3>Vooruit werken</h3></summary>
+  <div class="subsetting-body">{% include "_ahead.html" %}</div>
+  </details>
+  <p class="ai-themes-link"><a href="{{ url_for('pages.themes_page') }}">Thema's</a> <span class="muted">· waar je bij een vaardigheid altijd naar kijkt; de AI wijst aan waar het ontbreekt</span></p>
+
   {# F29-F32: how much of the laptop the local model may use #}
   <details class="subsetting" id="ai-laptop"{% if ai_laptop_saved %} open{% endif %}>
   <summary><span class="sub-chevron" aria-hidden="true">›</span><h3>De laptop ontlasten</h3></summary>

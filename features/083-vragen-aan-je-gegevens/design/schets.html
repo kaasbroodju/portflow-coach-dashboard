@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Schets spec 083 · Vragen</title>
+<!-- Schets, geen code van de app. Alle namen en teksten zijn verzonnen. Gebruikt de echte stijl van het dashboard. -->
+<link rel="stylesheet" href="../../../dashboard/static/app.css">
+<style>
+  .sketch-bar { display: flex; align-items: center; gap: 8px; padding: 8px 20px; background: #1d2723; color: #dfe7e3; font-size: 13px; }
+  .sketch-bar button { padding: 4px 12px; border: 1px solid #5b6b64; border-radius: 14px; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .sketch-bar button[aria-pressed="true"] { background: #a7cbb1; color: #1d2723; border-color: #a7cbb1; }
+  .ask-page { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 24px; padding: 24px 32px 0; height: calc(100vh - 42px - 85px); }
+  .ask-topbar { display: flex; align-items: center; height: 85px; padding: 0 32px; background: #fff; border-bottom: 1px solid var(--border); }
+  .ask-topbar h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  .talks { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; }
+  .talks h2 { margin: 6px 0 4px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+  .talk { display: flex; align-items: flex-start; gap: 6px; padding: 8px 10px; border-radius: 8px; font-size: 14px; line-height: 1.35; }
+  .talk:hover { background: #eceeea; }
+  .talk.is-on { background: #fff; box-shadow: inset 3px 0 0 var(--primary), 0 0 0 1px var(--border); font-weight: 600; }
+  .talk small { display: block; margin-top: 2px; font-weight: 400; font-size: 12px; color: var(--text-muted); }
+  .talk button { margin-left: auto; border: 0; background: none; color: var(--text-muted); font-size: 16px; line-height: 1; cursor: pointer; }
+  .talks > .button { width: 100%; }
+  .chat { display: flex; flex-direction: column; min-height: 0; }
+  .chat-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-right: 8px; }
+  .chat-inner { max-width: 860px; }
+  .question { width: fit-content; max-width: 640px; margin: 0 0 18px auto; padding: 12px 16px; border-radius: 12px; background: #e3ebe5; }
+  .steps { margin: 0 0 18px; padding: 0; list-style: none; font-size: 14px; color: var(--text-muted); }
+  .steps li { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
+  .steps b { color: var(--text); font-weight: 600; }
+  .ok { color: #2e6b47; font-weight: 700; width: 18px; text-align: center; }
+  .meter { height: 6px; margin: 6px 0 8px; border-radius: 3px; background: var(--border); }
+  .meter span { display: block; height: 100%; border-radius: 3px; background: #5e8c74; }
+  .busy { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: #fff; font-size: 14px; }
+  .busy p { display: flex; align-items: center; gap: 10px; margin: 0; }
+  .busy .button { margin-left: auto; }
+  .busy .muted { color: var(--text-muted); font-size: 13px; }
+  .chat h3 { margin: 22px 0 10px; font-size: 16px; font-weight: 600; }
+  .chat h3 span { font-weight: 400; color: var(--text-muted); }
+  .hit { margin: 0 0 12px; padding: 14px 18px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+  .hit header { display: flex; align-items: center; gap: 10px; }
+  .hit header a { margin-left: auto; font-size: 14px; }
+  .hit .where { margin: 2px 0 10px; font-size: 13px; color: var(--text-muted); }
+  .hit dl { display: grid; grid-template-columns: 118px 1fr; gap: 8px 14px; margin: 0; font-size: 14px; }
+  .hit dt { color: var(--text-muted); } .hit dd { margin: 0; }
+  .hit .why { color: var(--text-muted); }
+  mark { background: #f2eac1; color: inherit; border-radius: 3px; padding: 0 2px; }
+  .own { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; font-size: 14px; }
+  .own > summary { cursor: pointer; font-weight: 600; } .own > summary span { font-weight: 400; color: var(--text-muted); }
+  .own-item { margin: 12px 0 0; padding: 2px 0 2px 14px; border-left: 3px solid #a7cbb1; }
+  .own-item small { display: block; color: var(--text-muted); font-size: 12.5px; } .own-item p { margin: 3px 0 0; }
+  .say { width: 82%; margin-top: 8px; padding: 8px 14px 10px; border-radius: 12px; background: var(--page); font-size: 14px; }
+  .say.me { margin-left: auto; background: #e3ebe5; } .say p, .own-item .say p { margin: 0; } .say small { color: var(--text-muted); font-size: 12.5px; }
+  .maybe > summary { cursor: pointer; font-size: 16px; font-weight: 600; margin: 18px 0 10px; }
+  .maybe > summary span { font-weight: 400; color: var(--text-muted); }
+  .scope { margin: 16px 0 20px; padding: 10px 14px; border-left: 3px solid #849bc7; background: #e6ecf5; font-size: 14px; color: #2f4f86; }
+  .warn { max-width: 640px; margin: 0 0 18px; padding: 16px 18px; border-left: 4px solid #c98a2e; border-radius: 8px; background: #fbf0d9; color: #5c4210; }
+  .warn p { margin: 0 0 12px; } .warn div { display: flex; gap: 10px; flex-wrap: wrap; }
+  .ask { max-width: 860px; padding: 14px 0 18px; }
+  .ask-box { display: flex; align-items: flex-end; gap: 10px; padding: 10px 10px 10px 16px; border: 1px solid #cfd4cb; border-radius: 12px; background: #fff; }
+  .ask-box textarea { flex: 1; border: 0; outline: 0; resize: none; font: inherit; padding: 6px 0; background: none; }
+  .ask small { display: block; margin-top: 8px; color: var(--text-muted); font-size: 12.5px; }
+  .start { max-width: 640px; padding-top: 6vh; }
+  .start h2 { margin: 0 0 6px; font-size: 22px; font-weight: 600; } .start p { margin: 0 0 18px; color: var(--text-muted); }
+  .start button { display: block; width: 100%; margin: 0 0 10px; padding: 14px 16px; text-align: left; font: inherit; border: 1px solid var(--border); border-radius: 12px; background: #fff; cursor: pointer; }
+  .start button:hover { border-color: var(--primary); }
+  [data-on]:not(.show) { display: none !important; }
+  .shell { min-height: 0; } .sidebar { height: calc(100vh - 42px); }
+</style>
+</head>
+<body>
+<div class="sketch-bar"><span>Schets · kies een toestand:</span>
+  <button data-state="leeg">1 Nieuw gesprek</button><button data-state="vraag">2 Waarschuwing vooraf</button>
+  <button data-state="bezig">3 Bezig</button><button data-state="klaar">4 Antwoord</button></div>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="wordmark" href="#"><span class="wordmark-name"><span class="wordmark-prompt">&gt;_</span> portflow</span><span class="wordmark-sub">coach dashboard</span></a>
+    <ul class="nav"><li><a class="nav-item">Overzicht</a></li><li><a class="nav-item">Evaluaties</a></li><li><a class="nav-item">Feedback</a></li><li><a class="nav-item">Aanwezigheid</a></li><li><a class="nav-item">Notities</a></li><li><a class="nav-item is-active">Vragen</a></li><li><a class="nav-item">Beheer</a></li></ul>
+  </aside>
+  <div class="main">
+    <div class="ask-topbar"><h1>Vragen</h1></div>
+    <div class="ask-page">
+      <aside class="talks" aria-label="Eerdere gesprekken">
+        <button class="button button-secondary" data-state="leeg">+ Nieuw gesprek</button>
+        <div><h2>Vandaag</h2>
+          <div class="talk is-on show" data-on="vraag bezig klaar"><span>Reflecties gebaseerd op Korthagen<small>14:05</small></span><button title="Gesprek verwijderen" aria-label="Gesprek verwijderen">×</button></div>
+          <div class="talk"><span>Wie noemde stakeholders bij BD?<small>09:20</small></span><button title="Gesprek verwijderen" aria-label="Gesprek verwijderen">×</button></div></div>
+        <div><h2>Eerder</h2>
+          <div class="talk"><span>Notities over squad Horizon<small>11-12-2026</small></span><button title="Gesprek verwijderen" aria-label="Gesprek verwijderen">×</button></div>
+          <div class="talk"><span>Feedback die ik gaf over testen<small>3-12-2026</small></span><button title="Gesprek verwijderen" aria-label="Gesprek verwijderen">×</button></div>
+          <div class="talk"><span>Open evaluaties van semester 3<small>27-11-2026</small></span><button title="Gesprek verwijderen" aria-label="Gesprek verwijderen">×</button></div></div>
+      </aside>
+      <section class="chat">
+        <div class="chat-scroll"><div class="chat-inner">
+          <div class="start" data-on="leeg"><h2>Wat wil je terugvinden?</h2><p>Je kunt vragen stellen over evaluaties, feedback, notities en bewijsstukken. Er wordt alleen gelezen.</p>
+            <button>Welke reflecties die ik heb nagekeken zijn gebaseerd op Korthagen, en welke feedback gaf ik?</button>
+            <button>Welke feedback gaf ik dit semester over testen?</button>
+            <button>Wat staat er in mijn notities over squad Horizon?</button></div>
+          <div data-on="vraag bezig klaar">
+            <div class="question">Van alle reflectie-evaluaties die ik heb nagekeken, geef mij de reflecties die gebaseerd zijn op Korthagen, met daarbij welke feedback ik heb gegeven.</div>
+            <ul class="steps"><li><span class="ok">✓</span><span>Evaluaties gezocht: <b>RE, beoordeeld door jou</b> · 48 gevonden</span></li>
+              <li data-on="klaar"><span class="ok">✓</span><span>Alle 48 gelezen op <b>"gebaseerd op Korthagen"</b> · 51 minuten</span></li></ul></div>
+          <div class="warn" data-on="vraag"><p><strong>Dit kost echt tijd.</strong> Het model leest 48 reflecties één voor één. Dat duurt op deze laptop ongeveer <strong>50 minuten</strong>. Je kunt intussen doorwerken; resultaten verschijnen meteen.</p>
+            <div><button class="button button-primary" data-state="bezig">Alle 48 lezen</button><button class="button button-secondary">Alleen de 20 beste kandidaten (± 20 min)</button><button class="button button-secondary">Annuleren</button></div></div>
+          <div class="busy" data-on="bezig"><p><span class="ai-spinner"></span><span>Reflecties lezen op <b>"gebaseerd op Korthagen"</b>: 20 van 48</span><button class="button button-secondary button-compact">Stoppen</button></p>
+            <div class="meter"><span style="width:42%"></span></div><p class="muted">Nog ongeveer 30 minuten. Je kunt naar een andere pagina gaan; dit loopt door.</p></div>
+          <div data-on="bezig klaar">
+            <h3>Gebaseerd op Korthagen <span data-on="bezig">· 2 tot nu toe</span><span data-on="klaar">· 2</span></h3>
+            <article class="hit"><header><strong>Lina Post</strong><span class="skill-code skill-personal">RE</span><span class="level level-n2">2</span><a href="#">Evaluatie openen →</a></header>
+              <p class="where">Reflectie sprint 3 · 2-11-2026 · bewijsstuk "Retro sprint 3"</p>
+              <dl><dt>Uit de reflectie</dt><dd>"Volgens de <mark>cirkel van Korthagen</mark> begon ik bij mijn handelen in de sprint."</dd>
+                <dt>Jouw feedback</dt><dd>"Ga dieper in op wat dit over jou zegt."</dd><dt>Waarom</dt><dd class="why">Noemt het model bij naam.</dd></dl><details class="own" open><summary>Alles wat jij hierbij schreef <span>· 3 teksten, 76 woorden</span></summary><div class="own-item"><small>Beoordeling RE · niveau 2 · 2-11-2026</small><p>Je beschrijft helder wat er in de sprint gebeurde en je gebruikt de cirkel om terug te kijken. <mark>Ga dieper in op wat dit over jou zegt.</mark> Je blijft nu bij wat er misging in de planning; interessanter is waarom je geen hulp vroeg.</p></div><div class="own-item"><small>Algemene toelichting bij de evaluatie · 2-11-2026</small><p>Een duidelijke stap vooruit vergeleken met sprint 2. Neem dit mee naar je volgende gesprek met je squad.</p></div><div class="own-item"><small>Bij bewijsstuk "Retro sprint 3"</small><div class="say"><small>Lina · 27-10-2026</small><p>Kan ik deze retro gebruiken voor mijn reflectie?</p></div><div class="say me"><small>Jij · 28-10-2026</small><p>Welke van deze drie punten raakte jou het meest? Begin daar je reflectie mee.</p></div></div></details></article>
+            <article class="hit"><header><strong>Noor Bakker</strong><span class="skill-code skill-personal">RE</span><span class="level level-n1">1</span><a href="#">Evaluatie openen →</a></header>
+              <p class="where">Reflectie blok 1 · 3-10-2026 · geen bewijsstuk genoemd</p>
+              <dl><dt>Uit de reflectie</dt><dd>"…de vijf fasen: handelen, terugblikken, <mark>bewustworden van essentiële aspecten</mark>, alternatieven en uitproberen."</dd>
+                <dt>Jouw feedback</dt><dd>"Mooi dat je de kern benoemt, maak je alternatieven concreter."</dd><dt>Waarom</dt><dd class="why">Beschrijft de vijf fasen, zonder de naam te noemen.</dd></dl><details class="own"><summary>Alles wat jij hierbij schreef <span>· 2 teksten, 30 woorden</span></summary><div class="own-item"><small>Beoordeling RE · niveau 1 · 3-10-2026</small><p><mark>Mooi dat je de kern benoemt, maak je alternatieven concreter.</mark> Wat zou je morgen anders doen, en bij wie?</p></div><div class="own-item"><small>Algemene toelichting bij de evaluatie · 3-10-2026</small><p>Goed begin van het semester. Kies de volgende keer één situatie.</p></div></details></article>
+            <details class="maybe"><summary>Mogelijk <span>· 1, kijk zelf even</span></summary>
+              <article class="hit"><header><strong>Daan Mol</strong><span class="skill-code skill-personal">RE</span><span class="level level-n1">1</span><a href="#">Evaluatie openen →</a></header>
+              <p class="where">Reflectie demo · 5-11-2026</p><dl><dt>Uit de reflectie</dt><dd>"Achteraf zag ik dat ik bang was om fouten te maken."</dd><dt>Jouw feedback</dt><dd>"Wat maakt dat je dat spannend vindt?"</dd></dl></article></details>
+            <div class="scope" data-on="klaar">Alle 48 reflecties die je hebt nagekeken zijn gelezen. Van 6 studenten zijn de bewijsstukken nog nooit opgehaald; die zijn niet meegenomen.</div></div>
+        </div></div>
+        <div class="ask"><div class="ask-box"><textarea rows="1" placeholder="Stel een vraag over je studenten…"></textarea><button class="button button-primary">Vraag</button></div>
+          <small>Lokaal model · gemma4:12b-it-qat. Er gaat niets van je laptop af. Een AI kan iets missen; citaten en feedback komen letterlijk uit het dashboard.</small></div>
+      </section>
+    </div>
+  </div>
+</div>
+<script>
+  const show = s => { document.querySelectorAll("[data-on]").forEach(e => e.classList.toggle("show", e.dataset.on.split(" ").includes(s)));
+    document.querySelectorAll(".sketch-bar button").forEach(b => b.setAttribute("aria-pressed", b.dataset.state === s)); location.hash = s; };
+  document.querySelectorAll("[data-state]").forEach(b => b.addEventListener("click", () => show(b.dataset.state)));
+  show(["leeg", "vraag", "bezig"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "klaar");
+</script>
+</body></html>

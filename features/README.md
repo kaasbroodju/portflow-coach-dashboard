@@ -152,6 +152,9 @@ Wijkt de bouw af van de spec? Dan wordt eerst de spec aangepast.
 | 080 | [Feedbackverzoeken](080-feedbackverzoeken/spec.md) | `in bouw` |
 | 081 | [Herkennen per doel](081-herkennen-per-doel/spec.md) | `uitgewerkt` (bouwen op branch `feature/076-sets-van-vaardigheden`) |
 | 082 | [Volgorde van de onderdelen kiezen, en één rijtje kolommen](082-onderdelen-volgorde-en-een-kolomrij/spec.md) | `klaar` |
+| 083 | [Vragen stellen aan je gegevens (AI-chat)](083-vragen-aan-je-gegevens/spec.md) | `in bouw` (harnas, pagina en zoekindex gebouwd, proef gehaald; nog te doen: proef met index en proberen op eigen gegevens) |
+| 084 | [Thema's: signaleren wat ontbreekt](084-themas-met-criterium/spec.md) | `in bouw` (gebouwd; nog toetsen met het echte model) |
+| 085 | [Vooruit werken](085-vooruit-werken/spec.md) | `in bouw` (gebouwd; nog een echte ronde draaien) |
 
 ## Kandidaten
 

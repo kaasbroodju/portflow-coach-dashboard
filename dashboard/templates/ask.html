@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{# Vragen (spec 083): left the conversations (F11), right the questions with their answers; schets in design/. #}
+{% block content %}
+<div class="ask-page">
+  <aside class="ask-talks" aria-label="Eerdere gesprekken">
+    <a class="button button-secondary" href="{{ url_for('pages.ask') }}">+ Nieuw gesprek</a>
+    {% for name, items in talks.items() %}
+    <section>
+      <h2>{{ name }}</h2>
+      {% for item in items %}
+      <div class="ask-talk{% if talk and talk.id == item.id %} is-on{% endif %}">
+        <a href="{{ url_for('pages.ask_talk', talk_id=item.id) }}"{% if talk and talk.id == item.id %} aria-current="page"{% endif %}>{{ item.title }}<small>{{ item.when }}</small></a>
+        <a class="ask-talk-remove" href="{{ url_for('pages.ask_talk', talk_id=item.id, verwijder=1) }}" title="Gesprek verwijderen" aria-label="Gesprek verwijderen: {{ item.title }}">×</a>
+      </div>
+      {% endfor %}
+    </section>
+    {% endfor %}
+  </aside>
+
+  <section class="ask-chat" aria-label="Gesprek">
+    {% if confirm %}
+    <div class="confirm" role="alertdialog" aria-labelledby="remove-title">
+      <p id="remove-title"><strong>Gesprek "{{ talk.title }}" verwijderen?</strong> Dit kan niet ongedaan worden gemaakt. De evaluaties, feedback en notities zelf blijven staan.</p>
+      <div class="actions">
+        <a class="button button-secondary" href="{{ url_for('pages.ask_talk', talk_id=talk.id) }}">Annuleren</a>
+        <form method="post" action="{{ url_for('pages.ask_delete', talk_id=talk.id) }}"><button class="button button-danger" type="submit">Verwijderen</button></form>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if not talk %}
+    <form class="ask-start" method="post" action="{{ url_for('pages.ask_question') }}">
+      <h2>Wat wil je terugvinden?</h2>
+      <p>Je kunt vragen stellen over evaluaties, feedback, notities en bewijsstukken. Er wordt alleen gelezen.</p>
+      {% for example in examples %}<button type="submit" name="vraag" value="{{ example }}"{% if busy %} disabled{% endif %}>{{ example }}</button>{% endfor %}
+    </form>
+    {% endif %}
+
+    {% for t, live in turns %}
+    {% if loop.last %}<span id="laatste" class="ask-anchor"></span>{% endif %}
+    {% include "_ask_turn.html" %}
+    {% endfor %}
+
+    <div class="ask-composer">
+      {% if error %}<p class="panel-message" role="alert">{{ error }}</p>{% endif %}
+      <form class="ask-box" method="post" action="{{ url_for('pages.ask_question') }}" data-ask-form>
+        {% if talk %}<input type="hidden" name="gesprek" value="{{ talk.id }}">{% endif %}
+        <textarea name="vraag" rows="1" maxlength="{{ max_length }}" required aria-label="Je vraag" placeholder="{{ 'Vraag verder…' if talk else 'Stel een vraag over je studenten…' }}"{% if not busy and not confirm %} autofocus{% endif %}>{{ question }}</textarea>
+        <button class="button button-primary" type="submit" data-ask-send{% if busy %} disabled title="Er loopt nog een vraag"{% endif %}>Vraag</button>
+      </form>
+      <div class="ask-status" data-ask-status="{{ url_for('pages.ask_status') }}">Lokaal model. Er gaat niets van je laptop af.</div>
+    </div>
+  </section>
+</div>
+{% endblock %}

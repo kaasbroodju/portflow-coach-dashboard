@@ -221,6 +221,21 @@ class Pull:
             return dict(self.state)
 
 
+# Embeddings (spec 083, F12) --------------------------------------------------------------------
+
+def embed(url: str, model: str, texts: list[str], *, num_thread: int | None = None, timeout: float = 600) -> list[list[float]]:
+    """One vector per text, from an embedding model in Ollama (/api/embed). Raises OllamaError."""
+    if not texts:
+        return []
+    body = {"model": model, "input": list(texts), "truncate": True}
+    if num_thread:
+        body["options"] = {"num_thread": num_thread}
+    vectors = _json(url, "/api/embed", body, timeout=timeout).get("embeddings")
+    if not isinstance(vectors, list) or len(vectors) != len(texts):
+        raise OllamaError("Het embeddingmodel gaf een onverwacht antwoord.")
+    return vectors
+
+
 # Asking the model ----------------------------------------------------------------------------
 
 def silence_message(timeout: float) -> str:
@@ -239,8 +254,6 @@ def chat(url: str, model: str, system: str, user: str, schema: dict | None, *, i
     the model reads the question Ollama sends nothing, and the waiting starts again with every word.
     Stopping (F4) works at any moment, also while Ollama is silent: the connection is then closed.
     Returns the parsed JSON or the text; raises OllamaError."""
-    if not is_local(url):
-        raise OllamaError("Het adres van Ollama moet op deze laptop zijn (bijvoorbeeld http://127.0.0.1:11434).")
     first = {"role": "user", "content": user}
     if images:
         first["images"] = list(images)
@@ -253,6 +266,60 @@ def chat(url: str, model: str, system: str, user: str, schema: dict | None, *, i
         body["keep_alive"] = keep_alive              # F31
     if schema is not None:
         body["format"] = schema
+    text, _, part_done = _stream_chat(url, body, cancel, progress, timeout)
+    if schema is None:
+        return text.strip()
+    try:
+        return json.loads(text)
+    except ValueError:   # spec 042, F6: the size, not the content
+        raise OllamaError("Het model gaf geen geldig antwoord. Probeer het opnieuw.",
+                          f"antwoord van {len(text)} tekens was geen geldige JSON; "
+                          f"{'Ollama meldde klaar' if part_done else 'de stroom stopte zonder klaar-melding'}") from None
+
+
+def chat_tools(url: str, model: str, messages: list[dict], tools: list[dict], *, num_ctx: int = 16384,
+               cancel: threading.Event | None = None, progress=None, timeout: float = 900, num_thread: int | None = None,
+               keep_alive: int | str | None = None) -> dict:
+    """Spec 083: one turn of a conversation in which the model may call functions (`tools`). Streams and
+    stops like chat(). Returns the message of the model: {"role", "content"[, "tool_calls"]}."""
+    options = {"temperature": 0.2, "num_ctx": num_ctx}
+    if num_thread:
+        options["num_thread"] = num_thread
+    body = {"model": model, "stream": True, "think": False, "options": options, "messages": messages}
+    if tools:
+        body["tools"] = tools
+    if keep_alive is not None:
+        body["keep_alive"] = keep_alive
+    text, calls, _ = _stream_chat(url, body, cancel, progress, timeout)
+    message = {"role": "assistant", "content": text.strip()}
+    if calls:
+        message["tool_calls"] = calls
+    return message
+
+
+_ONE_AT_A_TIME = threading.Lock()   # spec 083: two answers at once do not fit in the memory of a laptop
+
+
+def busy() -> bool:
+    """Whether the dashboard is already waiting for an answer of the local model."""
+    return _ONE_AT_A_TIME.locked()
+
+
+def _stream_chat(url: str, body: dict, cancel: threading.Event | None, progress, timeout: float) -> tuple[str, list, bool]:
+    """POST /api/chat and read the answer as it comes: (text, tool calls, whether Ollama said it was done).
+    A second question waits until the first one is done; it can be stopped while it waits."""
+    if not is_local(url):
+        raise OllamaError("Het adres van Ollama moet op deze laptop zijn (bijvoorbeeld http://127.0.0.1:11434).")
+    while not _ONE_AT_A_TIME.acquire(timeout=0.5):
+        if cancel is not None and cancel.is_set():
+            raise OllamaError("Gestopt.")
+    try:
+        return _stream(url, body, cancel, progress, timeout)
+    finally:
+        _ONE_AT_A_TIME.release()
+
+
+def _stream(url: str, body: dict, cancel: threading.Event | None, progress, timeout: float) -> tuple[str, list, bool]:
     parsed = urlparse(url)
     connection = http.client.HTTPConnection(parsed.hostname, parsed.port or 80, timeout=timeout)
     # The waiting happens in a separate thread that passes on what Ollama sends. This thread checks
@@ -278,7 +345,7 @@ def chat(url: str, model: str, system: str, user: str, schema: dict | None, *, i
 
     reader = threading.Thread(target=read, daemon=True)
     reader.start()
-    text, part_done = "", False
+    text, calls, part_done = "", [], False
     try:
         while True:
             try:
@@ -316,6 +383,7 @@ def chat(url: str, model: str, system: str, user: str, schema: dict | None, *, i
             if part.get("error"):
                 raise OllamaError(f"Het model gaf een fout: {part['error']}")
             text += (part.get("message") or {}).get("content") or ""
+            calls += (part.get("message") or {}).get("tool_calls") or []
             if progress:
                 progress(text)
             if part.get("done"):
@@ -331,11 +399,4 @@ def chat(url: str, model: str, system: str, user: str, schema: dict | None, *, i
         connection.close()
         if not reader.is_alive():
             reader.join()
-    if schema is None:
-        return text.strip()
-    try:
-        return json.loads(text)
-    except ValueError:   # spec 042, F6: the size, not the content
-        raise OllamaError("Het model gaf geen geldig antwoord. Probeer het opnieuw.",
-                          f"antwoord van {len(text)} tekens was geen geldige JSON; "
-                          f"{'Ollama meldde klaar' if part_done else 'de stroom stopte zonder klaar-melding'}") from None
+    return text, calls, part_done

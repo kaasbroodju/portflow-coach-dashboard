@@ -1026,6 +1026,50 @@ const live = (() => {
       .catch(() => form.submit());
   });
 
+  // Spec 083: the page Vragen. /events sends the question that runs as HTML; it replaces itself here.
+  // What the user opened stays open, and the page only follows the answer when it was at the bottom.
+  let lastAsk = null;
+  live.on("ask", (message) => {
+    const turn = document.querySelector(`[data-ask-turn="${message.turn}"]`);
+    if (turn && message.html !== lastAsk && (message.running || turn.hasAttribute("data-ask-running"))) {
+      const open = new Set([...turn.querySelectorAll("details[open][data-keep]")].map((d) => d.dataset.keep));
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80;
+      turn.outerHTML = message.html;
+      document.querySelectorAll(`[data-ask-turn="${message.turn}"] details[data-keep]`).forEach((d) => { d.open = open.has(d.dataset.keep); });
+      if (atBottom && message.running) window.scrollTo(0, document.documentElement.scrollHeight);
+    }
+    lastAsk = message.html;
+    const send = document.querySelector("[data-ask-send]");
+    if (send) {
+      send.disabled = message.running;
+      send.title = message.running ? "Er loopt nog een vraag" : "";
+    }
+  });
+  const askForm = document.querySelector("[data-ask-form]");
+  if (askForm) {
+    const box = askForm.querySelector("textarea");
+    const grow = () => { box.style.height = "auto"; box.style.height = `${Math.min(box.scrollHeight, 200)}px`; };
+    box.addEventListener("input", grow);
+    grow();
+    box.addEventListener("keydown", (event) => {   // Enter sends, Shift+Enter is a new line
+      if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+      event.preventDefault();
+      if (!askForm.querySelector("[data-ask-send]").disabled) askForm.requestSubmit();
+    });
+    const status = document.querySelector("[data-ask-status]");
+    const load = () => fetch(status.dataset.askStatus, { headers: { "X-Requested-With": "fetch" } })
+      .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
+      .then((html) => { status.innerHTML = html; })
+      .catch(() => {});
+    load();
+    let lastIndex = null;
+    live.on("index", (state) => {
+      const now = JSON.stringify(state);
+      if (lastIndex !== null && now !== lastIndex) load();
+      lastIndex = now;
+    });
+  }
+
   // Spec 040 (F12 step 3, F28, F29) and spec 042: the scripts of the AI parts. In Instellingen that part
   // arrives after the page (spec 050), so they also run on a piece that was loaded later.
   const initAi = (root) => {
@@ -1093,6 +1137,58 @@ const live = (() => {
       } else {
         fallback();
       }
+    });
+  });
+
+  // Spec 083, F16: the progress of the search index; the server makes the HTML.
+  const indexPart = root.querySelector("[data-index-status]");
+  if (indexPart) {
+    let before = null;
+    live.on("index", (state) => {
+      const now = JSON.stringify(state);
+      if (before !== null && now !== before && indexPart.isConnected) {
+        fetch(indexPart.dataset.indexStatus, { headers: { "X-Requested-With": "fetch" } })
+          .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
+          .then((html) => { indexPart.innerHTML = html; })
+          .catch(() => {});
+      }
+      before = now;
+    });
+  }
+
+  // Spec 084, 085: parts that follow a kind of /events (data-live-part) and load themselves again from
+  // data-src when it changes; their forms are sent without leaving the page.
+  root.querySelectorAll("[data-live-part]").forEach((first) => {
+    let part = first;
+    let before = null;
+    const reload = () => fetch(part.dataset.src, { headers: { "X-Requested-With": "fetch" } })
+      .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
+      .then(swap)
+      .catch(() => {});
+    const swap = (html) => {
+      const template = document.createElement("template");
+      template.innerHTML = html.trim();
+      const fresh = template.content.firstElementChild;
+      if (!fresh || !part.isConnected) return;
+      const open = [...part.querySelectorAll("details")].map((d) => d.open);
+      part.replaceWith(fresh);
+      part = fresh;
+      part.querySelectorAll("details").forEach((d, i) => { if (i < open.length) d.open = open[i]; });
+    };
+    document.addEventListener("submit", (event) => {
+      const form = event.target;
+      if (!part.contains(form) || form.method.toLowerCase() !== "post") return;
+      event.preventDefault();
+      form.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      fetch(form.action, { method: "POST", body: new FormData(form, event.submitter), headers: { "X-Requested-With": "fetch" } })
+        .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
+        .then(swap)
+        .catch(() => form.submit());
+    });
+    live.on(first.dataset.livePart, (state) => {
+      const now = JSON.stringify(state);
+      if (before !== null && now !== before) reload();
+      before = now;
     });
   });
 
@@ -1481,6 +1577,7 @@ const live = (() => {
   }, true);
   // Back from an action of the AI advice (address ends in #ai-advies): that tab is open.
   if (window.location.hash === "#ai-advies") show("ai-advies");
+  if (window.location.hash === "#themas") show("themas");   // spec 084
 })();
 
 (() => {

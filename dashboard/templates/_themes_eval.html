@@ -1,0 +1,54 @@
+{# Spec 084, F2, F3: the tab Thema's on the evaluation page; loaded after the page and again while it is checked.
+   view: themes.results; job: the checker when it works on this request. #}
+<div class="themes-eval" data-live-part="themes" data-src="{{ url_for('pages.theme_results', request_id=request_id) }}">
+  {% if not view.any %}
+  <p class="muted">Je hebt nog geen thema's: dingen waar je altijd naar kijkt, zoals een reflectiemethode of bronvermelding. <a href="{{ url_for('pages.themes_page') }}">Thema's opstellen</a></p>
+  {% elif not view.skills %}
+  <p class="muted">Geen van je thema's hoort bij de vaardigheden van dit verzoek. <a href="{{ url_for('pages.themes_page') }}">Thema's</a></p>
+  {% else %}
+  <form method="post" action="{{ url_for('pages.theme_check', request_id=request_id) }}" class="themes-eval-run" data-themes-form>
+    {% if job and job.running %}
+    <p><span class="ai-spinner" aria-hidden="true"></span><span>{{ job.step }}{% if job.total %} · {{ job.done }} van {{ job.total }}{% endif %}</span></p>
+    <button class="button button-secondary button-compact" type="submit" name="stop" value="1">Stoppen</button>
+    {% elif view.open %}
+    <p>{{ view.open }} {{ "thema is" if view.open == 1 else "thema's zijn" }} nog niet getoetst. De AI leest de zelfevaluatie en de genoemde bewijsstukken; dat kan een paar minuten duren.</p>
+    <button class="button button-primary button-compact" type="submit"{% if busy %} disabled title="De AI toetst nu een ander verzoek"{% endif %}>Toetsen</button>
+    {% else %}
+    <button class="button button-secondary button-compact" type="submit" name="opnieuw" value="1"{% if busy %} disabled{% endif %}>Opnieuw toetsen</button>
+    {% endif %}
+  </form>
+  {% if job and job.error %}<p class="themes-eval-error" role="alert">{{ job.error }}</p>{% endif %}
+
+  {% for s in view.skills %}
+  <section class="themes-eval-skill">
+    <h3><span class="skill-code skill-{{ skill_category.get(s.skill) }}">{{ s.skill }}</span> {{ skill_names[s.skill] }}</h3>
+    {% set missing = s.themes|selectattr("result")|selectattr("result.outcome", "equalto", "niet gevonden")|list %}
+    {% set unknown = s.themes|selectattr("result")|selectattr("result.outcome", "equalto", "niet te zeggen")|list %}
+    {% set found = s.themes|selectattr("result")|selectattr("result.outcome", "equalto", "gevonden")|list %}
+    {% set todo = s.themes|rejectattr("result")|list %}
+    {% for r in missing %}
+    <div class="theme-result is-missing"><strong>Niet gevonden: {{ r.theme.title }}</strong>
+      <small>Gelezen: {{ r.result.source or "niets" }}.</small></div>
+    {% endfor %}
+    {% for r in unknown %}
+    <div class="theme-result is-unknown"><strong>Niet te zeggen: {{ r.theme.title }}</strong>
+      <small>{% if r.result.unreadable %}Niet gelezen: {{ r.result.unreadable|join(", ") }}{% if not job or not job.running %} (verbind met Portflow en toets opnieuw){% endif %}.{% endif %}
+        {% if r.result.source %}Wel gelezen, zonder resultaat: {{ r.result.source }}.{% endif %}</small></div>
+    {% endfor %}
+    {% for r in todo %}
+    <div class="theme-result is-todo">Nog niet getoetst: {{ r.theme.title }}</div>
+    {% endfor %}
+    {% if found %}
+    <details class="theme-found">
+      <summary>Gevonden · {{ found|length }}</summary>
+      {% for r in found %}
+      <div class="theme-result is-found"><strong>{{ r.theme.title }}</strong> <small>in {{ r.result.source }}</small>
+        <p>"{{ r.result.quote }}"</p></div>
+      {% endfor %}
+    </details>
+    {% endif %}
+  </section>
+  {% endfor %}
+  <p class="muted themes-eval-note">Een signaal van de AI, geen oordeel. <a href="{{ url_for('pages.themes_page') }}">Thema's beheren</a></p>
+  {% endif %}
+</div>

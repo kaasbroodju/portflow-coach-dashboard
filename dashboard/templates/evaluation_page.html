@@ -24,7 +24,8 @@
 <section class="card evaluation-left" data-eval-tabs aria-label="Uitleg, AI-overzicht en bewijsstukken">
   <div class="eval-tabs" role="tablist">
     <button type="button" class="eval-tab is-active" role="tab" aria-selected="true" data-tab="uitleg">Uitleg</button>
-    {% if data.skills %}<button type="button" class="eval-tab" role="tab" aria-selected="false" data-tab="ai-advies">AI-overzicht</button>{% endif %}
+    {% if data.skills %}<button type="button" class="eval-tab" role="tab" aria-selected="false" data-tab="ai-advies">AI-overzicht</button>
+    <button type="button" class="eval-tab" role="tab" aria-selected="false" data-tab="themas">Thema's</button>{% endif %}
     {% if mention_tabs %}<span class="eval-tab-sep" aria-hidden="true"></span>
     {% for m in mention_tabs %}<button type="button" class="eval-tab eval-tab-evidence" role="tab" aria-selected="false"
       data-tab="bewijsstuk-{{ m.id }}" data-src="{{ m.href }}" title="{{ m.label }}">{{ m.label }}</button>{% endfor %}{% endif %}
@@ -59,6 +60,14 @@
   <div class="eval-tab-panel" data-tab-panel="ai-advies" role="tabpanel" hidden>
     <div data-load-fragment="{{ url_for('ai.advice_card', request_id=r.id) }}" data-load-error="Het AI-overzicht kon niet worden geladen.">
       <p class="muted">AI-overzicht laden…</p>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if data.skills %}{# spec 084, F2 #}
+  <div class="eval-tab-panel" data-tab-panel="themas" role="tabpanel" hidden>
+    <div data-load-fragment="{{ url_for('pages.theme_results', request_id=r.id) }}" data-load-error="De thema's konden niet worden geladen.">
+      <p class="muted">Thema's laden…</p>
     </div>
   </div>
   {% endif %}

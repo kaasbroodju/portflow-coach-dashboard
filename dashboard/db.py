@@ -378,6 +378,128 @@ CREATE TABLE IF NOT EXISTS feedback_drafts (
     updated_at     TEXT NOT NULL,
     PRIMARY KEY (invitation_id, part)
 );
+
+-- Spec 083, F11: the conversations of the page Vragen, kept until the user deletes them. Of a result only
+-- its number is kept (E.., F.., B.., N.., S.., L..); the page takes the text from the other tables (F5).
+CREATE TABLE IF NOT EXISTS ask_talks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT NOT NULL,                 -- the first question
+    used_at     TEXT NOT NULL                  -- ISO timestamp (UTC) of the last question
+);
+CREATE TABLE IF NOT EXISTS ask_turns (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    talk_id     INTEGER NOT NULL REFERENCES ask_talks(id) ON DELETE CASCADE,
+    question    TEXT NOT NULL,
+    state       TEXT NOT NULL,                 -- running, done, stopped, error
+    answer      TEXT NOT NULL DEFAULT '',      -- of the model (Markdown, with numbers)
+    error       TEXT NOT NULL DEFAULT '',      -- Dutch, shown to the user
+    steps       TEXT NOT NULL DEFAULT '[]',    -- JSON: what was looked up, with counts (F3)
+    items       TEXT NOT NULL DEFAULT '[]',    -- JSON: [{nummer[, uitkomst, citaat, criterium]}]
+    model       TEXT NOT NULL DEFAULT '',
+    seconds     INTEGER,
+    asked_at    TEXT NOT NULL                  -- ISO timestamp (UTC)
+);
+CREATE INDEX IF NOT EXISTS idx_ask_turns_talk ON ask_turns (talk_id);
+
+-- Thema's (spec 084): what the user always looks for, and per request and skill whether it was found.
+CREATE TABLE IF NOT EXISTS themes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT NOT NULL,
+    description TEXT NOT NULL,                 -- the user's own words; this is what the model reads
+    skills      TEXT NOT NULL,                 -- codes, comma separated
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL                  -- an outcome of an earlier version no longer counts
+);
+CREATE TABLE IF NOT EXISTS theme_results (
+    theme_id          INTEGER NOT NULL REFERENCES themes(id) ON DELETE CASCADE,
+    review_request_id INTEGER NOT NULL,
+    skill             TEXT NOT NULL,
+    outcome           TEXT NOT NULL,           -- gevonden, niet gevonden, niet te zeggen
+    quote             TEXT NOT NULL DEFAULT '',-- literally from the text, when found
+    source            TEXT NOT NULL DEFAULT '',-- where it was found, or what was read
+    unreadable        TEXT NOT NULL DEFAULT '[]', -- JSON: the texts that could not be read
+    model             TEXT NOT NULL,
+    theme_updated     TEXT NOT NULL,           -- updated_at of the theme when checked
+    checked_at        TEXT NOT NULL,
+    PRIMARY KEY (theme_id, review_request_id, skill)
+);
+
+-- Embeddings (spec 083, F12; first made on the branch feature/ai-opmaak-en-embeddings). Vectors are
+-- float32 BLOBs; texts have the names replaced. Plain tables (no vec0), so deleting a student, "Alles
+-- verwijderen" and the backup handle them like any other table.
+-- emb_evaluations: the user's own assessments, and requests to the user that are not yet assessed.
+CREATE TABLE IF NOT EXISTS emb_evaluations (
+    review_request_id  INTEGER NOT NULL,
+    skill              TEXT NOT NULL,
+    student_id         INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    assessed           INTEGER NOT NULL,          -- 1: assessed by the user; 0: not yet
+    level              INTEGER,                   -- the user's level, when assessed
+    date               TEXT NOT NULL DEFAULT '',  -- ISO date of the assessment, or of the request
+    evidence_ids       TEXT NOT NULL DEFAULT '',  -- the evidence of this skill in this request, comma separated
+    profile            BLOB,                      -- mean vector of the student's material (self-evaluation, evidence)
+    signature          TEXT NOT NULL,             -- what it was made from
+    model              TEXT NOT NULL,
+    updated_at         TEXT NOT NULL,
+    PRIMARY KEY (review_request_id, skill)
+);
+CREATE INDEX IF NOT EXISTS idx_emb_evaluations_skill ON emb_evaluations (skill, assessed);
+-- emb_evidence: the evidence of which the content was read.
+CREATE TABLE IF NOT EXISTS emb_evidence (
+    evidence_id        INTEGER PRIMARY KEY,
+    student_id         INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    name               TEXT NOT NULL DEFAULT '',
+    version            TEXT NOT NULL DEFAULT '',  -- updated_at of the evidence when it was read
+    vector             BLOB,                      -- mean of its chunks; NULL: not made yet, or no text could be read
+    model              TEXT NOT NULL
+);
+-- emb_chunks: every local text in pieces, with where it belongs (context). search_index.py keeps it up to date.
+CREATE TABLE IF NOT EXISTS emb_chunks (
+    id                 INTEGER PRIMARY KEY,
+    student_id         INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    source             TEXT NOT NULL,             -- evidence, self, assessment, feedback
+    evidence_id        INTEGER,                   -- source evidence and feedback
+    review_request_id  INTEGER,                   -- source self and assessment
+    skill              TEXT,                      -- source self and assessment
+    part               INTEGER NOT NULL DEFAULT 0,
+    text               TEXT NOT NULL,
+    vector             BLOB,                      -- of the text alone, for comparable work and themes; only when own = 1
+    model              TEXT,                      -- the embedding model of both vectors
+    item               TEXT NOT NULL DEFAULT '',  -- the number of the page Vragen: E.., L.., B.., F.. (ask_tools.py)
+    own                INTEGER NOT NULL DEFAULT 0, -- 1: counts for comparable work and themes
+    context            TEXT NOT NULL DEFAULT '',  -- from the database, in front of the text when searching
+    search_vector      BLOB                       -- of context and text together
+);
+CREATE INDEX IF NOT EXISTS idx_emb_chunks_evidence ON emb_chunks (evidence_id);
+CREATE INDEX IF NOT EXISTS idx_emb_chunks_request ON emb_chunks (review_request_id, skill);
+-- emb_themes: recurring themes in the user's own explanations, per skill.
+CREATE TABLE IF NOT EXISTS emb_themes (
+    skill              TEXT NOT NULL,
+    number             INTEGER NOT NULL,
+    name               TEXT NOT NULL,
+    members            TEXT NOT NULL,             -- JSON: [[review request id, similarity], ...], most similar first
+    description        TEXT NOT NULL DEFAULT '',
+    vector             BLOB,                      -- of name and description; NULL: not grouped since a change
+    model              TEXT,                      -- the embedding model of `vector`
+    PRIMARY KEY (skill, number)
+);
+"""
+
+# Spec 083, F13: the word index over emb_chunks (SQLite FTS5). It has no copy of the texts; triggers keep it
+# equal, also when a student is deleted, and secure-delete really removes the words from the file.
+WORD_INDEX = "emb_words"
+_WORD_INDEX_SQL = """
+CREATE VIRTUAL TABLE emb_words USING fts5(context, text, content='emb_chunks', content_rowid='id',
+                                          tokenize='unicode61 remove_diacritics 2');
+INSERT INTO emb_words (emb_words, rank) VALUES ('secure-delete', 1);
+CREATE TRIGGER emb_words_insert AFTER INSERT ON emb_chunks BEGIN
+    INSERT INTO emb_words (rowid, context, text) VALUES (new.id, new.context, new.text); END;
+CREATE TRIGGER emb_words_delete AFTER DELETE ON emb_chunks BEGIN
+    INSERT INTO emb_words (emb_words, rowid, context, text) VALUES ('delete', old.id, old.context, old.text); END;
+CREATE TRIGGER emb_words_update AFTER UPDATE OF context, text ON emb_chunks BEGIN
+    INSERT INTO emb_words (emb_words, rowid, context, text) VALUES ('delete', old.id, old.context, old.text);
+    INSERT INTO emb_words (rowid, context, text) VALUES (new.id, new.context, new.text); END;
+INSERT INTO emb_words (emb_words) VALUES ('rebuild');
 """
 
 # The students table on its own, to rebuild it without old columns (spec 018, F9).
@@ -510,9 +632,29 @@ def _migrate(conn: sqlite3.Connection) -> None:
     adopt_own_column(conn)   # spec 072, F5
     from .table_columns import merge_compact
     merge_compact(conn)      # spec 082, F12: one list of columns for both progress tables
+    _migrate_embeddings(conn)   # spec 083, F12, F13
     from .ai_advice import extend_prompt, replace_old_prompt
     replace_old_prompt(conn)   # spec 067, F13
     extend_prompt(conn)        # spec 075, F7
+
+
+def _migrate_embeddings(conn: sqlite3.Connection) -> None:
+    """Spec 083: the chunks of feature/ai-opmaak-en-embeddings get a context (they keep their text and
+    vector), and the word index is made once."""
+    if "context" not in {r["name"] for r in conn.execute("PRAGMA table_info(emb_chunks)")}:
+        table = re.search(r"CREATE TABLE IF NOT EXISTS emb_chunks \(.*?\n\);", SCHEMA, re.S).group(0)
+        old = "student_id, source, evidence_id, review_request_id, skill, part, text, vector, model"
+        conn.execute("ALTER TABLE emb_chunks RENAME TO emb_chunks_old")
+        conn.execute(table)
+        conn.execute(f"INSERT INTO emb_chunks ({old}, own, item) SELECT {old}, 1, CASE source WHEN 'evidence' "
+                     "THEN 'B' || student_id || '-' || evidence_id ELSE 'E' || review_request_id || '-' || skill END "
+                     "FROM emb_chunks_old")
+        conn.execute("DROP TABLE emb_chunks_old")   # its indexes go too
+        conn.execute("CREATE INDEX idx_emb_chunks_evidence ON emb_chunks (evidence_id)")
+        conn.execute("CREATE INDEX idx_emb_chunks_request ON emb_chunks (review_request_id, skill)")
+    if not _table_exists(conn, WORD_INDEX):
+        if conn.execute("SELECT sqlite_compileoption_used('ENABLE_FTS5')").fetchone()[0]:
+            conn.executescript(_WORD_INDEX_SQL)   # without FTS5: searching on meaning only
 
 
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:

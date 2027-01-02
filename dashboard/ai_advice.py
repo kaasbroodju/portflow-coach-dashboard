@@ -256,9 +256,10 @@ def settings(database: str) -> tuple[str, str]:
 
 # Names (F3) ----------------------------------------------------------------------------------------
 
-def replacements(conn: sqlite3.Connection, student_name: str) -> dict[str, str]:
+def replacements(conn: sqlite3.Connection, student_name: str, known: dict[str, str] | None = None) -> dict[str, str]:
     """The student -> "Student"; coaches and guild masters -> "Coach 1", "Gildemeester 1"; the user ->
-    "de beoordelaar"; other known names (fellow students, authors of feedback) -> "Medestudent N"."""
+    "de beoordelaar"; other known names (fellow students, authors of feedback) -> "Medestudent N". `known`: hide_names.numbers,
+    when asked for many students in a row."""
     names: dict[str, str] = {}
     me = next((r[0] for r in conn.execute("SELECT value FROM settings WHERE key = ?", (S_USER_NAME,)) if r[0]), None)
     if me:
@@ -275,7 +276,7 @@ def replacements(conn: sqlite3.Connection, student_name: str) -> dict[str, str]:
             counters[label] += 1
             names[row["name"]] = f"{label} {counters[label]}"
     others = 0
-    for name in numbers(conn):
+    for name in numbers(conn) if known is None else known:
         if name not in names:
             others += 1
             names[name] = f"Medestudent {others}"

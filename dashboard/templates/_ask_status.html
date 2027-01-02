@@ -1,0 +1,14 @@
+{# Spec 083, F1, F12: under the question; loaded by app.js, so the page does not wait for Ollama. #}
+{% if ai.error %}
+<p class="ask-problem">{{ ai.error }} Eerdere gesprekken kun je gewoon lezen. <a href="{{ url_for('ai.setup') }}">AI-overzicht instellen</a></p>
+{% elif not ai.has_model %}
+<p class="ask-problem">Het model {{ ai.model }} staat nog niet op deze laptop. <a href="{{ url_for('ai.setup') }}">AI-overzicht instellen</a></p>
+{% else %}
+<p>Lokaal model · {{ ai.model }}. Er gaat niets van je laptop af. Een AI kan iets missen; citaten en feedback komen letterlijk uit het dashboard.</p>
+{% endif %}
+{% if not ai.error %}
+<p>{% if index.job.running %}Teksten worden geïndexeerd{% if index.job.total %} ({{ index.job.done }} van {{ index.job.total }}){% endif %}.
+  {%- elif not ai.has_embedding or not index.ready %}Zoeken op betekenis staat nog niet klaar; zoeken op woorden werkt wel.
+  {%- else %}Zoeken op betekenis: bijgewerkt op {{ index.updated or "onbekend" }}.{% endif %}
+  <a href="{{ url_for('pages.settings') }}#ai-zoeken">Instellen</a></p>
+{% endif %}

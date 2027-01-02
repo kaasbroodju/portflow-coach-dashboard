@@ -324,7 +324,7 @@
   <p class="muted">Een AI-model op deze laptop (Ollama) kan bij een evaluatie een overzicht maken van wat erin zit. Er gaan geen gegevens van de laptop af.</p>
   {# Spec 050, F1: the state of Ollama follows after the page (GET /instellingen/ollama), so the page
      does not wait for a stopped Ollama. Spec 053, F4: it also fills in the summary of this section. #}
-  <div data-load-fragment="{{ url_for('ai.settings_status', model=request.args.get('model'), laptop=request.args.get('laptop')) }}">
+  <div data-load-fragment="{{ url_for('ai.settings_status', model=request.args.get('model'), laptop=request.args.get('laptop'), zoeken=request.args.get('zoeken'), vooruit=request.args.get('vooruit')) }}">
     <p class="muted">Ollama controleren…</p>
   </div>
   </div>

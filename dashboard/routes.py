@@ -50,6 +50,9 @@ PAGES = [
     {"endpoint": "notes", "path": "/notities", "label": "Notities", "icon": "pencil",   # spec 058, F1
      "title": "Notities",
      "placeholder": None},
+    {"endpoint": "ask", "path": "/vragen", "label": "Vragen", "icon": "question",   # spec 083, F1
+     "title": "Vragen",
+     "placeholder": None},
     {"endpoint": "squads", "path": "/projecten", "label": "Projecten", "icon": "folder",
      "title": "Projecten",
      "placeholder": None},
@@ -76,7 +79,7 @@ PAGES = [
      "placeholder": None},   # spec 069: in the sidebar and/or the user menu, as the user chose
 ]
 # Spec 002, F17: the management pages sit in one collapsible group "Beheer", in this order.
-MENU_ORDER = ["overview", "evaluations", "feedback_requests", "attendance", "notes",   # spec 058, F1; spec 080, F3: after Evaluaties, not under Beheer
+MENU_ORDER = ["overview", "evaluations", "feedback_requests", "attendance", "notes", "ask",   # spec 058, F1; spec 080, F3: after Evaluaties, not under Beheer
               "students", "semesters", "guilds", "guild_masters", "coaches", "squads", "columns",
               "choice_lists", "settings"]   # spec 018: no Beroepsrollen any more
 MANAGEMENT = {"students", "semesters", "guilds", "guild_masters", "coaches", "squads", "columns", "choice_lists"}
@@ -149,7 +152,8 @@ def render_page(endpoint: str, **context):
                 "columns": "columns.html", "choice_lists": "choice_lists.html",
                 "students": "students.html",
                 "semesters": "semesters.html",
-                "squads": "projects.html", "evaluations": "evaluations.html", "notes": "notes.html"}.get(endpoint, "page.html")
+                "squads": "projects.html", "evaluations": "evaluations.html", "notes": "notes.html",
+                "ask": "ask.html"}.get(endpoint, "page.html")
     return render_template(template, page=page, active=endpoint, **context)
 
 

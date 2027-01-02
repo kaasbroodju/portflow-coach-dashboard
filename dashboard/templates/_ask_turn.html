@@ -1,0 +1,122 @@
+{# Spec 083: one question with its steps (F3), answer and cards (F5, F14, F15). Also sent alone by /events while it
+   runs. t: ask_talks.view; live: what the job does now, or None. #}
+{% macro message(m, about=()) %}
+<div class="ask-say{% if m.me %} is-me{% endif %}{% if m.id in about %} is-found{% endif %}">
+  <small>{{ "Jij" if m.me else m.author }}{% if m.role and not m.me %} · {{ m.role }}{% endif %} · {{ m.date|nl_date }}</small>
+  <p>{{ m.text or "(geen tekst)" }}</p>
+</div>
+{% endmacro %}
+
+{% macro skill(code) %}<span class="skill-code skill-{{ skill_category.get(code) }}" title="{{ skill_names[code] }}">{{ code }}</span>{% endmacro %}
+
+{% macro level(value) %}{% if value is not none and value != "" %}<span class="level level-n{{ value if value in ('0', '1', '2') else '2' }}" title="Behaald niveau">{{ value }}</span>{% endif %}{% endmacro %}
+
+{% macro card(c, t) %}
+<article class="ask-card" id="kaart-{{ t.id }}-{{ c.index }}">
+  {% if c.gone %}
+  <p class="muted">{{ {"E": "Deze evaluatie", "L": "Deze evaluatie", "B": "Dit bewijsstuk", "F": "Deze feedback", "N": "Deze notitie", "S": "Deze student"}[c.kind] }} staat niet meer in het dashboard.</p>
+  {% elif c.kind == "notes_off" %}
+  <p class="muted">Notities staan uit bij Instellingen, dus deze notitie is niet te zien.</p>
+  {% else %}
+  <header>
+    <span class="ask-index">{{ c.index }}</span><strong>{{ c.student }}</strong>
+    {% if c.kind == "evaluation" %}{{ skill(c.skill) }}{{ level(c.level) }}
+    {% if c.request_id %}<a href="{{ url_for('pages.evaluation_page', request_id=c.request_id) }}">Evaluatie openen →</a>
+    {% else %}<a href="{{ url_for('pages.student_page', student_id=c.student_id) }}">Student openen →</a>{% endif %}
+    {% elif c.kind == "evidence" %}{% for s in c.skills %}{{ skill(s) }}{% endfor %}
+    <a href="{{ url_for('pages.evidence_panel', student_id=c.student_id, ids=c.evidence_id) }}" data-feedback data-panel-title="Bewijsstuk">Bewijsstuk openen →</a>
+    {% elif c.kind == "note" %}<a href="{{ url_for('pages.notes', over=c.key) }}#notitie-{{ c.number[1:] }}">Notitie openen →</a>
+    {% elif c.kind == "student" %}<a href="{{ url_for('pages.student_page', student_id=c.student_id) }}">Student openen →</a>{% endif %}
+  </header>
+  <p class="ask-where">{{ c.title }}{% if c.kind == "evidence" %} · {{ c.what }}{% endif %}{% if c.date %} · {{ c.date|nl_date }}{% endif %}
+    {%- if c.kind == "evaluation" and c.evidence %} · bewijsstuk{{ "ken" if c.evidence|length > 1 }} {% for e in c.evidence %}"{{ e }}"{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</p>
+
+  {% if c.kind == "evaluation" %}
+  <dl>
+    <dt>Uit de zelfevaluatie</dt><dd>{% if c.self_text %}"{{ c.quote }}"{% else %}<span class="muted">geen tekst</span>{% endif %}</dd>
+    {% if c.feedback_short %}<dt>{{ "Jouw feedback" if c.mine else "Feedback van " ~ c.assessor }}</dt><dd>"{{ c.feedback_short }}"</dd>
+    {% elif not c.assessor %}<dt>Beoordeling</dt><dd class="muted">nog niet beoordeeld</dd>{% endif %}
+    {% if c.criterion %}<dt>Waarom</dt><dd class="muted">{{ "Past volgens het model" if c.outcome == "ja" else "Het model twijfelt of dit past" }} bij "{{ c.criterion }}".</dd>{% endif %}
+  </dl>
+  {% if c.own_count %}{# F14 #}
+  <details class="ask-own" data-keep="own-{{ t.id }}-{{ c.number }}">
+    <summary>Alles wat jij hierbij schreef <span>· {{ c.own_count }} tekst{{ "en" if c.own_count != 1 }}, {{ c.own_words }} woord{{ "en" if c.own_words != 1 }}</span></summary>
+    {% for o in c.own_texts %}
+    <div class="ask-own-item"><small>{{ o.label }} · {{ o.date|nl_date }}</small><p>{{ o.html }}</p></div>
+    {% endfor %}
+    {% for talk in c.own_talks %}
+    <div class="ask-own-item"><small>Bij bewijsstuk "{{ talk.name }}"</small>{% for m in talk.messages %}{{ message(m) }}{% endfor %}</div>
+    {% endfor %}
+  </details>
+  {% endif %}
+  {% elif c.kind == "evidence" %}
+  {% for m in c.messages %}{{ message(m, c.about) }}{% else %}<p class="muted">Nog geen feedback bij dit bewijsstuk.</p>{% endfor %}
+  {% elif c.kind == "note" %}
+  <div class="note-text">{{ c.text|markdown }}</div>
+  {% endif %}
+  {% endif %}
+</article>
+{% endmacro %}
+
+<article class="ask-turn" id="vraag-{{ t.id }}" data-ask-turn="{{ t.id }}"{% if live %} data-ask-running{% endif %}>
+  <div class="ask-question">{{ t.question }}</div>
+
+  {% if t.step_texts %}
+  <ul class="ask-steps">
+    {% for s in t.step_texts %}<li><span aria-hidden="true">{{ "–" if s.failed else "✓" }}</span><span>{{ s.what }}{% if s.how %}: <b>{{ s.how }}</b>{% endif %}{% if s.count %} · {{ s.count }}{% endif %}</span></li>{% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if live and live.confirm %}{# F7 #}
+  <form class="ask-warning" method="post" action="{{ url_for('pages.ask_choose', talk_id=t.talk_id) }}">
+    <p><strong>Dit kost echt tijd.</strong> Het model leest {{ live.confirm }} zelfevaluaties één voor één. Dat duurt op deze laptop naar schatting <strong>{{ live.all_time }}</strong>. Je kunt intussen doorwerken; resultaten verschijnen meteen.</p>
+    <div class="actions">
+      <button class="button button-primary" type="submit" name="keuze" value="alles">Alle {{ live.confirm }} lezen</button>
+      <button class="button button-secondary" type="submit" name="keuze" value="beste">Alleen de {{ live.best }} beste kandidaten ({{ live.best_time }})</button>
+      <button class="button button-secondary" type="submit" name="keuze" value="stop">Annuleren</button>
+    </div>
+  </form>
+  {% elif live %}
+  <form class="ask-busy" method="post" action="{{ url_for('pages.ask_choose', talk_id=t.talk_id) }}">
+    <p><span class="ai-spinner" aria-hidden="true"></span><span>{{ live.busy }}{% if live.total %}: {{ live.read }} van {{ live.total }}{% else %}…{% endif %}</span>
+      <button class="button button-secondary button-compact" type="submit" name="keuze" value="stop">Stoppen</button></p>
+    {% if live.total %}<progress max="{{ live.total }}" value="{{ live.read }}" aria-label="Teksten gelezen"></progress>
+    <p class="muted">Nog {{ live.left }}. Je kunt naar een andere pagina gaan; dit loopt door.</p>{% endif %}
+    {% if live.text %}<p class="ask-writing">{{ live.text[-1500:] }}</p>{% endif %}
+  </form>
+  <noscript><p class="muted">Ververs de pagina om te zien hoe ver het is.</p></noscript>
+  {% elif t.state == "error" or t.state == "stopped" %}
+  <p class="ask-ended{% if t.state == 'error' %} is-error{% endif %}">{{ t.error }}</p>
+  {% endif %}
+
+  {% if t.answer %}<div class="ask-answer">{{ t.answer_html }}</div>{% endif %}
+
+  {% if t.yes %}<h3>Past bij "{{ t.criterion }}" <span>· {{ t.yes|length }}{{ " tot nu toe" if live }}</span></h3>{% for c in t.yes %}{{ card(c, t) }}{% endfor %}{% endif %}
+  {% if t.found %}{% if t.yes %}<h3>Ook genoemd <span>· {{ t.found|length }}</span></h3>{% endif %}{% for c in t.found %}{{ card(c, t) }}{% endfor %}{% endif %}
+  {% if t.maybe %}
+  <details class="ask-maybe" data-keep="maybe-{{ t.id }}"><summary>Mogelijk <span>· {{ t.maybe|length }}, kijk zelf even</span></summary>{% for c in t.maybe %}{{ card(c, t) }}{% endfor %}</details>
+  {% endif %}
+
+  {% for p in t.proposals %}{# spec 084, F5: saved only when the user clicks #}
+  <article class="ask-card ask-proposal" id="voorstel-{{ t.id }}-{{ p.number }}">
+    <header><strong>{% if p.verwijderen %}Voorstel: thema "{{ p.replaces_title or p.titel }}" verwijderen{% elif p.vervangt %}Voorstel: thema "{{ p.replaces_title or p.titel }}" aanpassen{% else %}Voorstel voor een nieuw thema{% endif %}</strong></header>
+    {% if not p.verwijderen %}
+    <dl>
+      <dt>Titel</dt><dd>{{ p.titel }}</dd>
+      <dt>Waar je naar kijkt</dt><dd>{{ p.beschrijving }}</dd>
+      <dt>Vaardigheden</dt><dd>{{ p.vaardigheden|join(", ") }}</dd>
+    </dl>
+    {% endif %}
+    {% if p.saved == "verwijderd" %}<p class="ai-ok">✓ Verwijderd</p>
+    {% elif p.saved %}<p class="ai-ok">✓ Opgeslagen · <a href="{{ url_for('pages.themes_page') }}#thema-{{ p.saved }}">Naar Thema's</a></p>
+    {% elif not live %}
+    <form method="post" action="{{ url_for('pages.theme_proposal', turn_id=t.id, number=p.number) }}" class="actions">
+      <button class="button {{ 'button-danger' if p.verwijderen else 'button-primary' }} button-compact" type="submit">{{ "Verwijderen" if p.verwijderen else "Opslaan" }}</button>
+      <span class="muted">Nog niet bewaard. Aanpassen kan daarna bij <a href="{{ url_for('pages.themes_page') }}">Thema's</a>.</span>
+    </form>
+    {% endif %}
+  </article>
+  {% endfor %}
+
+  {% if t.scope %}<div class="ask-scope">{{ t.scope|join(" ") }}</div>{% endif %}
+</article>

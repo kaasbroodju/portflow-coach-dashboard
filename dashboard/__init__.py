@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from flask import Flask, abort, request
 
-from . import ai_advice, ai_routes, attendance_routes, browsers, feedback_routes, db, events, evidence_files, excel_routes, export_routes, ollama, hide_names, paths, portflow_routes, routes, update_routes, updates
+from . import ahead, ai_advice, ai_routes, ask_jobs, ask_routes, theme_routes, themes, attendance_routes, browsers, feedback_routes, db, embeddings, events, evidence_files, excel_routes, export_routes, ollama, hide_names, paths, portflow_routes, routes, update_routes, updates
 from .portflow_connection import PortflowConnection
 from .portflow_fetch import Fetcher
 from .portflow_token import TokenStore
@@ -43,7 +43,7 @@ def create_app(
     app.extensions["portflow"].after_connect = app.extensions["fetcher"].start_first   # spec 019, F2
     app.add_url_rule("/favicon.ico", "favicon",
                      lambda: app.send_static_file("favicon.svg"))
-    app.register_blueprint(routes.bp)   # with the pages of attendance_routes.py (spec 071) and feedback_routes.py (spec 080)
+    app.register_blueprint(routes.bp)   # with the pages of attendance_routes.py (spec 071), feedback_routes.py (spec 080) and ask_routes.py (spec 083) and theme_routes.py (spec 084)
     app.register_blueprint(portflow_routes.bp)
     app.register_blueprint(excel_routes.bp)  # spec 013
     app.register_blueprint(update_routes.bp)  # spec 020
@@ -53,6 +53,12 @@ def create_app(
     app.extensions["exports"] = Exports(app.config["DATABASE"], app.extensions["portflow"])
     app.extensions["ai_jobs"] = ai_advice.Jobs(app.config["DATABASE"], lambda: app.extensions["portflow"].token)
     app.extensions["ollama_pull"] = ollama.Pull()
+    app.extensions["ask"] = ask_jobs.Jobs(app.config["DATABASE"], lambda: app.extensions["portflow"].token)   # spec 083
+    app.extensions["embeddings"] = embeddings.Indexer(app.config["DATABASE"], lambda: app.extensions["portflow"].token,
+                                                      with_themes=False)
+    app.extensions["themes"] = themes.Checker(app.config["DATABASE"], lambda: app.extensions["portflow"].token)   # spec 084
+    app.extensions["ahead"] = ahead.Ahead(app.config["DATABASE"], app.extensions["embeddings"], app.extensions["ai_jobs"],
+                                          app.extensions["themes"])   # spec 085
     hide_names.init_app(app, db.get_db)       # spec 033
     app.extensions["updater"] = updates.Updater(app.config["DATABASE"])
 
@@ -60,6 +66,7 @@ def create_app(
         browsers.import_installer_choice(app.config["DATABASE"])   # spec 045, F3
         evidence_files.clean_up(app.config["DATABASE"])   # spec 038, F7
         clean_up_exports(app.config["DATABASE"])          # spec 054, F4
+        ask_jobs.close_unfinished(app.config["DATABASE"])   # spec 083, F11
         start_portflow(app.extensions["portflow"], lambda: auto_refresh(app))
         app.extensions["updater"].start_checking()
 

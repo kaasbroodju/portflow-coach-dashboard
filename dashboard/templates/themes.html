@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{# Thema's (spec 084, F1): what the user always looks for. form: the values of a form that had a mistake. #}
+{% macro theme_form(action, values, button) %}
+<form method="post" action="{{ action }}" class="theme-form">
+  <label>Titel <input type="text" name="titel" value="{{ values.title }}" maxlength="120" required placeholder="bijvoorbeeld APA of IEEE"></label>
+  <label>Waar kijk je naar? <span class="muted">· in je eigen woorden; dit leest de AI</span>
+    <textarea name="beschrijving" rows="4" maxlength="2000" required placeholder="bijvoorbeeld: Bronvermelding in de tekst én een bronnenlijst, geen losse linkjes.">{{ values.description }}</textarea></label>
+  <fieldset class="theme-skills">
+    <legend>Bij welke vaardigheden?</legend>
+    {% for code in skills %}<label title="{{ skill_names[code] }}"><input type="checkbox" name="vaardigheid" value="{{ code }}"{% if code in values.skills %} checked{% endif %}> {{ code }}</label>{% endfor %}
+  </fieldset>
+  <label class="theme-active"><input type="hidden" name="aan" value="0"><input type="checkbox" name="aan" value="1"{% if values.active %} checked{% endif %}> Aan <span class="muted">· uit: blijft bewaard, maar wordt niet getoetst</span></label>
+  <div class="actions">
+    {% if values.id %}<a class="button button-secondary" href="{{ url_for('pages.themes_page') }}#thema-{{ values.id }}">Annuleren</a>{% endif %}
+    <button class="button button-primary" type="submit">{{ button }}</button>
+  </div>
+</form>
+{% endmacro %}
+{% block content %}
+{% if removing %}
+<div class="confirm" role="alertdialog" aria-labelledby="remove-title">
+  <p id="remove-title"><strong>Thema "{{ removing.title }}" verwijderen?</strong> Ook wat er bij evaluaties over gevonden is, verdwijnt.</p>
+  <div class="actions">
+    <a class="button button-secondary" href="{{ url_for('pages.themes_page') }}">Annuleren</a>
+    <form method="post" action="{{ url_for('pages.theme_delete', theme_id=removing.id) }}"><button class="button button-danger" type="submit">Verwijderen</button></form>
+  </div>
+</div>
+{% endif %}
+
+<section class="card theme-intro">
+  <p>Een thema is iets waar je bij een vaardigheid altijd naar kijkt. Op de evaluatiepagina wijst de AI aan waar het <strong>niet</strong> gevonden is, zodat je dat sneller ziet. Het blijft een signaal: jij beoordeelt.</p>
+  <p class="muted">Je kunt ook op de pagina <a href="{{ url_for('pages.ask') }}">Vragen</a> om een voorstel vragen, bijvoorbeeld "Stel een thema voor op basis van mijn feedback bij OC". Een voorstel wordt pas bewaard als jij op Opslaan klikt.</p>
+</section>
+
+{% if error %}<p class="panel-message" role="alert">{{ error }}</p>{% endif %}
+
+{% for t in themes %}
+<article class="card theme-card{% if not t.active %} is-off{% endif %}" id="thema-{{ t.id }}">
+  {% if (form and form.id == t.id) or editing == t.id %}
+  {{ theme_form(url_for('pages.theme_save', theme_id=t.id), form if form and form.id == t.id else t, "Opslaan") }}
+  {% else %}
+  <header>
+    <h2>{{ t.title }}</h2>
+    {% for code in t.skills %}<span class="skill-code" title="{{ skill_names[code] }}">{{ code }}</span>{% endfor %}
+    {% if not t.active %}<span class="muted">uit</span>{% endif %}
+    <span class="theme-actions">
+      <a href="{{ url_for('pages.themes_page', bewerk=t.id) }}#thema-{{ t.id }}">Bewerken</a>
+      <a href="{{ url_for('pages.themes_page', verwijder=t.id) }}">Verwijderen</a>
+    </span>
+  </header>
+  <p>{{ t.description }}</p>
+  {% endif %}
+</article>
+{% else %}
+<p class="muted">Er zijn nog geen thema's.</p>
+{% endfor %}
+
+<section class="card" id="nieuw">
+  <h2>Thema toevoegen</h2>
+  {{ theme_form(url_for('pages.theme_save'), form if form and not form.id else {"title": "", "description": "", "skills": [], "active": True}, "Toevoegen") }}
+</section>
+{% endblock %}

@@ -1,0 +1,41 @@
+{# Spec 083, F16: the embedding model and making the search index; in Instellingen › AI. app.js loads it again
+   while a round runs (GET ai.index_status). index: ai_routes.index_context. #}
+<p class="muted">Hiermee vindt <a href="{{ url_for('pages.ask') }}">Vragen</a> ook teksten die iets anders verwoorden dan jij. Het gebeurt op deze laptop, en alleen als jij het start.</p>
+{% if index.error %}<p class="ai-index-error" role="alert">{{ index.error }}</p>{% endif %}
+{% if index.job.running %}
+<form method="post" action="{{ url_for('ai.index_stop') }}" class="ai-index-busy">
+  <p><span class="ai-spinner" aria-hidden="true"></span><span>{{ index.job.step }}{% if index.job.total %} · {{ index.job.done }} van {{ index.job.total }}{% endif %}</span></p>
+  {% if index.job.total %}<progress max="{{ index.job.total }}" value="{{ index.job.done }}" aria-label="Voortgang"></progress>{% endif %}
+  <button class="button button-secondary" type="submit">Stoppen</button>
+</form>
+{% else %}
+{% if index.models %}
+<form method="post" action="{{ url_for('ai.index_model') }}" class="wizard-form">
+  <label>Embeddingmodel
+    <select name="model">
+      {% for m in index.models %}<option value="{{ m.name }}"{% if m.name == index.model %} selected{% endif %}>{{ m.name }}{% if m.name == index.default %} (aangeraden){% endif %}{% if not m.installed %} (nog niet gedownload){% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  <button class="button button-secondary" type="submit">Opslaan</button>
+</form>
+<p class="muted">Kies je een ander model, dan zet de volgende keer indexeren alle teksten opnieuw om.</p>
+{% endif %}
+{% if not index.installed %}
+<form method="post" action="{{ url_for('ai.pull') }}">
+  <input type="hidden" name="model" value="{{ index.model }}"><input type="hidden" name="terug" value="instellingen">
+  <p>Het model <strong>{{ index.model }}</strong> staat nog niet op deze laptop.
+    <button class="button button-secondary button-compact" type="submit">Downloaden</button></p>
+</form>
+{% else %}
+<form method="post" action="{{ url_for('ai.index_start') }}" class="ai-index-start">
+  <p>{% if index.ready %}{{ index.ready }} van {{ index.total }} teksten staan in de index{% if index.updated %}; laatst bijgewerkt op {{ index.updated }}{% endif %}.
+    {%- else %}Er is nog niets geïndexeerd.{% endif %}</p>
+  <fieldset>
+    <legend class="visually-hidden">Wat indexeren</legend>
+    <label class="ai-laptop-choice"><input type="radio" name="wat" value="nieuw" checked> <strong>Alleen nieuwe en gewijzigde teksten</strong></label>
+    <label class="ai-laptop-choice"><input type="radio" name="wat" value="alles"> <strong>Helemaal opnieuw</strong> <span class="muted">· leest ook alle bewijsstukken opnieuw; dat duurt veel langer</span></label>
+  </fieldset>
+  <button class="button button-primary" type="submit">Nu indexeren</button>
+</form>
+{% endif %}
+{% endif %}

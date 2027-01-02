@@ -3,7 +3,7 @@ evaluation page (F1-F10)."""
 
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
 
-from . import ai_advice, ai_log, claude_ai, db, evaluation_page, ollama
+from . import ahead, ai_advice, ai_log, claude_ai, db, embeddings, evaluation_page, ollama
 from .skills import NAMES as SKILL_NAMES, SKILLS
 from .db import get_db
 from .overview import semester_period
@@ -45,6 +45,8 @@ def readiness(database: str, timeout_ok: bool = True) -> dict:
         ai_log.add(database, "Ollama", state["has_model"],
                    f"Ollama {state['version']} op {url}: {len(state['models'])} model(len); standaardmodel {model} "
                    f"{'staat erin' if state['has_model'] else 'staat er niet in'}{slow}", repeat=True)
+    state["embedding_models"] = [m for m in state["models"] if embeddings.is_embedding(m["name"])]   # spec 083, F16
+    state["models"] = [m for m in state["models"] if m not in state["embedding_models"]]
     state["ready"] = bool(state["version"] and state["has_model"])
     return state
 
@@ -89,6 +91,10 @@ def settings_status():
         ai=state,
         **log_context(get_db(), state, "instellingen"),
         ai_tested=ollama.TESTED_MODELS,                          # spec 040, F28
+        index=index_context(state["embedding_models"]),          # spec 083, F16
+        index_open=request.args.get("zoeken") == "1",
+        ahead=current_app.extensions["ahead"].status(), todo=ahead.plan(database),   # spec 085
+        ahead_open=request.args.get("vooruit") == "1",
         ai_default=ollama.DEFAULT_MODEL,                         # spec 040, F27
         ai_pull=current_app.extensions["ollama_pull"].status(),  # spec 040, F28
         ai_saved=request.args.get("model") == "ok",
@@ -257,6 +263,84 @@ def prompts_save():
         for code in SKILLS:
             db.set_setting(database, ai_advice.SKILL_PROMPT.format(code), request.form.get(f"opdracht_{code}", "").strip())
     return redirect(url_for("ai.setup", opdracht="ok") + "#opdracht")
+
+
+# Spec 083, F16: the search index of the page Vragen ------------------------------------------------
+
+def index_context(installed: list[dict] | None = None) -> dict:
+    """For _ai_index.html; `installed`: the embedding models in Ollama, when already asked."""
+    from .ask_routes import index_state
+    database = _database()
+    chosen, error = embeddings.model_name(database), ""
+    if installed is None:
+        try:
+            installed = [m for m in ollama.models(ai_advice.settings(database)[0]) if embeddings.is_embedding(m["name"])]
+        except ollama.OllamaError as problem:
+            installed, error = [], problem.message
+    names = [m["name"] for m in embeddings.MODELS]
+    names += [m["name"] for m in installed if m["name"].removesuffix(":latest") not in names]
+    if chosen not in names:
+        names.append(chosen)
+    state = index_state(database)
+    return {**state, "model": chosen, "default": embeddings.DEFAULT_MODEL, "installed": ollama.model_in(installed, chosen),
+            "models": [{"name": n, "installed": ollama.model_in(installed, n)} for n in names], "error": error or state["job"]["error"]}
+
+
+def _to_index():
+    return redirect(url_for("pages.settings", zoeken="1") + "#ai-zoeken")
+
+
+@bp.get("/instellingen/ai-advies/zoeken")
+def index_status():
+    return render_template("_ai_index.html", index=index_context())
+
+
+@bp.post("/instellingen/ai-advies/zoeken/model")
+def index_model():
+    model = request.form.get("model", "").strip()
+    if not ollama.valid_name(model):
+        abort(400)
+    db.set_setting(_database(), embeddings.S_MODEL, model)
+    ai_log.add(_database(), "Instellingen", True, f"Embeddingmodel is nu {model}")
+    return _to_index()
+
+
+@bp.post("/instellingen/ai-advies/zoeken/starten")
+def index_start():
+    """Only what is new or changed, or everything from scratch; never by itself."""
+    current_app.extensions["embeddings"].start(again=request.form.get("wat") == "alles")
+    return _to_index()
+
+
+@bp.post("/instellingen/ai-advies/zoeken/stoppen")
+def index_stop():
+    current_app.extensions["embeddings"].stop()
+    return _to_index()
+
+
+# Spec 085: Vooruit werken ---------------------------------------------------------------------------
+
+def _ahead_part():
+    if request.headers.get("X-Requested-With") == "fetch":
+        return ahead_status()
+    return redirect(url_for("pages.settings", vooruit="1") + "#ai-vooruit")
+
+
+@bp.get("/instellingen/ai-advies/vooruit")
+def ahead_status():
+    return render_template("_ahead.html", ahead=current_app.extensions["ahead"].status(), todo=ahead.plan(_database()))
+
+
+@bp.post("/instellingen/ai-advies/vooruit/starten")
+def ahead_start():
+    current_app.extensions["ahead"].start()
+    return _ahead_part()
+
+
+@bp.post("/instellingen/ai-advies/vooruit/stoppen")
+def ahead_stop():
+    current_app.extensions["ahead"].stop()
+    return _ahead_part()
 
 
 # The advice on the evaluation page -----------------------------------------------------------------

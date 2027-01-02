@@ -1,0 +1,23 @@
+{# Spec 085: Vooruit werken, in Instellingen › AI-overzicht. ahead: Ahead.status(); todo: ahead.plan(). #}
+<div data-live-part="ahead" data-src="{{ url_for('ai.ahead_status') }}">
+<p class="muted">Laat de AI alvast al het zware werk doen, bijvoorbeeld 's nachts: de zoekindex bijwerken, AI-overzichten maken bij verzoeken die op jou wachten, en die toetsen aan je <a href="{{ url_for('pages.themes_page') }}">thema's</a>. Een verzoek dat al een overzicht heeft, slaat het over. Alleen met het model op deze laptop.</p>
+{% if ahead.running %}
+<form method="post" action="{{ url_for('ai.ahead_stop') }}" class="ai-index-busy">
+  <p><span class="ai-spinner" aria-hidden="true"></span><span>{{ ahead.step }}</span></p>
+  {% if ahead.total %}<progress max="{{ ahead.total }}" value="{{ ahead.done }}" aria-label="Voortgang"></progress>{% endif %}
+  <p class="muted">De laptop gaat zolang niet vanzelf in slaapstand; het scherm mag uit. Klep dicht of het dashboard sluiten stopt het werk.</p>
+  <button class="button button-secondary" type="submit">Stoppen</button>
+</form>
+{% else %}
+<form method="post" action="{{ url_for('ai.ahead_start') }}">
+  <p>Te doen: {{ todo.overviews }} AI-{{ "overzicht" if todo.overviews == 1 else "overzichten" }} van {{ todo.requests }} {{ "verzoek" if todo.requests == 1 else "verzoeken" }} die op jou wachten{% if todo.themes %}, getoetst aan {{ todo.themes }} {{ "thema" if todo.themes == 1 else "thema's" }}{% endif %}, en de nieuwe teksten voor Vragen. Reken op enkele minuten per overzicht.</p>
+  <button class="button button-primary" type="submit">Vooruit werken</button>
+</form>
+{% endif %}
+{% if ahead.ended %}
+<div class="ahead-result">
+  <p><strong>{{ "Gestopt" if ahead.error else "Klaar" }} op {{ ahead.ended }}.</strong> {{ ahead.error }}</p>
+  {% if ahead.results %}<ul>{% for r in ahead.results %}<li class="{{ 'is-ok' if r.ok else 'is-error' }}">{{ "✓" if r.ok else "–" }} {{ r.what }}{% if r.detail %} <span class="muted">· {{ r.detail }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% endif %}
+</div>

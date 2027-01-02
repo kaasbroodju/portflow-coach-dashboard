@@ -94,6 +94,17 @@ def _sources() -> dict[str, tuple[object, callable]]:
     export = ext["exports"].status()
     sources["export"] = (export, lambda: _export_message(export))
 
+    # Spec 083: the question that runs (or ran last) on the page Vragen, and the search index.
+    asked = ext["ask"].status()
+    if asked:
+        sources["ask"] = (asked, lambda: _ask_message(asked))
+    index = ext["embeddings"].status()
+    sources["index"] = (index, lambda: index)
+    checking = ext["themes"].status()            # spec 084: the themes of one request
+    sources["themes"] = (checking, lambda: checking)
+    working = ext["ahead"].status()              # spec 085: Vooruit werken
+    sources["ahead"] = (working, lambda: working)
+
     jobs = ext["ai_jobs"]
     for request_id in jobs.ids():
         status = jobs.status(request_id) or {}
@@ -125,12 +136,19 @@ def _advice_message(request_id: int, running: bool) -> dict:
             "html": render_template("_ai_advice.html", **card_context(get_db(), request_id))}
 
 
+def _ask_message(job: dict) -> dict:
+    from .ask_routes import live_message
+    return live_message(job)
+
+
 def _active() -> bool:
     """Whether a background task runs; then the streams look every second."""
     ext = current_app.extensions
     return bool(ext["fetcher"].running or ext["portflow"].status()["busy"] or ext["ollama_pull"].status()["running"]
                 or ext["exports"].status()["running"]
                 or ext["updater"].state.get("busy")
+                or ext["ask"].running() or ext["embeddings"].status()["running"]
+                or ext["themes"].status()["running"] or ext["ahead"].status()["running"]
                 or any((ext["ai_jobs"].status(i) or {}).get("state") == "running" for i in ext["ai_jobs"].ids()))
 
 
@@ -163,9 +181,11 @@ def stream():
         yield f"retry: {RETRY_MS}\n\n"
         while True:
             seen = bus.version
+            # Asked before looking: a task that ends in between is then seen after a second, not after IDLE_SECONDS.
+            active = _active()
             for key, data in changes(sent):
                 yield message(key, data)
-            if bus.wait(seen, ACTIVE_SECONDS if _active() else idle) == seen:
+            if bus.wait(seen, ACTIVE_SECONDS if active else idle) == seen:
                 yield ": ping\n\n"   # heartbeat: a closed connection shows up as an error here
 
     return Response(stream_with_context(generate()), mimetype="text/event-stream",

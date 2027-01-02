@@ -14,7 +14,7 @@ from . import db
 
 KEEP = 500
 MAX_TEXT = 300
-TOPICS = ("Ollama", "Downloaden", "Proefvraag", "Advies", "Vervolgvraag", "Instellingen")
+TOPICS = ("Ollama", "Downloaden", "Proefvraag", "Advies", "Vervolgvraag", "Vragen", "Instellingen")
 
 
 def _short(text: str) -> str:

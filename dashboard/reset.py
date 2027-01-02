@@ -11,6 +11,7 @@ from .portflow_connection import (S_ALWAYS_VISIBLE, S_CANVAS_URL, S_LAST_REFRESH
                                   S_PORTFOLIO_ID, S_USER_NAME, S_USER_PICTURE)
 from .ai_advice import PROMPT_SETTINGS
 from .claude_ai import S_APPROVED as S_CLAUDE_APPROVED, S_KEY as S_CLAUDE_KEY
+from .embeddings import S_MODEL as S_EMBEDDING_MODEL
 from .ollama import S_MODEL, S_URL
 from .portflow_fetch import S_AUTO_REFRESH, S_AUTO_REFRESH_MINUTES
 from .portflow_token import TOKEN_KEY, remove_token
@@ -21,12 +22,12 @@ BACKUP_DIR = "reservekopieen"
 # F5: the settings of the Portflow connection stay.
 KEPT_SETTINGS = (TOKEN_KEY, S_CANVAS_URL, S_ALWAYS_VISIBLE, S_PORTFOLIO_ID, S_USER_NAME, S_USER_PICTURE, db.S_SIDEBAR_COLLAPSED, db.S_EVALUATION_SPLIT, S_AUTO_REFRESH, S_AUTO_REFRESH_MINUTES,
                  S_LAST_REFRESH, S_LAST_REFRESH_KIND,
-                 S_URL, S_MODEL, "ai_trial", S_CLAUDE_KEY, S_CLAUDE_APPROVED, *PROMPT_SETTINGS)   # spec 040: the AI settings stay too (no student data)
+                 S_URL, S_MODEL, S_EMBEDDING_MODEL, "ai_trial", S_CLAUDE_KEY, S_CLAUDE_APPROVED, *PROMPT_SETTINGS)   # spec 040: the AI settings stay too (no student data)
 
 # F2: what disappears, with a count (table, Dutch label).
 SUMMARY = [("students", "studenten"), ("evaluations", "evaluaties (bewaarde kopie uit Portflow)"),
            ("received_requests", "evaluatieverzoeken aan jou (bewaarde kopie uit Portflow)"),
-           ("squads", "projecten"), ("notes", "notities"), ("meetings", "bijeenkomsten met aanwezigheid"), ("semesters", "semesters"),   # notes: spec 058, F9
+           ("squads", "projecten"), ("notes", "notities"), ("meetings", "bijeenkomsten met aanwezigheid"), ("semesters", "semesters"), ("ask_talks", "gesprekken met de AI (Vragen)"), ("themes", "thema's"),   # notes: spec 058, F9
            ("guilds", "gildes"), ("staff", "coaches en gildemeesters"), ("custom_columns", "eigen kolommen"),
            ("settings", "instellingen")]
 
@@ -53,8 +54,10 @@ def summary(conn: sqlite3.Connection) -> list[tuple[str, int]]:
 
 
 def is_busy(app) -> bool:
-    """F7: not while logging in, refreshing the token or fetching."""
-    return bool(app.extensions["portflow"].status()["busy"] or app.extensions["fetcher"].running)
+    """F7: not while logging in, refreshing the token or fetching; nor while the AI reads (spec 083)."""
+    return bool(app.extensions["portflow"].status()["busy"] or app.extensions["fetcher"].running
+                or app.extensions["ask"].running() or app.extensions["embeddings"].status()["running"]
+                or app.extensions["themes"].status()["running"] or app.extensions["ahead"].status()["running"])
 
 
 def backup(database: str, now: datetime | None = None) -> Path:
@@ -82,12 +85,15 @@ def _empty_database(database: str) -> None:
     conn = db.connect(database)
     try:
         tables = [r[0] for r in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")]
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+            if not r[0].startswith(db.WORD_INDEX)]   # spec 083: emptied below, its own tables must stay whole
         conn.execute("PRAGMA foreign_keys = OFF")
         with conn:
             for table in tables:
                 conn.execute(f'DELETE FROM "{table}" WHERE NOT ({_kept(table)})',
                              KEPT_SETTINGS if table == "settings" else ())
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (db.WORD_INDEX,)).fetchone():
+                conn.execute(f"INSERT INTO {db.WORD_INDEX} ({db.WORD_INDEX}) VALUES ('rebuild')")   # from the empty emb_chunks
         conn.execute("PRAGMA foreign_keys = ON")
         with conn:
             choices.ensure_lists(conn)   # spec 024: Invulling and Rol start with the Open-ICT items again
