@@ -17,7 +17,7 @@ use ui::theme;
 use crate::charts::{self, workload_chart};
 use crate::evaluation_page::OpenEvaluation;
 use crate::evaluation_parts::{list_card, request_line, today};
-use crate::overview_page::{all_off, table_height};
+use crate::overview_page::all_off;
 use crate::parts::{Loading, OpenStudent, problem_line};
 use crate::student_table::{SettingsPlace, TableView, chart_card, current_period};
 
@@ -134,19 +134,16 @@ impl EvaluationsPage {
         students.filter(|_| self.layout.uses_who())
     }
 
-    fn part(&self, part: PagePart, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
-        let most = table_height(window);
+    fn part(&self, part: PagePart, cx: &mut Context<Self>) -> Option<Div> {
         let loaded = self.loaded.as_ref()?;
         let table = self.table.clone();
         // Each list in a parent of its own: the lines are numbered.
         let list = |id: &'static str, list: Div| div().flex_none().child(div().id(id).child(list));
         match part {
             PagePart::CompactTable => table.update(cx, |table, cx| {
-                table.compact_card(most, "Geen studenten bij deze keuze.", cx)
+                table.compact_card("Geen studenten bij deze keuze.", cx)
             }),
-            PagePart::DetailedTable => {
-                table.update(cx, |table, cx| table.detailed(true, Some(most), cx))
-            }
+            PagePart::DetailedTable => table.update(cx, |table, cx| table.detailed(true, cx)),
             PagePart::WeekChart => Some(table.update(cx, |table, cx| table.week_card(cx))),
             PagePart::Workload => Some(work_card(loaded)),
             PagePart::ToReview => {
@@ -235,7 +232,7 @@ fn lines(lines: &[RequestLine], cx: &Context<EvaluationsPage>) -> Vec<Stateful<D
 }
 
 impl Render for EvaluationsPage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let shown = self.layout.shown();
         let parts = if shown.is_empty() {
             let table = self.table.clone();
@@ -244,7 +241,7 @@ impl Render for EvaluationsPage {
             vec![table.update(cx, |_, cx| all_off("onderdelen", title, place, cx))]
         } else {
             let parts = shown.into_iter();
-            let parts = parts.filter_map(|part| self.part(part, window, cx));
+            let parts = parts.filter_map(|part| self.part(part, cx));
             let parts: Vec<Div> = parts.collect();
             [self.bar(cx)].into_iter().chain(parts).collect()
         };

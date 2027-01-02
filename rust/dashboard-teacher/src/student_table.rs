@@ -21,8 +21,8 @@ use domain::{
 };
 use gpui::prelude::*;
 use gpui::{
-    Context, Div, Entity, EventEmitter, Focusable, FontWeight, Pixels, ScrollHandle, SharedString,
-    Stateful, UniformListScrollHandle, Window, div, px,
+    Context, Div, Entity, EventEmitter, Focusable, FontWeight, ScrollHandle, SharedString,
+    Stateful, Window, div, px,
 };
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -159,8 +159,6 @@ pub struct TableView {
     problem: Option<SharedString>,
     /// Sideways.
     scroll: ScrollHandle,
-    list_scroll: UniformListScrollHandle,
-    compact_scroll: UniformListScrollHandle,
 }
 
 impl EventEmitter<TableEvent> for TableView {}
@@ -205,8 +203,6 @@ impl TableView {
             highlighted: None,
             problem: None,
             scroll: ScrollHandle::new(),
-            list_scroll: UniformListScrollHandle::new(),
-            compact_scroll: UniformListScrollHandle::new(),
             store,
         };
         page.reload(cx);
@@ -514,22 +510,14 @@ impl TableView {
     }
 
     /// The table with everything around it. It fills its place, or is `most` high at most.
-    pub fn detailed(
-        &self,
-        has_filters: bool,
-        most: Option<Pixels>,
-        cx: &mut Context<Self>,
-    ) -> Option<Div> {
+    pub fn detailed(&self, has_filters: bool, cx: &mut Context<Self>) -> Option<Div> {
         let overview = self.overview.as_ref()?;
         let shown = card()
             .flex()
             .flex_col()
-            .map(|card| match most {
-                None => card.flex_1().min_h_0(),
-                Some(_) => card.flex_none(),
-            })
+            .flex_none()
             .child(self.toolbar(overview, has_filters, cx))
-            .child(self.table(overview, most, cx))
+            .child(self.table(overview, cx))
             .child(self.footer(overview));
         Some(shown)
     }
@@ -669,10 +657,12 @@ impl Render for TableView {
         let content = match self.has_students() {
             None => None,
             Some(false) => Some(no_students(cx)),
-            Some(true) => self.detailed(true, None, cx),
+            Some(true) => self.detailed(true, cx),
         };
         div()
+            .id("students-page")
             .size_full()
+            .overflow_y_scroll()
             .px(px(32.))
             .py(px(24.))
             .flex()

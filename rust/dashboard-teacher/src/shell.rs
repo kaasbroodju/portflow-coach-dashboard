@@ -959,6 +959,7 @@ impl Render for Shell {
             .children(self.hidden_names_bar(cx))
             .child(self.top_bar(button_width, cx))
             .child(div().flex_1().min_h_0().child(page));
+        let sidebar = self.draw_sidebar(window, cx);
         div()
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &Search, window, cx| this.search(window, cx)))
@@ -976,7 +977,7 @@ impl Render for Shell {
             .font_family(FONT)
             .child(self.sidebar.place())
             .child(main)
-            .child(self.draw_sidebar(cx))
+            .child(sidebar)
             .child(self.reading.clone())
             .child(self.large.clone())
     }

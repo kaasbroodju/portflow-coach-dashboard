@@ -1,12 +1,11 @@
 //! The compact table: only to read, per project (spec 029, F7-F11; spec 068, F4).
 
 use std::collections::HashMap;
-use std::ops::Range;
 
 use domain::{Column, ColumnKind, Group, LEF, Overview, StudentRow};
 use gpui::prelude::*;
-use gpui::{AnyElement, Axis, Context, Div, FontWeight, Pixels, Window, div, px, uniform_list};
-use ui::{Scrollbar, scrolls_first, theme, tooltip};
+use gpui::{AnyElement, Context, Div, FontWeight, Pixels, div, px};
+use ui::{theme, tooltip};
 
 use super::table::{
     BAR, HEADER, SIDE, column_cell, column_hint, guild_dots, name_cell, role_text, skill_title,
@@ -39,6 +38,7 @@ fn line() -> Div {
     div()
         .w_full()
         .h(LINE)
+        .flex_none()
         .px(px(SIDE))
         .flex()
         .items_center()
@@ -47,48 +47,31 @@ fn line() -> Div {
 
 impl TableView {
     /// At most this high; the lines scroll.
-    pub fn compact_card(
-        &self,
-        most: Pixels,
-        nobody: &'static str,
-        cx: &mut Context<Self>,
-    ) -> Option<Div> {
+    pub fn compact_card(&self, nobody: &'static str, cx: &mut Context<Self>) -> Option<Div> {
         let overview = self.overview.as_ref()?;
         let shown = chart_card("Voortgang");
         if self.compact.is_empty() {
             return Some(shown.child(muted(nobody).debug_selector(|| nobody.into())));
         }
-        let list = uniform_list(
-            "compact",
-            self.compact.len(),
-            cx.processor(|this, range: Range<usize>, _: &mut Window, cx| {
-                range.map(|place| this.compact_line(place, cx)).collect()
-            }),
-        );
+        let lines: Vec<_> = (0..self.compact.len())
+            .map(|place| self.compact_line(place, cx))
+            .collect();
         let table = div()
             .min_w(px(self.needed_width()))
-            .size_full()
+            .w_full()
             .pb(BAR)
             .flex()
             .flex_col()
             .text_size(px(13.))
             .whitespace_nowrap()
             .child(self.compact_header(overview))
-            .child(list.track_scroll(&self.compact_scroll).flex_1().min_h_0());
+            .children(lines);
         let table = div()
             .id("compact-table")
-            .size_full()
+            .mx(px(-SIDE))
             .overflow_x_scroll()
             .restrict_scroll_to_axis()
             .child(table);
-        let handle = self.compact_scroll.0.borrow().base_handle.clone();
-        let height = HEADER + LINE * self.compact.len() + BAR;
-        let table = scrolls_first(div().id("compact-scrolled"), handle.clone())
-            .relative()
-            .mx(px(-SIDE))
-            .h(height.min(most))
-            .child(table)
-            .child(Scrollbar::new("compact-down", handle, Axis::Vertical));
         let count = students_text(self.compact.len());
         let selector = format!("compact {count}");
         Some(

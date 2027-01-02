@@ -498,11 +498,7 @@ impl FileView {
             FileState::Image(path) => Large::Image(path.clone()),
             FileState::Pdf(view) => {
                 let (pdf, page) = (view.read(cx).pdf().clone(), view.read(cx).page());
-                let view = cx.new(|cx| {
-                    let mut view = PdfView::new(pdf, LARGE_PIXELS, cx);
-                    view.turn_to(page, cx);
-                    view
-                });
+                let view = cx.new(|cx| PdfView::new(pdf, LARGE_PIXELS, cx).filling_from(page));
                 Large::Pdf(view)
             }
             _ => return,
@@ -621,8 +617,12 @@ impl Render for LargeFile {
             return div().into_any_element();
         };
         let content = match content {
-            Large::Image(path) => image_file(path, window, cx),
-            Large::Pdf(view) => view.clone().into_any_element(),
+            Large::Image(path) => div()
+                .id("content")
+                .overflow_y_scroll()
+                .child(image_file(path, window, cx)),
+            // It scrolls by itself.
+            Large::Pdf(view) => div().id("content").child(view.clone()),
         };
         let close = button("Sluiten", Emphasis::Plain).on_click(cx.listener(|this, _, _, cx| {
             this.close(cx);
@@ -655,15 +655,7 @@ impl Render for LargeFile {
             .rounded(px(12.))
             .bg(theme::card())
             .child(head)
-            .child(
-                div()
-                    .id("content")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .p(px(16.))
-                    .child(content),
-            )
+            .child(content.flex_1().min_h_0().p(px(16.)))
             .on_click(|_, _, cx| cx.stop_propagation());
         div()
             .id("large")

@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, channel};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use domain::{AiRequest, LEF, LoggedLine, MaterialSize, RECOMMENDED_MODEL, SavedText, Settings};
 
@@ -178,12 +178,14 @@ impl Set {
 
     /// Waits until this is so.
     fn until<T>(&self, found: impl Fn() -> Option<T>) -> T {
+        let start = Instant::now();
         loop {
             if let Some(found) = found() {
                 return found;
             }
-            let change = self.changes.recv_timeout(Duration::from_secs(20));
-            change.expect("nothing changes any more");
+            assert!(start.elapsed() < Duration::from_secs(20), "it never came");
+            // Not everything that is waited for reports a change.
+            let _ = self.changes.recv_timeout(Duration::from_millis(20));
         }
     }
 

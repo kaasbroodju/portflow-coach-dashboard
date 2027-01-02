@@ -1,13 +1,9 @@
 //! The table itself (spec 001, F2-F11, F18, F19; spec 019, F4, F5).
 
-use std::ops::Range;
-
 use domain::{Column, Filters, LEF, Overview, Skill, SortKey, StudentRow, StudentTable, Who};
 use gpui::prelude::*;
-use gpui::{
-    AnyElement, Axis, Context, Div, FontWeight, Pixels, Stateful, Window, div, px, uniform_list,
-};
-use ui::{Icon, Scrollbar, icon, scrolls_first, theme, tooltip};
+use gpui::{AnyElement, Axis, Context, Div, FontWeight, Pixels, Stateful, div, px};
+use ui::{Icon, Scrollbar, icon, theme, tooltip};
 
 use super::{Line, TableEvent, TableView, assessment_mark};
 use crate::evaluation_parts::{level_cell, tag};
@@ -73,6 +69,7 @@ pub(super) fn line() -> Div {
     div()
         .w_full()
         .h(LINE)
+        .flex_none()
         .px(px(SIDE))
         .flex()
         .items_center()
@@ -81,13 +78,8 @@ pub(super) fn line() -> Div {
 }
 
 impl TableView {
-    /// It fills its place, or is `most` high at most.
-    pub(super) fn table(
-        &self,
-        overview: &Overview,
-        most: Option<Pixels>,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    /// As high as its lines: the page scrolls, not the table.
+    pub(super) fn table(&self, overview: &Overview, cx: &mut Context<Self>) -> AnyElement {
         if self.lines.is_empty() {
             return self.empty_table(overview, cx).into_any_element();
         }
@@ -95,44 +87,30 @@ impl TableView {
             StudentTable::Overview | StudentTable::Evaluations => HIDE,
             StudentTable::List => 0.,
         };
-        let needed = self.needed_width() + hide;
-        let list = uniform_list(
-            "students",
-            self.lines.len(),
-            cx.processor(|this, range: Range<usize>, _: &mut Window, cx| {
-                range.map(|place| this.line(place, cx)).collect()
-            }),
-        );
+        let lines: Vec<_> = (0..self.lines.len())
+            .map(|place| self.line(place, cx))
+            .collect();
         let table = div()
-            .min_w(px(needed))
+            .min_w(px(self.needed_width() + hide))
             .w_full()
-            .h_full()
             .pb(BAR)
             .flex()
             .flex_col()
             .text_size(px(14.))
             .whitespace_nowrap()
             .child(self.header(overview, cx))
-            .child(list.track_scroll(&self.list_scroll).flex_1().min_h_0());
+            .children(lines);
         let table = div()
             .id("table")
-            .size_full()
+            .w_full()
             .overflow_x_scroll()
             .restrict_scroll_to_axis()
             .track_scroll(&self.scroll)
             .child(table);
-        let list = self.list_scroll.0.borrow().base_handle.clone();
-        let height = HEADER + LINE * self.lines.len() + BAR;
-        let place = div().id("scrolled").map(|place| match most {
-            None => place.flex_1().min_h_0(),
-            Some(most) => scrolls_first(place, list.clone())
-                .h(height.min(most))
-                .flex_none(),
-        });
-        place
+        div()
+            .flex_none()
             .relative()
             .child(table)
-            .child(Scrollbar::new("scrollbar-down", list, Axis::Vertical))
             .child(Scrollbar::new(
                 "scrollbar-sideways",
                 self.scroll.clone(),

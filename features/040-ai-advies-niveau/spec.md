@@ -68,6 +68,8 @@ Bouwt voort op de evaluatiepagina van [spec 039](../039-evaluatie-voorbereiden/s
 
 ### Claude via de API (toegevoegd 2026-11-22)
 
+*Vervalt in de Rust-versie ([spec 085](../085-rust-gpui/spec.md), besluit gebruiker 2027-01-02): het gaat om studentgegevens en er is geen overeenkomst met Anthropic. Daar blijft alleen Ollama.*
+
 Op verzoek van de gebruiker kan het advies ook door **Claude** (Anthropic) worden gemaakt, via internet. Dat is een bewuste keuze per advies; het lokale model blijft de standaard.
 
 - [x] **F13 – Claude instellen.** De wizard heeft een tweede deel **"Claude (via internet)"**:
@@ -268,3 +270,4 @@ Geen eigen ontwerp: een kaart onderaan de evaluatiepagina, in de stijl van het d
 - 2026-12-01 – F11 aangevuld door [spec 050](../050-instellingen-ai-apart-laden/spec.md): Instellingen wacht niet meer op Ollama; de sectie AI-advies wordt na de pagina geladen (`GET /instellingen/ollama`), met eerst "Ollama controleren…"
 - 2026-12-05 – aangevuld vanuit [spec 037](../037-evaluaties-lezen/spec.md), F10: de algemene toelichtingen bij de zelfevaluatie en de beoordelingen gaan mee in het materiaal, na de toelichting van de student
 - 2026-12-08 – [spec 067](../067-ai-overzicht/spec.md) vervangt het niveau-advies door een overzicht per vaardigheid zonder niveau: F5 en F24–F26 vervallen ("Jouw oordeel" weg; per vaardigheid vrije tekst). In de interface heet het nu AI-overzicht; adressen en code-namen bleven gelijk. Oude adviezen blijven leesbaar
+- 2027-01-02 – besluit van de gebruiker: in de Rust-versie ([spec 085](../085-rust-gpui/spec.md)) vervalt Claude (F13–F17, F22); alleen Ollama blijft

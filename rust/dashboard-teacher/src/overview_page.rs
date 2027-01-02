@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use domain::{LaidOutPage, PageLayout, PagePart, StudentDetailsStore, StudentTable};
 use gpui::prelude::*;
-use gpui::{App, Context, Div, Entity, Global, Pixels, ScrollHandle, Window, div, px};
+use gpui::{App, Context, Div, Entity, Global, ScrollHandle, Window, div, px};
 use ui::theme;
 
 use crate::parts::card;
@@ -16,11 +16,6 @@ pub struct OverviewPage {
     table: Entity<TableView>,
     layout: PageLayout,
     scroll: ScrollHandle,
-}
-
-/// So high a table is at most when there is something above or below it.
-pub fn table_height(window: &Window) -> Pixels {
-    (window.viewport_size().height - px(340.)).max(px(260.))
 }
 
 /// What the sidebar takes of the width of the window.
@@ -121,7 +116,7 @@ impl OverviewPage {
 
     fn parts(&self, window: &Window, cx: &mut Context<Self>) -> Vec<Div> {
         let shown = self.layout.shown();
-        let (most, width) = (table_height(window), chart_width(window, cx));
+        let width = chart_width(window, cx);
         let has_filters = self.layout.has_filters_in_table();
         let can_group = self.has_search();
         self.table
@@ -137,15 +132,11 @@ impl OverviewPage {
                     if !has_filters {
                         parts.extend(table.filter_bar(can_group, cx));
                     }
-                    // Alone it fills the window.
-                    let most = (shown != [PagePart::DetailedTable]).then_some(most);
                     for part in &shown {
                         let nobody = "Geen studenten die aan deze filters voldoen.";
                         parts.extend(match part {
-                            PagePart::CompactTable => {
-                                table.compact_card(most.unwrap_or_default(), nobody, cx)
-                            }
-                            PagePart::DetailedTable => table.detailed(has_filters, most, cx),
+                            PagePart::CompactTable => table.compact_card(nobody, cx),
+                            PagePart::DetailedTable => table.detailed(has_filters, cx),
                             PagePart::Swarm => Some(table.swarm_card(width, cx)),
                             PagePart::WeekChart => Some(table.week_card(cx)),
                             PagePart::Workload | PagePart::ToReview | PagePart::WithColleague => {

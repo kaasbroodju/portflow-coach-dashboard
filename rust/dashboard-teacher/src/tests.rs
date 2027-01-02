@@ -1784,6 +1784,46 @@ fn the_files_of_evidence(cx: &mut TestAppContext) {
     assert!(!is_there(cx, "groot bestand") && is_there(cx, "zijpaneel"));
 }
 
+/// The user does not want to click through a pdf (2027-01-02).
+#[gpui::test]
+fn scrolls_through_a_pdf(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    with_requests(data.path());
+    let kept = data.path().join("rust/bestanden");
+    std::fs::create_dir_all(&kept).unwrap();
+    let page = "<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 200]>>endobj";
+    let pdf = format!(
+        "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n\
+         2 0 obj<</Type/Pages/Kids[3 0 R 4 0 R 5 0 R]/Count 3>>endobj\n\
+         3 0 obj{page}\n4 0 obj{page}\n5 0 obj{page}\ntrailer<</Root 1 0 R>>"
+    );
+    std::fs::write(kept.join("11-21.pdf"), pdf).unwrap();
+    let description = r#"{"file": "11-21.pdf", "mime": "application/pdf"}"#;
+    std::fs::write(kept.join("11-21.json"), description).unwrap();
+    let (_, cx) = open(data.path(), true, cx);
+    heighten(cx);
+    click(cx, "naam Lotte Bakker");
+    click(cx, "teken PL 1");
+    assert!(is_there(cx, "Pagina 1 van 3"));
+    let wheel = |cx: &mut VisualTestContext| {
+        let position = cx.debug_bounds("pdf").unwrap().center();
+        cx.simulate_event(gpui::ScrollEvent {
+            position,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-9999.))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+    };
+    wheel(cx);
+    assert!(!is_there(cx, "Pagina 1 van 3"));
+
+    click(cx, "Groot bekijken");
+    let window = cx.update(|window, _| window.viewport_size());
+    let pdf = cx.debug_bounds("pdf").unwrap();
+    assert!(pdf.size.height > window.height * 0.7, "{pdf:?}");
+    assert!(pdf.bottom() < window.height, "{pdf:?}");
+}
+
 #[gpui::test]
 fn without_a_connection_the_page_says_so(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
