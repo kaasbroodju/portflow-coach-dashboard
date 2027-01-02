@@ -3,7 +3,9 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use domain::{ChoiceListKind, Column, ListKind, Role, ShownNames};
+use domain::{
+    ChoiceListKind, Column, ListKind, Role, Settings, SettingsItem, ShownNames, uses_agent,
+};
 use gpui::prelude::*;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle,
@@ -17,6 +19,7 @@ use ui::{FONT, Icon, Popover, icon, monospace, theme, tooltip};
 
 use crate::Dashboard;
 use crate::ai_parts::{OpenAiSetup, progress_bar};
+use crate::ai_settings::AgentSwitched;
 use crate::ai_setup_page::{AiSetupPage, OpenEvaluations};
 use crate::answer_form::DeskParts;
 use crate::choice_lists_page::ChoiceListsPage;
@@ -108,12 +111,12 @@ impl Page {
         match self {
             Self::Overview => "Overzicht",
             Self::Evaluations => "Evaluaties",
-            Self::MyAssessments => "Mijn beoordelingen",
+            Self::MyAssessments => "Statistieken",
             Self::Student => "Student",
             Self::Evaluation => "Evaluatie",
             Self::Feedback => "Feedback",
             Self::FeedbackRequest => "Feedbackverzoek",
-            Self::Questions => "Vragen",
+            Self::Questions => "Agent",
             Self::Students => "Studenten",
             Self::Management(kind) => management_page::title(kind),
             Self::Staff(role) => staff_page::title(role),
@@ -131,7 +134,7 @@ impl Page {
             Self::MyAssessments => Icon::Sankey,
             Self::Evaluation => Icon::Clipboard,
             Self::Feedback | Self::FeedbackRequest => Icon::Message,
-            Self::Questions => Icon::Search,
+            Self::Questions => Icon::Robot,
             Self::Student | Self::Students => Icon::Users,
             Self::Management(ListKind::Semesters) => Icon::Calendar,
             Self::Management(ListKind::Guilds) => Icon::Flag,
@@ -159,6 +162,7 @@ pub struct Shell {
     /// When a running round last renewed the students on the page.
     rows_since: Option<Instant>,
     pub(crate) page: Page,
+    pub(crate) menu: MenuChoices,
     panel: Entity<ConnectionPanel>,
     overview: Entity<OverviewPage>,
     pub(crate) evaluations: Entity<EvaluationsPage>,
@@ -185,6 +189,22 @@ pub struct Shell {
     ai_setup: Entity<AiSetupPage>,
     focus: FocusHandle,
     pub(crate) monospace: &'static str,
+}
+
+/// What the user chose about the menus. Kept here, because the sidebar is drawn for each step of
+/// its animations and of the arrow, and a running round keeps the database busy.
+pub(crate) struct MenuChoices {
+    pub(crate) settings: SettingsItem,
+    pub(crate) has_agent: bool,
+}
+
+impl MenuChoices {
+    fn load(store: &dyn Settings) -> Self {
+        Self {
+            settings: SettingsItem::load(store),
+            has_agent: uses_agent(store),
+        }
+    }
 }
 
 impl Shell {
@@ -258,6 +278,11 @@ impl Shell {
             this.open_ai_setup(cx);
         })
         .detach();
+        cx.subscribe(&ai_settings, |this, _, _: &AgentSwitched, cx| {
+            this.menu = MenuChoices::load(&*this.store);
+            cx.notify();
+        })
+        .detach();
         let ai_setup = cx.new(|cx| AiSetupPage::new(ai.clone(), cx));
         cx.subscribe(&ai_setup, |this, _, _: &OpenEvaluations, cx| {
             this.open(Page::Evaluations, cx);
@@ -267,8 +292,11 @@ impl Shell {
             this.reload_students(cx);
         })
         .detach();
-        cx.subscribe(&settings, |_, _, _: &MenuChanged, cx| cx.notify())
-            .detach();
+        cx.subscribe(&settings, |this, _, _: &MenuChanged, cx| {
+            this.menu = MenuChoices::load(&*this.store);
+            cx.notify();
+        })
+        .detach();
         cx.subscribe(&settings, |this, _, _: &FeedbackSwitched, cx| {
             this.feedback.update(cx, FeedbackListPage::reload);
         })
@@ -448,6 +476,7 @@ impl Shell {
             status: connection.status(),
             fetching: fetcher.status(),
             rows_since: None,
+            menu: MenuChoices::load(&*store),
             page: Page::Overview,
             panel: cx.new(|cx| ConnectionPanel::new(connection.clone(), cx)),
             overview,

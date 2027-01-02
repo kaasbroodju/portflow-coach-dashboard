@@ -94,7 +94,7 @@ pub use management::{
     default_display_name, open_ict, open_ict_guild_masters,
 };
 pub use markdown::markdown;
-pub use menu::{SettingsItem, collapse_sidebar, is_sidebar_collapsed};
+pub use menu::{SettingsItem, collapse_sidebar, is_sidebar_collapsed, use_agent, uses_agent};
 pub use my_assessments::{
     Answer, AnswerCounts, AskedAndGiven, AssessedStudent, AssessmentHistory, Denial, Deviation,
     Ribbon, Sankey, SankeyNode, SentRequest, sankey, show_all_assessments, shows_all_assessments,

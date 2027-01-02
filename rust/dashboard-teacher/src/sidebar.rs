@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use domain::{Settings, SettingsItem, collapse_sidebar, is_sidebar_collapsed};
+use domain::{Settings, collapse_sidebar, is_sidebar_collapsed};
 use gpui::prelude::*;
 use gpui::{App, Context, Div, FontWeight, Stateful, Task, Window, div, ease_in_out, px};
 use ui::{Icon, fold_arrow, icon, theme};
@@ -248,9 +248,13 @@ impl Shell {
                 item.child(sidebar.counter(count).debug_selector(|| requests))
             })
         });
-        let settings = SettingsItem::load(&*self.store)
+        let settings = self
+            .menu
+            .settings
             .is_in_sidebar()
             .then(|| self.page_item(Page::Settings, cx));
+        let agent = self.menu.has_agent;
+        let agent = agent.then(|| self.page_item(Page::Questions, cx));
         div()
             .id("menu")
             .flex_1()
@@ -260,9 +264,8 @@ impl Shell {
             .flex_col()
             .child(self.page_item(Page::Overview, cx))
             .child(evaluations)
-            .child(self.page_item(Page::MyAssessments, cx))
             .children(feedback)
-            .child(self.page_item(Page::Questions, cx))
+            .children(agent)
             .child(management)
             .children(pages)
             .children(settings)

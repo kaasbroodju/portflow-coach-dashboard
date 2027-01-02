@@ -1,6 +1,6 @@
 //! The menu behind the avatar (spec 060), with hiding the names (spec 033).
 
-use domain::{SettingsItem, ShownNames};
+use domain::ShownNames;
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, Div, FontWeight, ObjectFit, Stateful, div, img, px};
 use ui::{Icon, Popover, icon, theme};
@@ -82,8 +82,8 @@ impl Shell {
             .child(picture);
         let name = self.status.user_name.clone();
         let name = name.unwrap_or_else(|| "Gebruiker".into());
-        let has_settings = SettingsItem::load(&*self.store).is_in_user_menu();
-        let is_open = self.page == Page::Settings;
+        let has_settings = self.menu.settings.is_in_user_menu();
+        let page = self.page;
         let are_hidden = self.store.are_hidden();
         let shell = cx.entity();
         Popover::new("user", avatar, move |close, _, _| {
@@ -97,10 +97,14 @@ impl Shell {
                     }
                 }
             };
-            let settings = line("Instellingen", Icon::Sliders)
-                .when(is_open, |line| {
+            let item = |to: Page, picture| {
+                line(to.title(), picture).when(page == to, |line| {
                     line.bg(theme::page()).font_weight(FontWeight::SEMIBOLD)
                 })
+            };
+            let statistics = item(Page::MyAssessments, Icon::Sankey)
+                .on_click(act(|this, cx| this.open(Page::MyAssessments, cx)));
+            let settings = item(Page::Settings, Icon::Sliders)
                 .on_click(act(|this, cx| this.open(Page::Settings, cx)));
             let hide = line("Namen verbergen", Icon::EyeOff)
                 .child(switch(are_hidden))
@@ -120,6 +124,7 @@ impl Shell {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(name),
                 )
+                .child(statistics)
                 .children(has_settings.then_some(settings))
                 .child(hide)
                 .child(line("Dashboard afsluiten", Icon::Power).on_click(|_, _, cx| cx.quit()))

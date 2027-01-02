@@ -144,7 +144,7 @@ impl LogTopic {
             Self::Trial => "Proefvraag",
             Self::Overview => "Overzicht",
             Self::Question => "Vervolgvraag",
-            Self::Asking => "Vragen",
+            Self::Asking => "Agent",
             Self::Index => "Zoekindex",
             Self::Themes => "Thema's",
             Self::Ahead => "Vooruit werken",

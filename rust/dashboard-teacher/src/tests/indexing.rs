@@ -159,7 +159,7 @@ fn the_user_starts_it_in_the_settings(cx: &mut TestAppContext) {
     let search = database.for_search().unwrap();
     let models = with_models(&[RECOMMENDED_MODEL, INDEX_MODEL]);
     let (held, cx) = open_ai(data.path(), models, cx);
-    click(cx, "Vragen");
+    click(cx, "Agent");
     assert!(!search.has_vectors(INDEX_MODEL).unwrap(), "not by itself");
     click(cx, "Instellen");
     all_there(
@@ -187,7 +187,7 @@ fn downloads_the_model(cx: &mut TestAppContext) {
     let data = TempDir::new().unwrap();
     own_database(data.path()).run(DATA);
     let (_, cx) = open_ai(data.path(), with_models(&[RECOMMENDED_MODEL]), cx);
-    click(cx, "Vragen");
+    click(cx, "Agent");
     click(cx, "Instellen");
     assert!(!is_there(cx, "Nu indexeren"));
     click(cx, "Embeddingmodel downloaden");
@@ -206,10 +206,10 @@ fn questions_find_what_is_alike(cx: &mut TestAppContext) {
         json!({"role": "assistant", "content": "Zie [F302] en [F303]."}),
     ];
     let (_, cx) = open_ai(data.path(), models, cx);
-    click(cx, "Vragen");
+    click(cx, "Agent");
     click(cx, "Instellen");
     click(cx, "Nu indexeren");
-    click(cx, "Vragen");
+    click(cx, "Agent");
     click(cx, "vraagveld");
     cx.simulate_input("Wat lijkt erop?");
     cx.simulate_keystrokes("enter");

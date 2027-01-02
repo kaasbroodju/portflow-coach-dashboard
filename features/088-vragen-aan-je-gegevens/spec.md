@@ -38,6 +38,7 @@ Gevraagd (2026-12-17):
 
 - [x] **F1 – Pagina.** In het menu staat **Vragen**, na Notities, als eigen item. Is er geen lokaal model ingesteld, dan verwijst de pagina naar de wizard in Instellingen. De pagina opent meteen, ook als Ollama niet draait (zoals [spec 070](../070-evaluatiepagina-zonder-wachten/spec.md)).
   - *Acceptatie:* met Ollama uit opent de pagina direct en staat er dat Ollama niet bereikbaar is; het gesprek van eerder blijft leesbaar.
+  - *Gewijzigd op 2027-01-02 op verzoek van de gebruiker (Rust):* de pagina heet **Agent** en staat alleen in het menu als **Agent gebruiken** aan staat (Instellingen › AI-overzicht, bovenaan). Aanzetten kan als Ollama draait en het standaardmodel is geïnstalleerd; uitzetten kan altijd en bewaart de gesprekken. Draait Ollama later even niet, dan blijft de pagina in het menu. Standaard uit, maar aan voor wie al een gesprek had.
 - [ ] **F2 – Vraag en antwoord.** Je typt een vraag en krijgt een antwoord in het Nederlands, dat tijdens het schrijven al verschijnt. Vervolgvragen in hetzelfde gesprek kennen de eerdere vragen. Met **Nieuw gesprek** begin je opnieuw.
   - *Acceptatie:* na de voorbeeldvraag geeft "alleen die van dit semester" een ingeperkte lijst, zonder dat je de vraag herhaalt.
 - [x] **F3 – Laten zien wat de AI doet.** Boven het antwoord staat per stap wat er is opgezocht, in gewone taal, met aantallen: "Evaluaties gezocht: RE, beoordeeld door jou (48 gevonden)".
@@ -284,3 +285,4 @@ opencode is gemaakt voor programmeerwerk. Niet geprobeerd; dit komt uit de docum
   - van een bewijsstuk wordt de inhoud alleen gelezen als het bij een beoordeling van de gebruiker of bij een wachtend verzoek hoort. Van andere bewijsstukken doen de naam en de feedback mee;
   - zonder index leest de waarschuwing vooraf "de 20 nieuwste", met index "de 20 beste kandidaten"
 - 2027-01-02 – Rust: `lees_themas` en `stel_thema_voor` toegevoegd ([spec 089](../089-themas-met-criterium/spec.md)); het model krijgt nog steeds geen functie die schrijft
+- 2027-01-02 – de pagina heet Agent, met een robot als icoon en de schakelaar "Agent gebruiken" (F1)

@@ -574,28 +574,11 @@ impl TableView {
     }
 
     /// A card about the period, with the way to change it (spec 029, F5).
-    fn period_card(&self, title: &'static str, cx: &Context<Self>) -> Div {
-        card_with_icon(title, Some(self.period_icon(title, cx))).child(self.period_text())
-    }
-
-    fn period_icon(&self, place: &'static str, cx: &Context<Self>) -> Stateful<Div> {
-        period_icon(place).on_click(cx.listener(|_, _, _, cx| {
+    pub fn period_card(&self, title: &'static str, cx: &Context<Self>) -> Div {
+        let change = period_icon(title).on_click(cx.listener(|_, _, _, cx| {
             cx.emit(TableEvent::Settings(SettingsPlace::Period));
-        }))
-    }
-
-    fn period_text(&self) -> Div {
-        period_text(self.period, self.is_period_saved)
-    }
-
-    /// For a page without a card about the period.
-    pub fn period_line(&self, cx: &Context<Self>) -> Div {
-        div()
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .child(self.period_text())
-            .child(self.period_icon("los", cx))
+        }));
+        card_with_icon(title, Some(change)).child(period_text(self.period, self.is_period_saved))
     }
 
     /// The name of a student: a click opens their page, and the mouse on it shows their dots.

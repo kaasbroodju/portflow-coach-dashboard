@@ -87,6 +87,7 @@ pub fn run(connection: &mut Connection) -> Result<(), StoreError> {
     once(&db, "ai_prompt_replaced", replace_instruction)?;
     once(&db, "ai_prompt_extended_075", extend_instruction)?;
     once(&db, "unfinished_requests_known", fetch_everyone)?;
+    once(&db, "agent_switch_added", keep_agent)?;
     merge_compact_columns(&db)?;
     Ok(db.commit()?)
 }
@@ -108,6 +109,16 @@ fn once(
     db.execute(
         "INSERT INTO settings (key, value) VALUES (?1, '1')",
         params![setting],
+    )?;
+    Ok(())
+}
+
+/// Spec 088, F1: whoever asked something before keeps the page in the menu.
+fn keep_agent(db: &Transaction) -> rusqlite::Result<()> {
+    db.execute(
+        "INSERT OR IGNORE INTO settings (key, value)
+         SELECT 'uses_agent', '1' WHERE EXISTS (SELECT 1 FROM ask_talks)",
+        [],
     )?;
     Ok(())
 }

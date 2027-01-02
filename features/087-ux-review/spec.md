@@ -73,3 +73,4 @@ Gecontroleerd en niet aangepast: het rapport noemt de datum "2026-12-30" in het 
 - 2027-01-02 – R11–R17 gebouwd; de waarschuwing bij een toelichting zonder niveau teruggezet (R7); tips bewaard. Bekeken met verzonnen gegevens
 - 2027-01-02 – versturen: wat in het dashboard staat, vervangt wat in Portflow staat (R7); kleur van de tellers blijft
 - 2027-01-02 – op verzoek van de gebruiker: het aantal staat niet meer bij "Te beoordelen door mij" (de zijbalk heeft het al), en "semesterperiode aanpassen" is een icoon rechtsboven in de kaart met de periode
+- 2027-01-02 – op verzoek van de gebruiker: de periode staat op Evaluaties niet meer los boven de kaarten, maar in "Mijn werkvoorraad" en "Evaluaties per week"

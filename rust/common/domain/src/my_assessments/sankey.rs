@@ -75,34 +75,29 @@ pub struct Sankey {
     pub ribbons: Vec<Ribbon>,
 }
 
-/// 0 to 4 first, then other scales, then without a level.
-fn order(level: Option<&str>) -> (u8, u32, String) {
-    match level.map(|level| (level, level.parse())) {
-        None => (2, 0, String::new()),
-        Some((_, Ok(number))) => (0, number, String::new()),
-        Some((level, Err(_))) => (1, 0, level.into()),
+/// 0 to 4 first, then other scales.
+fn order(level: &str) -> (bool, u32, &str) {
+    match level.parse() {
+        Ok(number) => (false, number, ""),
+        Err(_) => (true, 0, level),
     }
 }
 
 /// The blocks of one skill in one step, with how many there are of each.
-struct Step<'a, T> {
-    entries: Vec<(&'a T, usize, String)>,
+struct Step<'a> {
+    entries: Vec<(&'a str, usize, String)>,
 }
 
-impl<'a, T: PartialEq> Step<'a, T> {
-    fn new(
-        values: impl Iterator<Item = &'a T>,
-        level: fn(&T) -> Option<&str>,
-        label: fn(&T) -> String,
-    ) -> Self {
-        let mut entries: Vec<(&T, usize, String)> = Vec::new();
-        for value in values {
-            match entries.iter_mut().find(|(known, ..)| *known == value) {
+impl<'a> Step<'a> {
+    fn new(levels: impl Iterator<Item = &'a str>, verb: &str) -> Self {
+        let mut entries: Vec<(&str, usize, String)> = Vec::new();
+        for level in levels {
+            match entries.iter_mut().find(|(known, ..)| *known == level) {
                 Some((_, count, _)) => *count += 1,
-                None => entries.push((value, 1, label(value))),
+                None => entries.push((level, 1, format!("{verb} {level}"))),
             }
         }
-        entries.sort_by_key(|(value, ..)| order(level(value)));
+        entries.sort_by_key(|(level, ..)| order(level));
         Self { entries }
     }
 }
@@ -123,7 +118,7 @@ impl Drawing {
         self.thickness(count).max(SLOT)
     }
 
-    fn stack_height<T>(&self, step: &Step<T>) -> f32 {
+    fn stack_height(&self, step: &Step) -> f32 {
         let slots = step.entries.iter().map(|(_, count, _)| self.slot(*count));
         slots.sum::<f32>() + GAP * (step.entries.len() as f32 - 1.)
     }
@@ -149,11 +144,11 @@ impl Drawing {
     }
 
     /// Blocks below each other, in the middle of the room of the skill.
-    fn stack<T>(
+    fn stack(
         &mut self,
         column: usize,
         (top, room): (f32, f32),
-        step: &Step<T>,
+        step: &Step,
         category: Category,
     ) -> Vec<f32> {
         let mut y = top + (room - self.stack_height(step)) / 2.;
@@ -186,9 +181,15 @@ impl Drawing {
     }
 }
 
-/// None when there is nothing to show. Every answer is one block per skill, whatever level was
-/// asked.
+/// Only where a level was asked and a level was given; None when there is nothing like that. Every
+/// answer is one block per skill, whatever level was asked.
 pub fn sankey(skills: &[Skill], answers: &[AskedAndGiven]) -> Option<Sankey> {
+    // The skill, the asked level and the given one.
+    let answers = answers.iter().filter_map(|unit| match &unit.answer {
+        Answer::Level(given) => Some((unit.skill, unit.asked.as_deref()?, given.as_str())),
+        Answer::Denied => None,
+    });
+    let answers: Vec<(Skill, &str, &str)> = answers.collect();
     if answers.is_empty() {
         return None;
     }
@@ -201,30 +202,13 @@ pub fn sankey(skills: &[Skill], answers: &[AskedAndGiven]) -> Option<Sankey> {
     // The top, the number and the skill of each block of a skill.
     let mut of_skills: Vec<(f32, usize, &Skill)> = Vec::new();
     for skill in skills {
-        let of_skill = answers.iter().filter(|answer| answer.skill == *skill);
-        let of_skill: Vec<&AskedAndGiven> = of_skill.collect();
+        let of_skill = answers.iter().filter(|(of, ..)| of == skill);
+        let of_skill: Vec<&(Skill, &str, &str)> = of_skill.collect();
         if of_skill.is_empty() {
             continue;
         }
-        let asked = Step::new(
-            of_skill.iter().map(|answer| &answer.asked),
-            |level| level.as_deref(),
-            |level| match level {
-                None => "geen niveau gevraagd".into(),
-                Some(level) => format!("gevraagd {level}"),
-            },
-        );
-        let given = Step::new(
-            of_skill.iter().map(|answer| &answer.answer),
-            |answer| match answer {
-                Answer::Level(level) => Some(level),
-                Answer::Denied => None,
-            },
-            |answer| match answer {
-                Answer::Level(level) => format!("gegeven {level}"),
-                Answer::Denied => "geweigerd".into(),
-            },
-        );
+        let asked = Step::new(of_skill.iter().map(|(_, asked, _)| *asked), "gevraagd");
+        let given = Step::new(of_skill.iter().map(|(.., given)| *given), "gegeven");
         let count = of_skill.len();
         let room = drawing.stack_height(&asked);
         let room = room.max(drawing.stack_height(&given));
@@ -244,9 +228,10 @@ pub fn sankey(skills: &[Skill], answers: &[AskedAndGiven]) -> Option<Sankey> {
             leaving += drawing.thickness(*count);
             let mut from = top;
             for ((answer, _, label), to) in given.entries.iter().zip(&mut arriving) {
-                let both =
-                    |unit: &&&AskedAndGiven| unit.asked == **asked && unit.answer == **answer;
-                let count = of_skill.iter().filter(both).count();
+                let both = of_skill
+                    .iter()
+                    .filter(|(_, from, to)| (from, to) == (asked, answer));
+                let count = both.count();
                 if count > 0 {
                     let text = format!("{text} · {label}");
                     drawing.ribbon(2, (from, *to), count, category, text);

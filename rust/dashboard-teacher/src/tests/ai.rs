@@ -175,6 +175,7 @@ pub fn open_ai<'a>(
         };
         work();
     };
+    domain::use_agent(&super::own_database(data), true).unwrap();
     let portflow = Arc::new(FakePortflow::default());
     let dashboard = Dashboard::with(data, portflow, browser, models, spawn).unwrap();
     let cx = show(dashboard, cx);
@@ -395,4 +396,29 @@ fn the_log_can_be_copied_and_cleared(cx: &mut TestAppContext) {
     assert!(copied.contains("FOUT"));
     click(cx, "Logboek leegmaken");
     assert!(database.log_lines().unwrap().is_empty());
+}
+
+/// Spec 088, F1.
+#[gpui::test]
+fn the_agent_is_in_the_menu_when_it_is_used(cx: &mut TestAppContext) {
+    let data = TempDir::new().unwrap();
+    {
+        // Without Ollama: what is on can go off, but not back on.
+        let (_, cx) = open_ai(data.path(), Arc::default(), cx);
+        assert!(is_there(cx, "Agent"));
+        click(cx, "Instellingen");
+        click(cx, "sectie AI-overzicht");
+        click(cx, "Agent gebruiken");
+        assert!(!is_there(cx, "Agent"));
+        click(cx, "Agent gebruiken");
+        assert!(!is_there(cx, "Agent"));
+    }
+    let (_, cx) = open_ai(data.path(), with_models(&[RECOMMENDED_MODEL]), cx);
+    click(cx, "Instellingen");
+    click(cx, "sectie AI-overzicht");
+    click(cx, "Agent gebruiken");
+    assert!(!is_there(cx, "Agent"));
+    click(cx, "Agent gebruiken");
+    assert!(is_there(cx, "Agent"));
+    assert!(domain::uses_agent(&super::own_database(data.path())));
 }

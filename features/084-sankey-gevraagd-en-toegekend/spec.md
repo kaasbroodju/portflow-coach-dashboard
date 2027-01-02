@@ -38,6 +38,13 @@ Als **coach** of **gildemeester** wil ik in een **sankeydiagram** zien voor welk
   - van de toegekende niveaus: gelijk aan, lager dan en hoger dan gevraagd (aantal en percentage; zonder gevraagd niveau telt niet mee);
   - een tabel per vaardigheid met dezelfde aantallen.
   - *Acceptatie:* gevraagd 2 en gegeven 1 telt als lager; "geweigerd" telt niet als lager.
+- [x] **F11 – Alleen gevraagd en gegeven in het diagram** *(Rust; 2027-01-02, op verzoek van de gebruiker)*. Weigeringen en vaardigheden zonder gevraagd niveau staan niet in het diagram; dit vervangt daar "Geen niveau gevraagd" (F2) en "Geweigerd" (F3). De regel met aantallen erboven noemt ze nog wel.
+  - *Acceptatie:* gegeven drie gevraagde en gegeven niveaus en één weigering, dan staat er "aanvragen · 3".
+
+Gewijzigd in de Rust-versie op 2027-01-02, op verzoek van de gebruiker:
+
+- **F9:** de pagina heet **Statistieken** en staat in het menu onder de profielfoto, niet in de zijbalk.
+- **F10:** "Anders dan gevraagd" heeft één regel per verschil ("gevraagd 2, gegeven 1"), met de vaardigheden erachter en het aantal keer.
 
 ### Buiten scope
 
@@ -87,3 +94,4 @@ Geen eigen ontwerp. Schets van het diagram:
 - 2026-12-23 – na bekijken: de laatste stap was te versplinterd; uitkomsten per vaardigheid samengevoegd (F1)
 - 2026-12-23 – "nog open" en "geen niveau" van de pagina gehaald: voor de gebruiker zonder waarde in dit overzicht
 - 2027-01-02 – aangepast door [spec 087](../087-ux-review/spec.md), R10 (Rust-versie): de afwijkingen van het gevraagde niveau in plaats van de totalen en de tabel (F10)
+- 2027-01-02 – op verzoek van de gebruiker (Rust-versie): de pagina heet Statistieken en staat in het gebruikersmenu (F9), afwijkingen gegroepeerd per verschil (F10), en alleen gevraagde én gegeven niveaus in het diagram (F11)

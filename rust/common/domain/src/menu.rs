@@ -4,6 +4,7 @@ use crate::{Settings, StoreError};
 
 const COLLAPSED: &str = "sidebar_collapsed";
 const PLACE: &str = "settings_menu_place";
+const AGENT: &str = "uses_agent";
 
 /// Where the menu item "Instellingen" is. It is always somewhere.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,6 +52,15 @@ impl SettingsItem {
     pub fn is_in_user_menu(self) -> bool {
         self != Self::Sidebar
     }
+}
+
+/// Whether the page "Agent" is in the menu; off until the user turns it on (spec 088, F1).
+pub fn uses_agent(store: &(impl Settings + ?Sized)) -> bool {
+    store.setting(AGENT).as_deref() == Some("1")
+}
+
+pub fn use_agent(store: &(impl Settings + ?Sized), is_on: bool) -> Result<(), StoreError> {
+    store.set_setting(AGENT, if is_on { "1" } else { "0" })
 }
 
 pub fn is_sidebar_collapsed(store: &(impl Settings + ?Sized)) -> bool {

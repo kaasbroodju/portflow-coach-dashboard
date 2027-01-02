@@ -1,4 +1,4 @@
-//! "Mijn beoordelingen": the levels that students asked of the user, and what the user gave
+//! "Statistieken": the levels that students asked of the user, and what the user gave
 //! (spec 084). One unit is one skill in one review request that the user gave a level or denied.
 
 mod sankey;
@@ -177,13 +177,14 @@ impl AssessmentHistory {
     }
 }
 
-/// How often the user gave another level than was asked.
+/// How often the user gave this level when that one was asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Deviation {
-    pub skill: Skill,
     pub asked: String,
     pub given: String,
     pub count: usize,
+    /// How often per skill, in the order of the skills.
+    pub skills: Vec<(Skill, usize)>,
 }
 
 /// Spec 084, F10; spec 087, R10.
@@ -195,7 +196,7 @@ pub struct AnswerCounts {
     pub same: usize,
     pub lower: usize,
     pub higher: usize,
-    /// In the order of the skills, and then of the levels.
+    /// In the order of the levels.
     pub deviations: Vec<Deviation>,
 }
 
@@ -205,7 +206,7 @@ const ENOUGH: usize = 10;
 impl AnswerCounts {
     pub fn new(skills: &[Skill], answers: &[AskedAndGiven]) -> Self {
         let mut counts = Self::default();
-        let mut deviations: BTreeMap<(usize, &str, &str), usize> = BTreeMap::new();
+        let mut deviations: BTreeMap<(&str, &str), BTreeMap<usize, usize>> = BTreeMap::new();
         for answer in answers {
             let Answer::Level(given) = &answer.answer else {
                 counts.denied += 1;
@@ -226,16 +227,20 @@ impl AnswerCounts {
             *side += 1;
             let place = skills.iter().position(|skill| *skill == answer.skill);
             if let Some(place) = place.filter(|_| given != asked) {
-                *deviations.entry((place, asked, given)).or_default() += 1;
+                let skills = deviations.entry((asked, given)).or_default();
+                *skills.entry(place).or_default() += 1;
             }
         }
         let deviations = deviations.into_iter();
         counts.deviations = deviations
-            .map(|((place, asked, given), count)| Deviation {
-                skill: skills[place],
+            .map(|((asked, given), counts)| Deviation {
                 asked: asked.into(),
                 given: given.into(),
-                count,
+                count: counts.values().sum(),
+                skills: counts
+                    .into_iter()
+                    .map(|(place, count)| (skills[place], count))
+                    .collect(),
             })
             .collect();
         counts

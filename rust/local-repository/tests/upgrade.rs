@@ -6,7 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use domain::{
-    Kind, LEF, NewEvaluation, Outcome, OverviewStore, Period, SharedStudent, StudentStore,
+    AskingStore, Kind, LEF, NewEvaluation, Outcome, OverviewStore, Period, SharedStudent,
+    StudentStore,
 };
 use jiff::civil::date;
 use local_repository::Database;
@@ -233,5 +234,25 @@ fn a_fetch_round_can_be_stored_and_shown() {
             "2",
             "{version}"
         );
+    }
+}
+
+/// Spec 088, F1.
+#[test]
+fn whoever_asked_something_keeps_the_agent() {
+    let folder = TempDir::new().unwrap();
+    for has_asked in [false, true] {
+        let path = folder.path().join(format!("{has_asked}.sqlite3"));
+        let database = Database::open(&path).unwrap();
+        assert!(!domain::uses_agent(&database), "off for a new user");
+        if has_asked {
+            let now = "2026-11-09T13:32:00Z".parse().unwrap();
+            database.add_question(None, "Vraag", "m", now).unwrap();
+        }
+        drop(database);
+        let sql = "DELETE FROM settings WHERE key = 'agent_switch_added'";
+        Connection::open(&path).unwrap().execute(sql, []).unwrap();
+        let database = Database::open(&path).unwrap();
+        assert_eq!(domain::uses_agent(&database), has_asked);
     }
 }

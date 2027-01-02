@@ -142,7 +142,7 @@ fn a_proposal_is_saved_after_a_click(cx: &mut TestAppContext) {
         json!({"role": "assistant", "content": "Ik stel een thema voor."}),
     ];
     let (_, cx) = open_ai(data.path(), models, cx);
-    click(cx, "Vragen");
+    click(cx, "Agent");
     click(cx, "vraagveld");
     cx.simulate_input("Stel een thema voor");
     cx.simulate_keystrokes("enter");

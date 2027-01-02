@@ -19,7 +19,7 @@ use crate::evaluation_page::OpenEvaluation;
 use crate::evaluation_parts::{SIDE, list_card, request_line, today, uncounted_list_card};
 use crate::overview_page::all_off;
 use crate::parts::{Loading, OpenStudent, muted, page_content, problem_line, text_link};
-use crate::student_table::{SettingsPlace, TableView, chart_card, current_period};
+use crate::student_table::{SettingsPlace, TableView, current_period};
 
 /// About the requests to the user, whatever the choice "wie".
 struct Loaded {
@@ -151,7 +151,10 @@ impl EvaluationsPage {
             }),
             PagePart::DetailedTable => table.update(cx, |table, cx| table.detailed(true, cx)),
             PagePart::WeekChart => Some(table.update(cx, |table, cx| table.week_card(cx))),
-            PagePart::Workload => Some(work_card(loaded)),
+            PagePart::Workload => {
+                let card = table.update(cx, |table, cx| table.period_card("Mijn werkvoorraad", cx));
+                Some(work_card(card, loaded))
+            }
             PagePart::ToReview => {
                 let nothing = if loaded.were_fetched {
                     "Er wachten geen evaluatieverzoeken op jouw beoordeling."
@@ -218,33 +221,19 @@ impl EvaluationsPage {
         Some(line.debug_selector(|| selector))
     }
 
-    /// The period, and the choice "wie" as long as a part uses it (spec 065, F4). Above the first
-    /// part that they are about.
-    fn bar(&self, cx: &mut Context<Self>) -> Div {
-        let uses_who = self.layout.uses_who();
-        // The chart has the period itself.
-        let has_period = self.layout.has(PagePart::WeekChart);
-        let (period, who) = self.table.update(cx, |table, cx| {
-            let period = (!has_period).then(|| table.period_line(cx));
-            (period, table.who_select(cx))
-        });
-        div()
-            .flex_none()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .map(|bar| match period {
-                Some(period) => bar.justify_between().child(period),
-                None => bar.justify_end(),
-            })
-            .gap(px(10.))
-            .children(who.filter(|_| uses_who))
+    /// The choice "wie" as long as a part uses it (spec 065, F4). Above the first part that it is
+    /// about. The period is in the cards with a chart.
+    fn bar(&self, cx: &mut Context<Self>) -> Option<Div> {
+        if !self.layout.uses_who() {
+            return None;
+        }
+        let who = self.table.update(cx, |table, cx| table.who_select(cx))?;
+        Some(div().flex_none().flex().justify_end().child(who))
     }
 }
 
 /// Spec 057, F1, F5.
-fn work_card(loaded: &Loaded) -> Div {
-    let card = chart_card("Mijn werkvoorraad");
+fn work_card(card: Div, loaded: &Loaded) -> Div {
     if !loaded.were_fetched {
         let hint = "Klik op Verversen om je evaluatieverzoeken op te halen.";
         card.child(charts::empty(hint))
@@ -288,12 +277,12 @@ impl Render for EvaluationsPage {
             let place = SettingsPlace::Evaluations;
             vec![table.update(cx, |_, cx| all_off("onderdelen", title, place, cx))]
         } else {
-            // What waits for the user does not depend on the period or on "wie".
+            // What waits for the user does not depend on "wie".
             let first = shown.iter().position(|part| *part != PagePart::ToReview);
             let mut parts = Vec::new();
             for (place, part) in shown.into_iter().enumerate() {
                 if first == Some(place) {
-                    parts.push(self.bar(cx));
+                    parts.extend(self.bar(cx));
                 }
                 parts.extend(self.part(part, cx));
             }

@@ -242,7 +242,7 @@ impl IndexSettings {
 
 impl Render for IndexSettings {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let about = "Hiermee vindt Vragen ook teksten die iets anders verwoorden dan jij. Het \
+        let about = "Hiermee vindt de Agent ook teksten die iets anders verwoorden dan jij. Het \
                      gebeurt op deze laptop, en alleen als jij het start.";
         let state = self.parts.indexer.state();
         let problem = self

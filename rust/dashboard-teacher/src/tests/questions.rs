@@ -41,7 +41,7 @@ fn open_page<'a>(
     let models = with_models(&[RECOMMENDED_MODEL]);
     *models.messages.lock().unwrap() = messages.into();
     let (held, cx) = open_ai(data, models.clone(), cx);
-    click(cx, "Vragen");
+    click(cx, "Agent");
     (models, held, cx)
 }
 
@@ -59,7 +59,7 @@ fn opens_without_ollama_and_keeps_earlier_talks(cx: &mut TestAppContext) {
     let now = Timestamp::now();
     database.add_question(None, "Oude vraag", "m", now).unwrap();
     let (_, cx) = open_ai(data.path(), Arc::default(), cx);
-    click(cx, "Vragen");
+    click(cx, "Agent");
     all_there(cx, &["AI-overzicht instellen", "gesprek Oude vraag"]);
     click(cx, "gesprek Oude vraag");
     all_there(cx, &["vraag", "gestopt"]);
@@ -199,6 +199,7 @@ fn asks_first_with_many_texts(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     let data = TempDir::new().unwrap();
     let database = with_data(data.path());
+    domain::use_agent(&database, true).unwrap();
     database.run(
         "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 29)
          INSERT INTO evaluations (student_id, skill, kind, date, review_request_id,
@@ -231,7 +232,7 @@ fn asks_first_with_many_texts(cx: &mut TestAppContext) {
         }
         panic!("no {selector}");
     };
-    click(cx, "Vragen");
+    click(cx, "Agent");
     ask(cx, "FO?");
     until(cx, "waarschuwing");
     click(cx, "minder lezen");

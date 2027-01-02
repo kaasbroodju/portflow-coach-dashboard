@@ -1,4 +1,4 @@
-//! "Mijn beoordelingen": what students asked of the user, and what the user gave (spec 084).
+//! "Statistieken": what students asked of the user, and what the user gave (spec 084).
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -21,6 +21,8 @@ use crate::parts::{Loading, READING_WIDTH, muted, page_content, problem_line};
 use crate::student_table::{
     SettingsPlace, card_with_icon, chart_card, current_period, period_icon, period_text,
 };
+
+const CHART: &str = "Van aanvraag tot niveau";
 
 pub struct ChangePeriod(pub SettingsPlace);
 
@@ -272,34 +274,53 @@ impl MyAssessmentsPage {
     }
 }
 
-/// Where the user gave another level than was asked; the numbers are in the chart (spec 087, R10).
+/// Where the user gave another level than was asked, a line per difference (spec 084, F10).
 fn deviations(counts: &AnswerCounts) -> Div {
     let text = counts.text();
     let selector = text.clone();
     let lines = counts.deviations.iter().enumerate();
     let lines = lines.map(|(place, found)| {
         let Deviation {
-            skill,
             asked,
             given,
             count,
+            skills,
         } = found;
-        let selector = format!("{} {asked} → {given}: {count}", skill.code);
+        let skills = skills.iter().enumerate().map(|(place, (skill, count))| {
+            let selector = format!("{} {asked} → {given}: {count}", skill.code);
+            let times = (*count > 1).then(|| muted(format!("{count}×")).text_size(px(12.)));
+            div()
+                .debug_selector(|| selector)
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .child(skill_code(place, skill))
+                .children(times)
+        });
         div()
-            .debug_selector(|| selector)
+            .id(("afwijking", place))
             .flex()
             .items_center()
             .gap(px(14.))
-            .py(px(7.))
+            .py(px(9.))
             .border_t_1()
             .border_color(theme::border())
-            .child(div().w(px(48.)).flex().child(skill_code(place, skill)))
-            .child(div().w(px(230.)).child(skill.name))
-            .child(format!("gevraagd {asked}, gegeven {given}"))
-            .child(div().flex_1())
-            .when(*count > 1, |line| {
-                line.child(muted(format!("{count} keer")))
-            })
+            .child(
+                div()
+                    .w(px(190.))
+                    .flex_none()
+                    .child(format!("gevraagd {asked}, gegeven {given}")),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(10.))
+                    .children(skills),
+            )
+            .child(muted(format!("{count} keer")).flex_none())
     });
     let nothing = (counts.deviations.is_empty() && counts.compared() > 0)
         .then(|| muted("Je gaf steeds het niveau dat de student vroeg."));
@@ -314,6 +335,12 @@ impl Render for MyAssessmentsPage {
         let width = chart_width(window, cx).min(READING_WIDTH - 72.);
         let content = self.shown.as_ref().map(|shown| {
             let Some(sankey) = &shown.sankey else {
+                if shown.counts.given + shown.counts.denied > 0 {
+                    let nothing = "Er is nog geen verzoek waarin de student een niveau vroeg en \
+                                   jij een niveau gaf.";
+                    let chart = self.period_card(CHART, cx).child(muted(nothing));
+                    return vec![deviations(&shown.counts), chart];
+                }
                 let when = if self.shows_all {
                     "geen"
                 } else {
@@ -325,8 +352,9 @@ impl Render for MyAssessmentsPage {
                 )))];
             };
             let chart = self
-                .period_card("Van aanvraag tot niveau", cx)
-                .child(muted("Zelfassessments tellen niet mee."))
+                .period_card(CHART, cx)
+                .child(muted("Alleen waar de student een niveau vroeg en jij een niveau gaf. Zelfassessments tellen \
+                     niet mee."))
                 .child(self.chart(sankey, width, cx));
             vec![deviations(&shown.counts), chart]
         });

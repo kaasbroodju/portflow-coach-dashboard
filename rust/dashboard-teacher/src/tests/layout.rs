@@ -127,6 +127,11 @@ fn the_page_with_evaluations_shows_its_parts(cx: &mut TestAppContext) {
     let (_, cx) = open(data.path(), false, cx);
     click(cx, "Evaluaties");
     assert!(!is_there(cx, "wie"), "nothing uses it");
+    // In the card with the chart.
+    let icon = cx.debug_bounds("semesterperiode aanpassen").unwrap();
+    let title = cx.debug_bounds("kaart Mijn werkvoorraad").unwrap();
+    assert!(icon.left() > title.right() && icon.center().y < title.bottom());
+    assert!(is_there(cx, PERIOD));
 }
 
 #[gpui::test]
@@ -271,7 +276,8 @@ fn what_the_user_gave(cx: &mut TestAppContext) {
     {
         let (_, cx) = open(data.path(), false, cx);
         tall(cx);
-        click(cx, "Mijn beoordelingen");
+        click(cx, "gebruikersmenu");
+        click(cx, "Statistieken");
         all_there(
             cx,
             &["1 niveau gegeven · 1 lager", "OC 2 → 1: 1", "blok OC · 1"],
@@ -295,7 +301,8 @@ fn what_the_user_gave(cx: &mut TestAppContext) {
     );
     fetched(&database, sem, vec![evaluation]);
     let (_, cx) = open(data.path(), false, cx);
-    click(cx, "Mijn beoordelingen");
+    click(cx, "gebruikersmenu");
+    click(cx, "Statistieken");
     assert!(is_there(cx, "1 niveau gegeven · 1 lager"));
     click(cx, "Alles");
     assert!(is_there(

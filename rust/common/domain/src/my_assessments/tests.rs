@@ -173,17 +173,22 @@ fn the_deviations_from_what_was_asked() {
 
     let lower = || unit("PL", Some("2"), Some("1"));
     let higher = unit("KO", Some("1"), Some("3"));
-    let mut answers = vec![lower(), higher, lower()];
-    answers.extend((0..7).map(|_| unit("OC", Some("2"), Some("2"))));
+    let mut answers = vec![lower(), higher, lower(), unit("OC", Some("2"), Some("1"))];
+    answers.extend((0..6).map(|_| unit("OC", Some("2"), Some("2"))));
     let counts = AnswerCounts::new(&LEF, &answers);
-    let shown = counts.deviations.iter();
-    let shown: Vec<_> = shown
-        .map(|found| (found.skill.code, &*found.asked, &*found.given, found.count))
-        .collect();
-    assert_eq!(shown, [("KO", "1", "3", 1), ("PL", "2", "1", 2)]);
+    let shown = counts.deviations.iter().map(|found| {
+        let skills = found.skills.iter();
+        let skills: Vec<_> = skills.map(|(skill, count)| (skill.code, *count)).collect();
+        (&*found.asked, &*found.given, found.count, skills)
+    });
+    let expected = [
+        ("1", "3", 1, vec![("KO", 1)]),
+        ("2", "1", 3, vec![("OC", 1), ("PL", 2)]),
+    ];
+    assert_eq!(shown.collect::<Vec<_>>(), expected);
     assert_eq!(
         counts.text(),
-        "10 niveaus gegeven · 7 (70%) zoals gevraagd · 2 (20%) lager · 1 (10%) hoger"
+        "10 niveaus gegeven · 6 (60%) zoals gevraagd · 3 (30%) lager · 1 (10%) hoger"
     );
 }
 
@@ -202,11 +207,13 @@ fn an_answer_is_one_block_per_skill() {
 fn the_blocks_are_in_the_chart() {
     let chart = sankey(&LEF, &some_answers()).unwrap();
     let all = chart.nodes.iter().find(|node| node.category.is_none());
-    assert_eq!(all.unwrap().count, 4);
+    assert_eq!(all.unwrap().count, 3, "without the denied one");
     for node in &chart.nodes {
         assert!((0. ..=chart.height).contains(&node.y), "{node:?}");
     }
     assert_eq!(sankey(&LEF, &[]), None);
+    let unasked = [unit("OC", None, Some("1")), unit("OC", Some("1"), None)];
+    assert_eq!(sankey(&LEF, &unasked), None);
 }
 
 #[test]

@@ -1,7 +1,9 @@
 //! The section "AI-overzicht" in the settings: Ollama and its models, and how much of the laptop
 //! they may use (spec 040, F11 and F27-F33; specs 042 and 050).
 
-use domain::{LaptopLimits, MaterialSize, StoreError, TESTED_MODELS, model_label};
+use domain::{
+    LaptopLimits, MaterialSize, StoreError, TESTED_MODELS, model_label, use_agent, uses_agent,
+};
 use gpui::prelude::*;
 use gpui::{Context, Div, Entity, EventEmitter, FontWeight, SharedString, Window, div, px};
 use ollama_agent::{Readiness, has_model};
@@ -10,6 +12,7 @@ use ui::{Emphasis, Select, TextField, button, checkbox, theme};
 use crate::ai_parts::{AiLog, AiParts, OpenAiSetup, check_line, download_progress, fold};
 use crate::parts::{line_button, muted, problem_line};
 
+const AGENT: &str = "Agent gebruiken";
 const UNLOAD: &str = "Model na het overzicht uit het geheugen halen";
 /// In minutes.
 const WAITS: [u64; 7] = [5, 10, 15, 20, 30, 45, 60];
@@ -54,6 +57,7 @@ pub fn default_model_select(
 
 pub struct AiSettings {
     parts: AiParts,
+    uses_agent: bool,
     /// None while Ollama is asked.
     ready: Option<Readiness>,
     limits: LaptopLimits,
@@ -66,11 +70,16 @@ pub struct AiSettings {
     problem: Option<SharedString>,
 }
 
+/// The page "Agent" came into the menu, or left it.
+pub struct AgentSwitched;
+
 impl EventEmitter<OpenAiSetup> for AiSettings {}
+impl EventEmitter<AgentSwitched> for AiSettings {}
 
 impl AiSettings {
     pub fn new(parts: AiParts, cx: &mut Context<Self>) -> Self {
         Self {
+            uses_agent: uses_agent(&*parts.store),
             ready: None,
             limits: parts.agent.limits(),
             shows_downloads: None,
@@ -150,6 +159,30 @@ impl AiSettings {
         self.shows_downloads = Some(true);
         self.log.update(cx, AiLog::reload);
         self.changed(cx);
+    }
+
+    /// Spec 088, F1. It can always be turned off, and only be turned on when it will work.
+    fn agent(&self, cx: &Context<Self>) -> Div {
+        let is_on = self.uses_agent;
+        let can_start = self.ready.as_ref().is_some_and(Readiness::has_model);
+        let choice = checkbox(AGENT, is_on).map(|choice| {
+            if !is_on && !can_start {
+                return choice.opacity(0.5);
+            }
+            choice.on_click(cx.listener(move |this, _, _, cx| {
+                let result = use_agent(&*this.parts.store, !is_on);
+                this.uses_agent = uses_agent(&*this.parts.store);
+                this.saved(result, cx);
+                cx.emit(AgentSwitched);
+            }))
+        });
+        let hint = if is_on || can_start {
+            "Zet de pagina Agent in het menu. Uitgezet blijven je gesprekken bewaard."
+        } else {
+            "Zet de pagina Agent in het menu. Dit kan zodra Ollama draait en het model is \
+             geïnstalleerd."
+        };
+        div().child(choice).child(muted(hint).pl(px(28.)))
     }
 
     fn status(ready: &Readiness) -> Div {
@@ -372,7 +405,8 @@ impl Render for AiSettings {
             .flex()
             .flex_col()
             .gap(px(14.))
-            .children(self.problem.clone().map(problem_line));
+            .children(self.problem.clone().map(problem_line))
+            .child(self.agent(cx));
         let Some(ready) = &self.ready else {
             let checking = "Ollama controleren…";
             return shown.child(muted(checking).debug_selector(|| checking.into()));
