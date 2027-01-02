@@ -19,7 +19,7 @@ Het rapport is een advies. Een voorstel geldt pas als het hieronder als besluit 
 
 ## Besluiten
 
-- **LEF-tekst pas na het kiezen van een niveau: blijft zo** (gebruiker, 2027-01-02). Het voorstel om de tekst al vóór het kiezen te tonen (rapport, "Eén evaluatie" punt 2 en top tien punt 7) gaat niet door. Coaches zijn dit gewend van de vorige applicatie, en LEF is een losstaande applicatie die vaak al openstaat. Zie [spec 055](../055-evaluatiepagina-drie-delen/spec.md), F5.
+- **LEF-tekst pas na het kiezen van een niveau: blijft zo** (gebruiker, 2027-01-02). Het voorstel om de tekst al vóór het kiezen te tonen (rapport, "Eén evaluatie" punt 2 en top tien punt 7) gaat niet door. Coaches zijn dit gewend van de vorige applicatie, en LEF is een losstaande applicatie die vaak al openstaat. Zie [spec 055](../055-evaluatie-invullen/spec.md), F5.
 - **Wachttijd in plaats van datum** (gebruiker, 2027-01-02): op Evaluaties heeft "hoeveel dagen geleden" de voorkeur boven de dag van indienen. Nog te bouwen.
 
 ## Open vragen
