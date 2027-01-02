@@ -111,3 +111,4 @@ Schets (nog geen ontwerp in `design/`):
 - 2026-12-08 – op verzoek van de gebruiker: het tabblad heet AI-overzicht en "Jouw oordeel" vervalt ([spec 067](../067-ai-overzicht/spec.md)); F2 en F4a aangepast
 - 2026-12-08 – gebouwd op basis van de code van Morris (pull request #15); door de gebruiker bekeken en op klaar gezet. Status klaar
 - 2026-12-14 – F6, F9 en *Buiten scope* bijgewerkt voor [spec 073](../073-concept-naar-portflow/spec.md): algemene toelichting erbij, versturen als concept
+- 2027-01-02 – F5 bevestigd door de gebruiker: de LEF-tekst verschijnt pas bij het gekozen niveau ([spec 087](../087-ux-review/spec.md))
