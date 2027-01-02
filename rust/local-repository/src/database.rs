@@ -14,7 +14,7 @@ pub(crate) const TOKEN_KEY: &str = "portflow_token";
 /// The database of the dashboard. It holds student data and the Portflow token, so only the user
 /// may read the file.
 pub struct Database {
-    connection: Arc<Mutex<Connection>>,
+    pub(crate) connection: Arc<Mutex<Connection>>,
     /// Only for what the window shows.
     pub(crate) hiding: Option<Hiding>,
 }
@@ -53,12 +53,16 @@ impl Database {
 
     /// The same database, for the window: it can hide the names of students (spec 033).
     pub fn for_window(&self) -> Result<Self, StoreError> {
-        let path = self.connection().path().map(PathBuf::from);
-        let path = path.ok_or("the database is not a file")?;
+        let path = self.path()?;
         Ok(Self {
             connection: self.connection.clone(),
             hiding: Some(Hiding::new(&path)?),
         })
+    }
+
+    pub(crate) fn path(&self) -> Result<PathBuf, StoreError> {
+        let path = self.connection().path().map(PathBuf::from);
+        Ok(path.ok_or("the database is not a file")?)
     }
 
     /// For changes, and for reading what is never shown.

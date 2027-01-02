@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use domain::{AiRequest, LEF, LoggedLine, MaterialSize, RECOMMENDED_MODEL, SavedText, Settings};
 
 use super::*;
+use crate::FunctionChat;
 use crate::testing::{FakeContents, request};
 
 const ANSWER: &str = r#"{"vaardigheden": [{"code": "BD", "tekst": "Student deelt."},
@@ -136,6 +137,18 @@ impl LanguageModels for FakeModels {
                 Err(OllamaError::stopped())
             }
         }
+    }
+    fn chat_with_functions(
+        &self,
+        _: &str,
+        _: &FunctionChat,
+        _: &Stop,
+        _: &mut dyn FnMut(&str),
+    ) -> Result<Value, OllamaError> {
+        unreachable!("no questions about the data here")
+    }
+    fn is_busy(&self) -> bool {
+        false
     }
 }
 

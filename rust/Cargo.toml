@@ -29,12 +29,13 @@ jiff = "1"
 reqwest = { version = "0.13", features = ["blocking"] }
 roxmltree = "0.21"
 rustix = { version = "1", features = ["fs"] }
-rusqlite = { version = "0.44", features = ["bundled", "functions"] }
+rusqlite = { version = "0.44", features = ["bundled", "functions", "hooks"] }
 local-repository = { path = "local-repository" }
 login = { path = "common/login" }
 ollama-agent = { path = "dashboard-teacher/ollama-agent" }
 remote-repository = { path = "remote-repository" }
-serde_json = "1"
+# The order matters: a model gives a quote before it judges (spec 088, F7).
+serde_json = { version = "1", features = ["preserve_order"] }
 sync = { path = "common/sync" }
 tempfile = "3"
 tokio = { version = "1", features = ["rt", "time"] }

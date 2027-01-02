@@ -5,8 +5,9 @@ mod tests;
 
 use std::error::Error;
 use std::pin::pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
+use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -121,25 +122,57 @@ impl Chat {
             json!({"role": role, "content": message.text})
         });
         let messages: Value = [system, first].into_iter().chain(later).collect();
-        let mut body = json!({
-            "model": self.model,
-            "stream": true,
-            "think": false,
-            "messages": messages,
-            "options": {
-                "temperature": 0.2,
-                "num_ctx": self.tokens,
-                "num_thread": self.limits.threads,
-            },
-        });
-        if self.limits.unloads {
-            body["keep_alive"] = 0.into();
-        }
+        let mut body = chat_body(&self.model, messages, self.tokens, self.limits);
         if !self.codes.is_empty() {
             body["format"] = answer_format(&self.codes);
         }
         body
     }
+}
+
+/// One turn of a conversation in which the model may call functions (spec 088).
+#[derive(Clone, Debug, PartialEq)]
+pub struct FunctionChat {
+    pub model: String,
+    /// As Ollama has them.
+    pub messages: Vec<Value>,
+    pub functions: Vec<Value>,
+    /// The form of the answer, when it has to be JSON.
+    pub format: Option<Value>,
+    pub tokens: usize,
+    pub limits: LaptopLimits,
+}
+
+impl FunctionChat {
+    fn body(&self) -> Value {
+        let messages = self.messages.clone().into();
+        let mut body = chat_body(&self.model, messages, self.tokens, self.limits);
+        if !self.functions.is_empty() {
+            body["tools"] = self.functions.clone().into();
+        }
+        if let Some(format) = &self.format {
+            body["format"] = format.clone();
+        }
+        body
+    }
+}
+
+fn chat_body(model: &str, messages: Value, tokens: usize, limits: LaptopLimits) -> Value {
+    let mut body = json!({
+        "model": model,
+        "stream": true,
+        "think": false,
+        "messages": messages,
+        "options": {
+            "temperature": 0.2,
+            "num_ctx": tokens,
+            "num_thread": limits.threads,
+        },
+    });
+    if limits.unloads {
+        body["keep_alive"] = 0.into();
+    }
+    body
 }
 
 fn answer_format(codes: &[&str]) -> Value {
@@ -181,6 +214,16 @@ pub trait LanguageModels: Send + Sync {
         stop: &Stop,
         wrote: &mut dyn FnMut(&str),
     ) -> Result<String, OllamaError>;
+    /// The message of the model, with "content" and maybe "tool_calls".
+    fn chat_with_functions(
+        &self,
+        url: &str,
+        chat: &FunctionChat,
+        stop: &Stop,
+        wrote: &mut dyn FnMut(&str),
+    ) -> Result<Value, OllamaError>;
+    /// Whether the model is answering something already. The next question waits for it.
+    fn is_busy(&self) -> bool;
 }
 
 pub fn is_on_this_computer(url: &str) -> bool {
@@ -269,24 +312,79 @@ impl LanguageModels for Ollama {
         stop: &Stop,
         wrote: &mut dyn FnMut(&str),
     ) -> Result<String, OllamaError> {
-        let mut answer = String::new();
-        let wait = chat.limits.wait();
-        let is_done = stream(url, "/api/chat", chat.body(), wait, stop, |part| {
-            if let Some(error) = part["error"].as_str() {
-                return Err(OllamaError::new(format!("Het model gaf een fout: {error}")));
-            }
-            answer += part["message"]["content"].as_str().unwrap_or_default();
-            // While the model still reads there is nothing to tell.
-            if !answer.is_empty() {
-                wrote(&answer);
-            }
-            Ok(part["done"] == true)
-        });
-        match is_done {
-            Ok(true) => Ok(answer.trim().into()),
-            Ok(false) => Err(connection_lost("de stroom stopte zonder klaar-melding")),
-            Err(problem) => Err(problem.error(wait, answer.is_empty())),
+        let (answer, _) = answered(url, chat.body(), chat.limits.wait(), stop, wrote)?;
+        Ok(answer)
+    }
+
+    fn chat_with_functions(
+        &self,
+        url: &str,
+        chat: &FunctionChat,
+        stop: &Stop,
+        wrote: &mut dyn FnMut(&str),
+    ) -> Result<Value, OllamaError> {
+        let (answer, calls) = answered(url, chat.body(), chat.limits.wait(), stop, wrote)?;
+        let mut message = json!({"role": "assistant", "content": answer});
+        if !calls.is_empty() {
+            message["tool_calls"] = calls.into();
         }
+        Ok(message)
+    }
+
+    fn is_busy(&self) -> bool {
+        matches!(ONE_AT_A_TIME.try_lock(), Err(TryLockError::WouldBlock))
+    }
+}
+
+/// Two answers at once do not fit in the memory of a laptop.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+fn my_turn(stop: &Stop) -> Result<MutexGuard<'static, ()>, OllamaError> {
+    loop {
+        match ONE_AT_A_TIME.try_lock() {
+            Ok(turn) => return Ok(turn),
+            Err(TryLockError::Poisoned(turn)) => return Ok(turn.into_inner()),
+            Err(TryLockError::WouldBlock) if stop.is_stopped() => {
+                return Err(OllamaError::stopped());
+            }
+            Err(TryLockError::WouldBlock) => sleep(TICK),
+        }
+    }
+}
+
+/// The whole answer, and the functions that the model wants to call.
+fn answered(
+    url: &str,
+    body: Value,
+    wait: Duration,
+    stop: &Stop,
+    wrote: &mut dyn FnMut(&str),
+) -> Result<(String, Vec<Value>), OllamaError> {
+    let _turn = my_turn(stop)?;
+    let (mut answer, mut calls) = (String::new(), Vec::new());
+    let is_done = stream(url, "/api/chat", body, wait, stop, |part| {
+        if let Some(error) = part["error"].as_str() {
+            return Err(OllamaError::new(format!("Het model gaf een fout: {error}")));
+        }
+        let message = &part["message"];
+        answer += message["content"].as_str().unwrap_or_default();
+        calls.extend(
+            message["tool_calls"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .cloned(),
+        );
+        // While the model still reads there is nothing to tell.
+        if !answer.is_empty() {
+            wrote(&answer);
+        }
+        Ok(part["done"] == true)
+    });
+    match is_done {
+        Ok(true) => Ok((answer.trim().into(), calls)),
+        Ok(false) => Err(connection_lost("de stroom stopte zonder klaar-melding")),
+        Err(problem) => Err(problem.error(wait, answer.is_empty())),
     }
 }
 

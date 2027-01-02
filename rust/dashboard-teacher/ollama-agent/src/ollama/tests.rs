@@ -264,3 +264,71 @@ fn the_texts_in_an_answer() {
     let error = texts_per_skill("{\"geheim").unwrap_err();
     assert_eq!(error.detail, "antwoord van 8 tekens was geen geldige JSON");
 }
+
+fn function_chat() -> FunctionChat {
+    FunctionChat {
+        model: "m".into(),
+        messages: vec![json!({"role": "user", "content": "hoi"})],
+        functions: vec![json!({"type": "function"})],
+        format: None,
+        tokens: 4096,
+        limits: LIMITS,
+    }
+}
+
+#[test]
+fn the_functions_go_along_and_the_calls_come_back() {
+    let call = json!({"function": {"name": "zoek_notities", "arguments": {"over": "Horizon"}}});
+    let lines = vec![
+        word(0, "Even ", false),
+        (
+            0,
+            json!({"message": {"content": "zoeken", "tool_calls": [call]}, "done": false}),
+        ),
+        word(0, "", true),
+    ];
+    let (url, asked) = server(200, lines);
+    let chat = function_chat();
+    let message = Ollama.chat_with_functions(&url, &chat, &Stop::default(), &mut |_| {});
+    let expected = json!({"role": "assistant", "content": "Even zoeken", "tool_calls": [call]});
+    assert_eq!(message, Ok(expected));
+    let (_, body) = asked.recv().unwrap();
+    assert_eq!(body["tools"], json!(chat.functions));
+    assert_eq!(body["messages"], json!(chat.messages));
+    assert_eq!(body["options"]["num_ctx"], 4096);
+    assert!(body["format"].is_null());
+
+    let (url, asked) = server(200, vec![word(0, "{}", true)]);
+    let chat = FunctionChat {
+        functions: Vec::new(),
+        format: Some(json!({"type": "object"})),
+        ..chat
+    };
+    let message = Ollama.chat_with_functions(&url, &chat, &Stop::default(), &mut |_| {});
+    assert_eq!(message, Ok(json!({"role": "assistant", "content": "{}"})));
+    let (_, body) = asked.recv().unwrap();
+    assert!(body["tools"].is_null());
+    assert_eq!(body["format"], json!({"type": "object"}));
+
+    let far = "http://voorbeeld.nl:11434";
+    let message = Ollama.chat_with_functions(far, &chat, &Stop::default(), &mut |_| {});
+    assert!(message.unwrap_err().message.contains("op deze laptop"));
+}
+
+#[test]
+fn a_second_question_waits_and_can_be_stopped() {
+    let (slow, _asked) = server(
+        200,
+        vec![(600, json!({"message": {"content": "ja"}, "done": true}))],
+    );
+    let first = thread::spawn(move || Ollama.chat(&slow, &chat(), &Stop::default(), &mut |_| {}));
+    while !Ollama.is_busy() {
+        sleep(milliseconds(5));
+    }
+    let stop = Stop::default();
+    stop.stop();
+    // Nothing listens at this address: it does not even try.
+    let second = Ollama.chat("http://127.0.0.1:9", &chat(), &stop, &mut |_| {});
+    assert_eq!(second, Err(OllamaError::stopped()));
+    assert_eq!(first.join().unwrap(), Ok("ja".into()));
+}

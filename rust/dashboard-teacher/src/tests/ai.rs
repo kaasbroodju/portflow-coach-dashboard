@@ -2,7 +2,11 @@
 //! tests/test_ai_log.py and tests/test_settings_ai_section.py.
 
 use domain::{AiStore, RECOMMENDED_MODEL};
-use ollama_agent::{Chat, InstalledModel, LanguageModels, OllamaError, PullProgress, Stop, Work};
+use ollama_agent::{
+    Chat, FunctionChat, InstalledModel, LanguageModels, OllamaError, PullProgress, Stop, Work,
+};
+
+use serde_json::Value;
 
 use super::*;
 
@@ -61,6 +65,18 @@ impl LanguageModels for FakeModels {
         let skills = skills.map(|code| format!(r#"{{"code": "{code}", "tekst": "{text}"}}"#));
         let skills: Vec<String> = skills.collect();
         Ok(format!(r#"{{"vaardigheden": [{}]}}"#, skills.join(", ")))
+    }
+    fn chat_with_functions(
+        &self,
+        _: &str,
+        _: &FunctionChat,
+        _: &Stop,
+        _: &mut dyn FnMut(&str),
+    ) -> Result<Value, OllamaError> {
+        unreachable!("no questions about the data here")
+    }
+    fn is_busy(&self) -> bool {
+        false
     }
 }
 

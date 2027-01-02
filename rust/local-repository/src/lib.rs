@@ -12,6 +12,7 @@ mod management;
 mod overview;
 mod own_columns;
 mod requests;
+mod searching;
 mod staff;
 mod student_details;
 mod students;
@@ -19,3 +20,4 @@ mod upgrade;
 
 pub use database::Database;
 pub use files::FileFolder;
+pub use searching::SearchDatabase;

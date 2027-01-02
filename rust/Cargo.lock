@@ -1295,6 +1295,7 @@ dependencies = [
  "login",
  "ollama-agent",
  "remote-repository",
+ "serde_json",
  "sync",
  "tempfile",
  "ui",

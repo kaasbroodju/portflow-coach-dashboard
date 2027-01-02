@@ -25,6 +25,7 @@ mod progress;
 mod requests;
 mod review;
 mod rich_text;
+mod searching;
 mod skills;
 mod staff;
 mod student_details;
@@ -113,6 +114,10 @@ pub use review::{
     PortflowReviews, ReviewError, SendSummary, SummaryRow, to_html,
 };
 pub use rich_text::{Span, TextBlock, has_text, mentions, plain_text, rich_text};
+pub use searching::{
+    SearchStore, SearchedComment, SearchedDraft, SearchedEvaluation, SearchedEvidence,
+    SearchedNote, references, stem,
+};
 pub use skills::{Category, LEF, Skill, skill_of_goal};
 pub use staff::{Assessor, MemberDetails, Role, Staff, StaffMember, StaffStore, names_from_lines};
 pub use student_details::{
