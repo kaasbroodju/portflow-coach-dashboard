@@ -79,6 +79,7 @@ releases/              ← releasenotes per versie (docs/releases.md)
 .github/workflows/     ← release bij een tag (spec 020, R2)
 .claude/launch.json    ← startconfiguratie voor de preview in Claude Code
 .claude/skills/release ← /release voor Claude Code (spec 020, R4)
+.claude/skills/ux-laws ← /ux-laws voor Claude Code: schermen beoordelen met UX-wetten (MIT, overgenomen van github.com/ivstefano/ux-laws, commit 459dc2b)
 ```
 
 **Gegevensmap** (`dashboard/paths.py`, spec 020, I3): in een git-checkout `data/` naast de code. Een geïnstalleerd dashboard heeft programma, Python en gegevens apart, zodat bijwerken alleen `app/` vervangt:
